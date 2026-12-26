@@ -1,8 +1,11 @@
 # Auraliva 自动化开发约定
 
-## Auraliva 构建约定
+## Auraliva 项目约定
 
 - 本机为 Windows。Auraliva 的 IPA 只允许在项目自己的 GitHub Actions macOS 执行机上编译和打包。本机仅做代码编辑、Git 操作、静态检查和 Python 工具测试，不尝试本地 iOS 构建。
+- 应用名称为 Auraliva，简体中文也保留此名称。界面用词以 iPad 上 Apple Music 的简体中文界面为准。遇到无法核实的译名，写明页面、打开路径和待核对的操作，请用户在实机查看。
+- 自用正式版和日常开发版共用 `com.spy.auraliva`，仅高风险测试版使用 `com.spy.auraliva.dev`。两版共用图标。开发包和测试包的身份由用途决定，不能仅凭 Debug 或 Release 区分。
+- GitHub Actions 只产出未签名 IPA，用户使用 Sideloadly 自行签名安装。无需云端签名证书、Apple ID 或 AltStore 安装源。上游的开发版、预览、安装源和发布规则仅供参考。
 - 发起云端任务前核对目标仓库。上游的 `tools/ship.py` 仍指向 `iskerwin/LosslessPlayer`，切勿向上游发起 Auraliva 任务。
 - 提交 IPA 构建后只报告提交情况，不监控、不轮询、不抓日志、不下载产物，等待用户反馈。以下上游流程与本节冲突时，以本节为准。
 

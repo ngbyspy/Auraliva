@@ -1,25 +1,22 @@
 # Auraliva
 
-面向 iPadOS 27.0+ 的原生本地音乐播放器，读作 /ɔː.rəˈliː.və/。从 [iskerwin/LosslessPlayer](https://github.com/iskerwin/LosslessPlayer) 的 [1311b68](https://github.com/iskerwin/LosslessPlayer/commit/1311b68054bb8cbc7401b87cabce7fb8113bcb39) 起步，保留 [MIT 许可证与 Kerwin 的版权声明](LICENSE)。
+面向 iPadOS 27.0+ 的原生本地音乐播放器，读作 /ɔː.rəˈliː.və/。
 
 - [第一阶段技术摸底与下一步计划](docs/auraliva-phase-one.md)
 - [构建环境、基线结果与上游测试记录](docs/auraliva-baseline.md)
+- [应用图标设计稿](docs/assets/Auraliva.png)
 
-当前处于源码基线阶段，产品名称、标识符和发布脚本均沿用上游。下方的安装源、版本及云端发布说明属于 Lossless。Auraliva 尚未发布安装包。
+## 鸣谢
+
+感谢 Kerwin 和 [LosslessPlayer（Lossless）](https://github.com/iskerwin/LosslessPlayer) 的贡献者。Auraliva 基于该项目的 [1311b68](https://github.com/iskerwin/LosslessPlayer/commit/1311b68054bb8cbc7401b87cabce7fb8113bcb39) 二次开发，沿用了本地资料库、音频播放引擎和播放器界面。原项目的版权声明和 MIT 许可全文保留在 [LICENSE](LICENSE)。
+
+## Auraliva 构建与安装
+
+计划由 GitHub Actions 的 macOS 执行机生成未签名 IPA，再由使用者在 Windows 上通过 Sideloadly 签名安装。Auraliva 尚未发布安装包，工程配置和脚本仍是上游原版。
 
 ## 上游项目 Lossless
 
 Lossless 是 iOS 17+ 本地音乐播放器，SwiftUI + AVFoundation，无账号、无服务器。播放内核使用 `AVAudioEngine` 直通链路：按曲目请求其原始采样率、引擎内不挂音效、数字音量固定为 100%，并按实际会话采样率与输出路由判定播放路径；只有无损源、采样率一致、有线 / USB 输出等条件同时成立时才标注 Bit-Perfect（条件成立），其余情况如实标注重采样、无线或有损。0.2 使用原有的音符 / 黑胶图标，界面强调色采用 Music 粉红色，在 iOS 26 / 27 使用系统 Liquid Glass；旧系统使用原生材质兼容。
-
-## 安装
-
-在 Zeus（或 AltStore 等兼容安装源的工具）里添加安装源：
-
-```
-https://raw.githubusercontent.com/iskerwin/LosslessPlayer/main/apps.json
-```
-
-源里列出最新开发版，以及当前开发版之后的最新预览包（合并前在手机上确认用），带 Lossless 图标。每次发布开发版或预览包会自动更新这个源；安装包是未签名 IPA，由安装工具重新签名。
 
 ## 资料库和播放
 
@@ -51,19 +48,9 @@ https://raw.githubusercontent.com/iskerwin/LosslessPlayer/main/apps.json
 
 支持 FLAC、ALAC/M4A、WAV、AIFF、CAF、MP3、AAC，实际解码能力由设备系统决定。M4A 可能是有损 AAC，不能按扩展名认定无损。iCloud / 第三方文件提供器可能需要下载或重新授权；建议优先本机离线目录。系统沙盒不允许无授权扫描整台手机。
 
-## 构建和开发版
+## 上游构建资料
 
-使用 Xcode 27 与 XcodeGen：
-
-```sh
-brew install xcodegen
-xcodegen generate
-open LosslessPlayer.xcodeproj
-```
-
-最低运行 iOS 17，Liquid Glass 分支需要 iOS 26+。工程以 `project.yml` 为来源，不提交生成的工程和 Info.plist。设置自己的 Signing Team 后可真机运行。
-
-测试、编译和发布全部在 GitHub 托管的 `macos-26` 执行机上进行（Xcode 26、iOS 26 模拟器），本机只编辑、运行 `uv run tools/ship.py check` 和发起云端任务。流程是：分支 → PR 检查（`Lossless CI / gate`）→ 需要时发预览包上手机 → 合并 → 手动发开发版 `uv run tools/ship.py dev`。开发版与预览包编译 arm64 Release 优化 App，校验 Bundle ID、后台音频能力、图标和二进制架构，生成未签名 IPA 与 SHA256SUMS，并更新 AltStore 安装源 `apps.json`。未签名 IPA 需 AltStore 等工具重新签名安装，不是 TestFlight / App Store 发行版。完整说明见 [云端测试与发布](docs/ci-and-release.md)。
+原版最低支持 iOS 17，Liquid Glass 分支需要 iOS 26+。工程由 [project.yml](project.yml) 生成。原版的[云端测试与发布](docs/ci-and-release.md)涉及上游仓库和安装源，仅供对照。
 
 ## 验证与限制
 
@@ -77,9 +64,9 @@ open LosslessPlayer.xcodeproj
 
 播放经由 `AVAudioEngine` 直通链路与 iOS 系统输出。本轮已实现按曲目请求采样率跟随，但系统是否接受取决于硬件与路由（内置输出上限 48 kHz，高于 48 kHz 需外接 DAC；蓝牙 / AirPlay 无法逐位），因此不保证所有路由逐位输出；相同解码处理格式的曲目支持无缝切歌，不同格式仍走原有切歌路径；歌曲信息里的「播放路径」按实际会话采样率与路由给出判定，文件格式不等于设备实际输出。未实现 DSD、APE、CUE、NAS、CarPlay。专辑按专辑艺术家分组；没有专辑艺术家但标成合辑时，按专辑名归到一起。随机播放会记住原顺序，关闭随机后恢复；歌词支持 LRC offset 标签（毫秒，正值提前、负值延后）。扫描只在授权路径内进行，忽略隐藏文件、符号链接和 package 目录。同目录的 `cover.jpg` / `folder.jpg` 会在没有内嵌封面时用作封面。
 
-## 本次界面改造
+## 上游界面改造记录
 
-变更说明和验收入口见 [Apple Music 风格改造](docs/apple-music-restyle.md)。本轮仅完成源码修改和静态差异检查；当前 Linux 环境没有 Xcode / iOS SDK，尚未编译或执行 XCTest，也没有模拟器或真机视觉验收证据。
+上游变更说明和验收入口见 [Apple Music 风格改造](docs/apple-music-restyle.md)。Auraliva 的验证情况见[构建基线](docs/auraliva-baseline.md)。
 
 ## 许可证
 

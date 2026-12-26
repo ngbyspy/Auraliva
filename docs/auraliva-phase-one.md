@@ -77,26 +77,26 @@ AuralivaAbout/
 | `Views/Main/PlayerArtworkView.swift` | 动态封面受场景活跃状态、低电量模式、减少动态效果和用户偏好控制 | 若未来引入动态封面，只让可见区域活动。先测静图基线，不预引入网络服务或视频依赖 |
 | `ObservableState/PlayerState.swift` | 区分播放意图和等待状态，用队列代次与版本抵御迟到的异步结果及失效的行操作 | 本地播放已有队列令牌。未来若接入在线链接，再评估独立等待状态和队列版本的价值 |
 
-## 品牌迁移清单
+## 已确定的应用名称与安装方式
 
-| 用途 | 建议显示名称 | 建议 Bundle ID | 安装和数据 |
+| 用途 | 应用名称 | 未签名包的 Bundle ID | 安装和数据 |
 | --- | --- | --- | --- |
 | 自用正式版、日常开发版 | Auraliva | `com.spy.auraliva` | 按同一应用升级，签名兼容时覆盖安装，共用数据。须验证降级与资料库迁移 |
-| 高风险功能开发测试版 | Auraliva Dev | `com.spy.auraliva.dev` | 独立签名配置和容器，便于并装。单独授权文件夹，使用可丢弃的资料库副本 |
+| 高风险功能开发测试版 | Auraliva | `com.spy.auraliva.dev` | 签名后保留独立标识，便于并装。单独授权文件夹，使用可丢弃的资料库副本 |
 
-两项 ID 尚未注册或验证签名可用性。原版 `com.iskerwin.LosslessPlayer` 下的数据不会因改名自动迁移。即使应用容器分离，两个版本仍可能被授权访问同一外部文件夹。测试仅用独立样本。
+两个 ID 已确定，暂未写入工程。GitHub Actions 的 macOS 执行机负责生成未签名 IPA，使用者在 Windows 上用 Sideloadly 签名安装。覆盖升级与两个版本并存取决于重新签名后的实际标识和签名身份。原版 `com.iskerwin.LosslessPlayer` 的资料库不会自动迁移到新容器。两个版本仍可能获准访问同一外部文件夹。
 
-1. 在 [project.yml](../project.yml) 统一设置产品标识、`INFOPLIST_KEY_CFBundleDisplayName`、`info.properties.CFBundleDisplayName`，同步 [中文本地化](../App/zh-Hans.lproj/InfoPlist.strings)。用明确的构建配置区分风险等级，避免把所有 Debug 包自动归入高风险版。
-2. 主图标目前为 [AppIcon](../App/Assets.xcassets/AppIcon.appiconset/Contents.json) 的 1024×1024 通用 PNG。准备原创正式和测试图标，检查浅色、深色与系统着色。启动页是空的 `UILaunchScreen` 字典，可先保持简洁并校准首屏背景。保留后台音频、文件共享和原位打开能力。
+1. 后续在 [project.yml](../project.yml) 设置标识和显示名，并同步 [InfoPlist.strings](../App/zh-Hans.lproj/InfoPlist.strings)。这两个地方目前都写着 Lossless，简体中文也应显示 Auraliva。界面用语按 iPad 上 Apple Music 的简体中文核对，存疑时提供具体操作路径供用户查看。
+2. 两版共用[液态玻璃风格图标稿](assets/Auraliva.png)，不加角标。这是按用户提供的两张图制作的静态 PNG，尚未替换 [AppIcon](../App/Assets.xcassets/AppIcon.appiconset/Contents.json)。启动页目前是空的 `UILaunchScreen` 字典，后续检查点开应用到显示资料库之间是否闪白或跳位。保留后台音频、文件共享和原位打开能力。
 3. 初期可保留内部 target、scheme 和模块名。若改名，同时更新测试导入、选测规则、产品路径、进程过滤、忽略规则、工作流和打包校验。保留表示音质的 “Lossless” 标签。
-4. 在独立仓库启用自动化之前，核对 [ship.py](../tools/ship.py)、[ci.py](../tools/ci.py)、[安装源](../apps.json)、工作流权限、文档与 [MusicBrainz User-Agent](../App/MusicBrainzClient.swift)。分开管理两条渠道的标识、图标、下载地址和版本记录，避免沿用上游发布数据。随软件保留原 MIT 授权和版权声明。
+4. 后续配置 [ship.py](../tools/ship.py)、[ci.py](../tools/ci.py) 与工作流时，区分两个未签名 IPA 的文件名。Sideloadly 直接使用 IPA，无需维护上游 [AltStore 安装源](../apps.json)。如保留在线元数据查询，使用 Auraliva 的名称、版本和真实联络入口标识 [MusicBrainz 请求](../App/MusicBrainzClient.swift)。随软件分发原 MIT 授权和版权声明。
 
 ## 建议的下一阶段顺序
 
 1. **原版复现**。先记录原版编译和 iPadOS 27 真机现状，复查 UI 超时。使用同一台 iPad Pro M4、相同窗口尺寸、字体和封面，与 Apple Music 对照截图和操作录屏。重点记录侧栏展开、进入专辑、打开迷你条、歌词与队列切换。
-2. **建立测试边界**。确认签名与两条安装渠道，先让测试版拥有独立容器。验证新装、升级、离线查询策略和书签恢复。保持原有音频引擎。
+2. **建立测试边界**。用 Sideloadly 安装后验证两种标识能否并存，检查日常版升级、离线查询策略和书签恢复。保持原有音频引擎。
 3. **先做一个完整浏览流程**。从侧栏进入专辑、打开详情、播放、收起播放器、调整窗口再返回。可比较系统自适应标签与分栏导航，按实际 Apple Music 行为确定方案。保留窄窗、iPhone 和现有搜索回归。
 4. **再调整播放页和动画**。用真实宽度决定内容组合，先保证控件稳定和手势可取消。对同一组操作记录 [转场测试](../UITests/PlayerTransitionPerformanceTests.swift) 与真机 Instruments 的卡顿、CPU、内存和封面解码情况。模拟器分支仅重复开合，没有真机卡顿指标。高刷配置也不能证明持续 120 fps。
 5. **回归与验收**。覆盖横竖屏、连续缩放、多窗口、动态字体、VoiceOver、减少动态效果与透明度。音频覆盖同格式衔接、不同采样率换曲、拖动、连续中断、拔耳机、USB DAC、蓝牙、AirPlay、后台和锁屏遥控。保留失败证据，确认稳定后再讨论在线链接。
 
-本阶段只建立仓库和文档。上述品牌、离线默认值、界面、播放逻辑、构建发布与验收计划均待确认。
+当前已记录应用名称、标识、安装方式和图标稿。工程与 App 源码仍保持原版，下一阶段开发待确认。
