@@ -15,7 +15,10 @@ enum MusicBrainzError: LocalizedError {
 /// actor isolation alone would allow concurrent URLSession requests on reentry.
 actor MusicBrainzClient {
     static let shared = MusicBrainzClient()
-    static let userAgent = "LosslessPlayer/1.0 (https://github.com/iskerwin/LosslessPlayer)"
+    static let userAgent: String = {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+        return "Auraliva/\(version) (https://github.com/ngbyspy/Auraliva)"
+    }()
     private let session: URLSession
     private var busy = false
     private var waiters: [CheckedContinuation<Void, Never>] = []

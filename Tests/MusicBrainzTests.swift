@@ -135,7 +135,12 @@ final class MusicBrainzTests: XCTestCase {
         for index in 1..<requests.count {
             XCTAssertGreaterThanOrEqual(requests[index].1 - requests[index - 1].1, 1.0)
         }
-        XCTAssertEqual(requests.first?.0.value(forHTTPHeaderField: "User-Agent"), MusicBrainzClient.userAgent)
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+        let expected = "Auraliva/\(version) (https://github.com/ngbyspy/Auraliva)"
+        XCTAssertEqual(MusicBrainzClient.userAgent, expected)
+        for (request, _) in requests {
+            XCTAssertEqual(request.value(forHTTPHeaderField: "User-Agent"), expected)
+        }
     }
 
     func test429And503RetryWithBackoff() async throws {
