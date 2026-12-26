@@ -1,6 +1,8 @@
 ## 0.4.0（开发中）
 
-2026-12-27 · Auraliva 初始化。记录[技术摸底](docs/auraliva-phase-one.md)和[构建基线](docs/auraliva-baseline.md)，明确两个 Bundle ID、GitHub Actions 未签名 IPA 与 Sideloadly 安装流程。新增[图标设计稿](docs/assets/Auraliva.png)，在 README 中鸣谢 LosslessPlayer。工程和 App 功能保持原版。以下功能记录来自 Lossless。
+2026-12-27 · Auraliva 初始化。记录[技术摸底](docs/auraliva-phase-one.md)和[构建基线](docs/auraliva-baseline.md)，确定中英文、快速启动、Release 未签名 IPA 和 Sideloadly 安装方案，保存用户提供的[日常版](docs/assets/Auraliva.png)与[测试版](docs/assets/Auraliva-Dev.png)图标。README 中鸣谢 LosslessPlayer。
+
+以下功能记录来自 Lossless。
 
 ### 改进
 

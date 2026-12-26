@@ -4,7 +4,7 @@
 
 - [第一阶段技术摸底与下一步计划](docs/auraliva-phase-one.md)
 - [构建环境、基线结果与上游测试记录](docs/auraliva-baseline.md)
-- [应用图标设计稿](docs/assets/Auraliva.png)
+- [正式版与日常版图标](docs/assets/Auraliva.png) · [高风险测试版图标](docs/assets/Auraliva-Dev.png)
 
 ## 鸣谢
 
@@ -12,7 +12,7 @@
 
 ## Auraliva 构建与安装
 
-计划由 GitHub Actions 的 macOS 执行机生成未签名 IPA，再由使用者在 Windows 上通过 Sideloadly 签名安装。Auraliva 尚未发布安装包，工程配置和脚本仍是上游原版。
+个人自用项目，开发分支为 `develop`。计划由 GitHub Actions 的 macOS 执行机生成未签名 Release IPA，在 Windows 上用 Sideloadly 签名安装。正式版与日常开发版使用 `com.spy.auraliva`，高风险测试版使用 `com.spy.auraliva.dev`。当前工程仍保留上游应用标识，尚未切换图标或启用云端构建。
 
 ## 上游项目 Lossless
 

@@ -21,7 +21,7 @@ AuralivaAbout/
 └── Minidisc/                  独立保留的设计参考
 ```
 
-三个目录分别是非浅克隆，外层仅作容器。开发仓库与原版均直接以 [iskerwin/LosslessPlayer 的 1311b68](https://github.com/iskerwin/LosslessPlayer/commit/1311b68054bb8cbc7401b87cabce7fb8113bcb39) 为起点，保留原提交历史和 [MIT 授权](../LICENSE)。各仓库保留自己的 `upstream` 拉取地址，本机将对应推送地址设为 `DISABLED` 防误推。Auraliva 的初始化文档在 `docs/phase-one`，`main` 留在原版。暂未配置个人 `origin`。
+三个目录分别是非浅克隆，外层仅作容器。开发仓库与原版均直接以 [iskerwin/LosslessPlayer 的 1311b68](https://github.com/iskerwin/LosslessPlayer/commit/1311b68054bb8cbc7401b87cabce7fb8113bcb39) 为起点，保留原提交历史和 [MIT 授权](../LICENSE)。各仓库保留自己的 `upstream` 拉取地址，本机将对应推送地址设为 `DISABLED` 防误推。Auraliva 的初始化文档在 `docs/phase-one`，本地 `main` 留在原版。个人 `origin` 指向私有仓库 [ngbyspy/Auraliva](https://github.com/ngbyspy/Auraliva)，开发分支为 `develop`。首次上传前已关闭该仓库的 GitHub Actions。
 
 [Loriage/Minidisc 的 b5bc777](https://github.com/Loriage/Minidisc/commit/b5bc7773a9e8703db2d1e9fde97ff49f6649bdc5) 使用 MPL 2.0，源自 Cassette，详见其 LICENSE、COPYRIGHT 和 NOTICE。本次未移入代码、图标、图片或包依赖。
 
@@ -86,10 +86,11 @@ AuralivaAbout/
 
 两个 ID 已确定，暂未写入工程。GitHub Actions 的 macOS 执行机负责生成未签名 IPA，使用者在 Windows 上用 Sideloadly 签名安装。覆盖升级与两个版本并存取决于重新签名后的实际标识和签名身份。原版 `com.iskerwin.LosslessPlayer` 的资料库不会自动迁移到新容器。两个版本仍可能获准访问同一外部文件夹。
 
-1. 后续在 [project.yml](../project.yml) 设置标识和显示名，并同步 [InfoPlist.strings](../App/zh-Hans.lproj/InfoPlist.strings)。这两个地方目前都写着 Lossless，简体中文也应显示 Auraliva。界面用语按 iPad 上 Apple Music 的简体中文核对，存疑时提供具体操作路径供用户查看。
-2. 两版共用[液态玻璃风格图标稿](assets/Auraliva.png)，不加角标。这是按用户提供的两张图制作的静态 PNG，尚未替换 [AppIcon](../App/Assets.xcassets/AppIcon.appiconset/Contents.json)。启动页目前是空的 `UILaunchScreen` 字典，后续检查点开应用到显示资料库之间是否闪白或跳位。保留后台音频、文件共享和原位打开能力。
+1. 后续在 [project.yml](../project.yml) 设置标识和显示名，并同步 [InfoPlist.strings](../App/zh-Hans.lproj/InfoPlist.strings)。目前上游大量界面文案直接写在 Swift 源码中，尚无完整的英文翻译资源。保留英文与简体中文，默认跟随系统，计划提供应用内语言选择。切换后检查菜单、搜索、无障碍标签、错误提示与播放连续性。中文按 iPad 上 Apple Music 的简体中文核对，存疑时提供具体操作路径供用户查看。
+2. 使用用户的[正式版和日常版原图](assets/Auraliva.png)及[高风险测试版原图](assets/Auraliva-Dev.png)。两份均为 1254×1254 的 RGB PNG，已带圆角和黑色外边。保留原图，接入 [AppIcon](../App/Assets.xcassets/AppIcon.appiconset/Contents.json) 时另行适配满版、不透明的 1024×1024 资源，检查系统裁切后有无黑边。保留系统启动画面，不添加额外开屏、延时或片头，优先展示本地可用内容。
 3. 初期可保留内部 target、scheme 和模块名。若改名，同时更新测试导入、选测规则、产品路径、进程过滤、忽略规则、工作流和打包校验。保留表示音质的 “Lossless” 标签。
-4. 后续配置 [ship.py](../tools/ship.py)、[ci.py](../tools/ci.py) 与工作流时，区分两个未签名 IPA 的文件名。Sideloadly 直接使用 IPA，无需维护上游 [AltStore 安装源](../apps.json)。如保留在线元数据查询，使用 Auraliva 的名称、版本和真实联络入口标识 [MusicBrainz 请求](../App/MusicBrainzClient.swift)。随软件分发原 MIT 授权和版权声明。
+4. 两版 IPA 默认用 Release，示例为 `Auraliva-0.4.0-build191.ipa` 和 `Auraliva-Dev-0.4.0-build192.ipa`。排障先分析现有证据，再通过 Profile 分析优化构建，仍无法定位才考虑 Debug。Xcode 的 Profile 是性能分析操作，本项目未定义独立的 Profile 编译配置。Sideloadly 直接使用 IPA，无需维护上游 [AltStore 安装源](../apps.json)。
+5. [MusicBrainz 请求](../App/MusicBrainzClient.swift) 使用 Auraliva 的名称、版本和真实 GitHub 仓库地址。该地址会随请求发给服务方，访问仓库内容仍需授权。软件保留原 MIT 授权和版权声明。
 
 ## 建议的下一阶段顺序
 
@@ -99,4 +100,4 @@ AuralivaAbout/
 4. **再调整播放页和动画**。用真实宽度决定内容组合，先保证控件稳定和手势可取消。对同一组操作记录 [转场测试](../UITests/PlayerTransitionPerformanceTests.swift) 与真机 Instruments 的卡顿、CPU、内存和封面解码情况。模拟器分支仅重复开合，没有真机卡顿指标。高刷配置也不能证明持续 120 fps。
 5. **回归与验收**。覆盖横竖屏、连续缩放、多窗口、动态字体、VoiceOver、减少动态效果与透明度。音频覆盖同格式衔接、不同采样率换曲、拖动、连续中断、拔耳机、USB DAC、蓝牙、AirPlay、后台和锁屏遥控。保留失败证据，确认稳定后再讨论在线链接。
 
-当前已记录应用名称、标识、安装方式和图标稿。工程与 App 源码仍保持原版，下一阶段开发待确认。
+应用标识和图标尚未接入工程。双语切换、iPad 布局、播放逻辑及云端构建仍待下一阶段实施与验证。

@@ -3,10 +3,12 @@
 ## Auraliva 项目约定
 
 - 本机为 Windows。Auraliva 的 IPA 只允许在项目自己的 GitHub Actions macOS 执行机上编译和打包。本机仅做代码编辑、Git 操作、静态检查和 Python 工具测试，不尝试本地 iOS 构建。
-- 应用名称为 Auraliva，简体中文也保留此名称。界面用词以 iPad 上 Apple Music 的简体中文界面为准。遇到无法核实的译名，写明页面、打开路径和待核对的操作，请用户在实机查看。
-- 自用正式版和日常开发版共用 `com.spy.auraliva`，仅高风险测试版使用 `com.spy.auraliva.dev`。两版共用图标。开发包和测试包的身份由用途决定，不能仅凭 Debug 或 Release 区分。
+- 应用名称为 Auraliva。保留英文并提供简体中文，计划提供「跟随系统 / 简体中文 / English」选择。中文用词以 iPad 上 Apple Music 的简体中文界面为准。遇到无法核实的译名，写明页面、打开路径和待核对的操作，请用户在实机查看。
+- 自用正式版和日常开发版共用 `com.spy.auraliva` 和 `docs/assets/Auraliva.png`。仅高风险测试版使用 `com.spy.auraliva.dev` 和右下带 dev 的 `docs/assets/Auraliva-Dev.png`。保留用户原图，不重新绘制。
+- 两种真机 IPA 默认均用 Release。排障先分析现有证据，再用优化构建做 Profile 性能分析，仅当两者都无法定位时才考虑 Debug。IPA 文件名包含用途、版本号和构建号。
+- 冷启动直接进入可用内容，不增加品牌开屏、倒计时或人为等待。系统启动画面应与首屏自然衔接。
 - GitHub Actions 只产出未签名 IPA，用户使用 Sideloadly 自行签名安装。无需云端签名证书、Apple ID 或 AltStore 安装源。上游的开发版、预览、安装源和发布规则仅供参考。
-- 发起云端任务前核对目标仓库。上游的 `tools/ship.py` 仍指向 `iskerwin/LosslessPlayer`，切勿向上游发起 Auraliva 任务。
+- 项目仅供个人使用。个人私有仓库为 `ngbyspy/Auraliva`，开发分支为 `develop`。上游的 `tools/ship.py` 仍指向 `iskerwin/LosslessPlayer`，切勿向上游发起 Auraliva 任务。启用 Actions 前先检查上游定时任务和发布流程，避免自动运行。
 - 提交 IPA 构建后只报告提交情况，不监控、不轮询、不抓日志、不下载产物，等待用户反馈。以下上游流程与本节冲突时，以本节为准。
 
 ## Lossless 上游约定
