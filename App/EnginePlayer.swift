@@ -1,7 +1,7 @@
 import Foundation
 import AVFoundation
 
-/// Lossless playback engine: `AVAudioFile` streams into an `AVAudioPlayerNode`
+/// Auraliva playback engine: `AVAudioFile` streams into an `AVAudioPlayerNode`
 /// connected straight to the engine's main mixer — no EQ, no effects, no
 /// converter nodes in between — with unity gain during steady playback. Only
 /// transport boundaries use a short node-volume envelope; the mixer stays at 1.0.

@@ -1,5 +1,5 @@
 import XCTest
-@testable import LosslessPlayer
+@testable import Auraliva
 
 final class TransportFaderTests: XCTestCase {
     private func gains(_ events: [TransportFader.Event]) -> [Float] {

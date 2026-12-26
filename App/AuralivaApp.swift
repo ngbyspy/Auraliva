@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct LosslessPlayerApp: App {
+struct AuralivaApp: App {
     @StateObject private var library: LibraryStore
     @StateObject private var player: PlayerStore
     @Environment(\.scenePhase) private var scenePhase

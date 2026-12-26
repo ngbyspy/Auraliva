@@ -22,7 +22,7 @@ from pathlib import Path
 import sys
 
 
-TARGET = "LosslessPlayerTests"
+TARGET = "AuralivaTests"
 PLAYBACK = {"PlaybackQueueTests", "AudioPathTests", "GaplessPlaybackTests",
             "AudioSessionRatePolicyTests", "EngineSwitchContinuityTests", "TransportFaderTests",
             "InterruptionPositionTests"}
@@ -85,7 +85,7 @@ MAPPING = {
     "App/SourcesView.swift": ({"FolderScanTests", "FolderPlaylistTests"}, True),
     "App/SearchTabReselect.swift": ({"SearchResultsTests"}, True),
     "App/ScreenshotFixture.swift": (LIBRARY | PLAYBACK, True),
-    "App/LosslessPlayerApp.swift": (LIBRARY | PLAYBACK, True),
+    "App/AuralivaApp.swift": (LIBRARY | PLAYBACK, True),
 }
 
 

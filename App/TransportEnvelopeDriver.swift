@@ -4,7 +4,7 @@ import AVFoundation
 /// The unchecked conformance is limited to this queue-confined bridge; graph,
 /// scheduling and play/pause APIs remain on EnginePlayer's MainActor.
 final class TransportEnvelopeDriver: @unchecked Sendable {
-    private let queue = DispatchQueue(label: "Lossless.transport-envelope", qos: .userInteractive)
+    private let queue = DispatchQueue(label: "auraliva.transport-envelope", qos: .userInteractive)
     private let node: AVAudioPlayerNode
     private let onPerform: @MainActor @Sendable (UInt64) -> Void
     private var fader = TransportFader()

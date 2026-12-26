@@ -965,7 +965,7 @@ final class LibraryStore: ObservableObject {
 /// Serializes playback.json writes. A newer revision skips an older in-flight
 /// checkpoint so a pause cannot be overwritten by a stale 5-second tick.
 private final class PlaybackCheckpoint: @unchecked Sendable {
-    private let queue = DispatchQueue(label: "lossless.playback-checkpoint")
+    private let queue = DispatchQueue(label: "auraliva.playback-checkpoint")
     private let lock = NSLock()
     private var revision = 0
 

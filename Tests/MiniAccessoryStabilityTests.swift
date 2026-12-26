@@ -1,7 +1,7 @@
 import AVFoundation
 import SwiftUI
 import XCTest
-@testable import LosslessPlayer
+@testable import Auraliva
 
 /// The native bottom accessory replaces its mini whenever the view that
 /// applies `tabViewBottomAccessory` re-runs its body, and a tap landing

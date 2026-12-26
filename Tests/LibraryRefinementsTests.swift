@@ -1,7 +1,7 @@
 import XCTest
 import AVFoundation
 import UIKit
-@testable import LosslessPlayer
+@testable import Auraliva
 
 final class ArtistTagTests: XCTestCase {
     func testArtistAliasesAndMultiArtistBoundaries() {

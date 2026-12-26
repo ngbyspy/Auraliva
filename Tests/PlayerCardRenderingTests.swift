@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 import MediaPlayer
 import AVKit
-@testable import LosslessPlayer
+@testable import Auraliva
 
 /// Recreates the old inner List traits and 8 pt vertical padding without
 /// changing production geometry or adding a diagnostic app launch mode.

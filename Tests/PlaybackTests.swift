@@ -3,7 +3,7 @@ import UIKit
 import CoreGraphics
 import AVFoundation
 import SwiftUI
-@testable import LosslessPlayer
+@testable import Auraliva
 
 final class PlaybackQueueTests: XCTestCase {
     func testQueueBoundariesAndMissingCurrent() {

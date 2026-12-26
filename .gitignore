@@ -3,7 +3,7 @@ DerivedData/
 *.xcuserstate
 xcuserdata/
 *.xcresult/
-LosslessPlayer.xcodeproj/
+Auraliva.xcodeproj/
 App/Info.plist
 .ship/
 dist/

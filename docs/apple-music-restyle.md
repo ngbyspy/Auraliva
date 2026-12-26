@@ -28,7 +28,7 @@
 ```sh
 brew install xcodegen
 xcodegen generate
-open LosslessPlayer.xcodeproj
+open Auraliva.xcodeproj
 ```
 
 选择签名团队和 iPhone 模拟器或真机，运行 App。先导入本地音频及封面，创建歌单并指定封面。Product → Test 运行单元和 UI 测试；测试启动参数 `-screenshotMode` 会安装离线测试曲库，不使用个人曲库。

@@ -1,6 +1,6 @@
 import UIKit
 import XCTest
-@testable import LosslessPlayer
+@testable import Auraliva
 
 /// The pull moves the full-width card straight down with the finger, as in
 /// Music; the system zoom it replaced shrank the page while it was pulled.

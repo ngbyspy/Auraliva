@@ -16,7 +16,7 @@ final class ArtworkCache: @unchecked Sendable {
 
     private let images = NSCache<NSString, UIImage>()
     private let lock = NSLock()
-    private let decodeQueue = DispatchQueue(label: "lossless.artwork-decode", qos: .userInitiated, attributes: .concurrent)
+    private let decodeQueue = DispatchQueue(label: "auraliva.artwork-decode", qos: .userInitiated, attributes: .concurrent)
     private var bestPixel: [String: CGFloat] = [:]
     private var inflight: [String: LoadBox] = [:]
     /// Cache keys written for each file, so one rewritten cover can be dropped

@@ -12,7 +12,7 @@ from select_tests import MAPPING, select_tests
 
 
 ROOT = Path(__file__).resolve().parents[1]
-FULL = ["-only-testing:LosslessPlayerTests"]
+FULL = ["-only-testing:AuralivaTests"]
 
 
 class SelectionTests(unittest.TestCase):
@@ -24,7 +24,7 @@ class SelectionTests(unittest.TestCase):
                      "FolderScanTests", "FolderPlaylistTests",
                      "AudioSessionRatePolicyTests", "EngineSwitchContinuityTests",
                      "InterruptionPositionTests", "InterruptionResumeTests"):
-            self.assertIn(f"-only-testing:LosslessPlayerTests/{name}", result["only_testing"])
+            self.assertIn(f"-only-testing:AuralivaTests/{name}", result["only_testing"])
 
     def test_transport_fader_keeps_engine_dependents_and_envelope_regressions(self):
         fader = select_tests(["App/TransportFader.swift"])
@@ -38,14 +38,14 @@ class SelectionTests(unittest.TestCase):
         self.assertFalse(fader["screenshots"])
         self.assertEqual(fader["only_testing"], engine["only_testing"])
         self.assertEqual(fader["only_testing"], store["only_testing"])
-        self.assertIn("-only-testing:LosslessPlayerTests/TransportFaderTests", fader["only_testing"])
+        self.assertIn("-only-testing:AuralivaTests/TransportFaderTests", fader["only_testing"])
 
     def test_now_playing_keeps_lyrics_coverage_and_screenshots(self):
         result = select_tests(["App/NowPlayingView.swift"])
         self.assertTrue(result["screenshots"])
-        self.assertIn("-only-testing:LosslessPlayerTests/MigrationAndLyricsTests", result["only_testing"])
-        self.assertIn("-only-testing:LosslessPlayerTests/LyricPlaybackTests", result["only_testing"])
-        self.assertIn("-only-testing:LosslessPlayerTests/PlayerCardRenderingTests", result["only_testing"])
+        self.assertIn("-only-testing:AuralivaTests/MigrationAndLyricsTests", result["only_testing"])
+        self.assertIn("-only-testing:AuralivaTests/LyricPlaybackTests", result["only_testing"])
+        self.assertIn("-only-testing:AuralivaTests/PlayerCardRenderingTests", result["only_testing"])
 
     def test_mixed_paths_union_and_deduplicate(self):
         engine = select_tests(["App/EnginePlayer.swift"])
@@ -60,38 +60,38 @@ class SelectionTests(unittest.TestCase):
                 result = select_tests([path])
                 self.assertFalse(result["full"])
                 self.assertTrue(result["screenshots"])
-                self.assertIn("-only-testing:LosslessPlayerTests/PlayerCardRenderingTests", result["only_testing"])
-                self.assertIn("-only-testing:LosslessPlayerTests/" +
+                self.assertIn("-only-testing:AuralivaTests/PlayerCardRenderingTests", result["only_testing"])
+                self.assertIn("-only-testing:AuralivaTests/" +
                               ("SearchResultsTests" if path == "App/DetailZoom.swift" else "BrowseAndArtworkPerformanceTests"),
                               result["only_testing"])
 
     def test_shell_changes_keep_the_accessory_mini_regression(self):
         for path in ("App/LibraryView.swift", "App/PlayerCard.swift"):
             with self.subTest(path=path):
-                self.assertIn("-only-testing:LosslessPlayerTests/MiniAccessoryStabilityTests",
+                self.assertIn("-only-testing:AuralivaTests/MiniAccessoryStabilityTests",
                               select_tests([path])["only_testing"])
 
     def test_player_presentation_keeps_the_dismiss_pan_rule(self):
         result = select_tests(["App/PlayerPresentation.swift"])
         self.assertFalse(result["full"])
         self.assertTrue(result["screenshots"])
-        self.assertIn("-only-testing:LosslessPlayerTests/ArtworkSwipeTests", result["only_testing"])
-        self.assertIn("-only-testing:LosslessPlayerTests/PlayerCardDragTests", result["only_testing"])
+        self.assertIn("-only-testing:AuralivaTests/ArtworkSwipeTests", result["only_testing"])
+        self.assertIn("-only-testing:AuralivaTests/PlayerCardDragTests", result["only_testing"])
 
     def test_player_card_transition_runs_its_pull_tests_and_screenshots(self):
         result = select_tests(["App/PlayerCardTransition.swift"])
         self.assertFalse(result["full"])
         self.assertTrue(result["screenshots"])
-        self.assertIn("-only-testing:LosslessPlayerTests/PlayerCardDragTests", result["only_testing"])
+        self.assertIn("-only-testing:AuralivaTests/PlayerCardDragTests", result["only_testing"])
 
     def test_search_changes_keep_matching_and_cache_regressions(self):
         for path in ("App/LibraryStore.swift", "App/LibraryView.swift", "App/LibraryCatalog.swift"):
             with self.subTest(path=path):
-                self.assertIn("-only-testing:LosslessPlayerTests/PlaylistSearchCacheTests",
+                self.assertIn("-only-testing:AuralivaTests/PlaylistSearchCacheTests",
                               select_tests([path])["only_testing"])
         for path in ("App/CollectionPage.swift", "App/PlaylistBrowser.swift"):
             with self.subTest(path=path):
-                self.assertIn("-only-testing:LosslessPlayerTests/SearchResultsTests",
+                self.assertIn("-only-testing:AuralivaTests/SearchResultsTests",
                               select_tests([path])["only_testing"])
 
     def test_uncertain_inputs_never_narrow(self):

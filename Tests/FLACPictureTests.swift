@@ -1,6 +1,6 @@
 import XCTest
 import UIKit
-@testable import LosslessPlayer
+@testable import Auraliva
 
 final class FLACPictureTests: XCTestCase {
     private func integer(_ value: Int, littleEndian: Bool = false) -> Data {

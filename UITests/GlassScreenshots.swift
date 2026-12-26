@@ -908,7 +908,7 @@ final class GlassScreenshots: XCTestCase {
         add(attachment)
         let directory = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"]
             ?? ProcessInfo.processInfo.environment["TEST_RUNNER_SCREENSHOT_DIR"]
-            ?? "/tmp/lossless-screenshots"
+            ?? "/tmp/auraliva-screenshots"
         let folder = URL(fileURLWithPath: directory, isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try? shot.pngRepresentation.write(to: folder.appendingPathComponent("\(name).png"))
