@@ -1,4 +1,12 @@
-# Lossless：自动化开发约定
+# Auraliva 自动化开发约定
+
+## Auraliva 构建约定
+
+- 本机为 Windows。Auraliva 的 IPA 只允许在项目自己的 GitHub Actions macOS 执行机上编译和打包。本机仅做代码编辑、Git 操作、静态检查和 Python 工具测试，不尝试本地 iOS 构建。
+- 发起云端任务前核对目标仓库。上游的 `tools/ship.py` 仍指向 `iskerwin/LosslessPlayer`，切勿向上游发起 Auraliva 任务。
+- 提交 IPA 构建后只报告提交情况，不监控、不轮询、不抓日志、不下载产物，等待用户反馈。以下上游流程与本节冲突时，以本节为准。
+
+## Lossless 上游约定
 
 适用于整个仓库。测试与发布流程见 [云端测试与发布](docs/ci-and-release.md)，界面规范见 [docs/ios-ui-spec.md](docs/ios-ui-spec.md)。
 

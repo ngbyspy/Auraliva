@@ -36,9 +36,11 @@
 
 同一批日志还有两类值得保留的警告。[ArtworkCache.load](../App/ArtworkCache.swift) 在异步上下文直接调用 `lock/unlock`，编译器提示 Swift 6 语言模式会报错。[音量视图](../App/NowPlayingView.swift) 使用已标记弃用的 `showsRouteButton`。先用现有 Swift 5 语言模式验证新 SDK，语言模式迁移另行评估。
 
-## 下一次真正构建的可重复步骤
+## GitHub Actions 云端基线构建步骤
 
-以下步骤留给后续获准的 macOS 构建环境，本次未执行。先用原提交、Xcode 26 工具链和 iPhone 模拟器复现历史结果，再保持提交和部署目标不变，用 Xcode 27 与 iPadOS 27 模拟器验证。用 `xcrun simctl list devices available` 确认实际可用的设备和运行时。
+本机为 Windows。Auraliva 的 IPA 仅通过项目自己的 GitHub Actions macOS 执行机编译和打包。以下命令供后续云端工作流使用，本次未执行。
+
+先用原提交、Xcode 26 工具链和 iPhone 模拟器复现历史结果，再保持提交和部署目标不变，用 Xcode 27 与 iPadOS 27 模拟器验证。用 `xcrun simctl list devices available` 确认实际可用的设备和运行时。
 
 ```sh
 git rev-parse HEAD

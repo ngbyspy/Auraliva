@@ -1,6 +1,6 @@
 ## 0.4.0（开发中）
 
-2026-12-27 · Auraliva 初始化。记录[技术摸底](docs/auraliva-phase-one.md)和[构建基线](docs/auraliva-baseline.md)，保留上游功能和版本号。以下功能记录来自 Lossless。
+2026-12-27 · Auraliva 初始化。记录[技术摸底](docs/auraliva-phase-one.md)和[构建基线](docs/auraliva-baseline.md)，明确 IPA 仅通过 GitHub Actions 云端构建。保留上游功能和版本号。以下功能记录来自 Lossless。
 
 ### 改进
 
