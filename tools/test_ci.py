@@ -46,6 +46,22 @@ class BuildNumberTests(unittest.TestCase):
 
 
 class IPAPackagingTests(unittest.TestCase):
+    def test_filenames_distinguish_channels_and_rebuilds(self):
+        info = dict(CFBundleIdentifier='com.spy.auraliva', CFBundleShortVersionString='0.4.0',
+                    CFBundleVersion='191')
+        self.assertEqual(ci.ipa_filename(info), 'Auraliva-0.4.0-build191.ipa')
+        info['CFBundleVersion'] = '192'
+        self.assertEqual(ci.ipa_filename(info), 'Auraliva-0.4.0-build192.ipa')
+        info['CFBundleIdentifier'] = 'com.spy.auraliva.dev'
+        self.assertEqual(ci.ipa_filename(info), 'Auraliva-Dev-0.4.0-build192.ipa')
+
+    def test_invalid_version_cannot_be_used_as_path(self):
+        info = dict(CFBundleIdentifier='com.spy.auraliva', CFBundleShortVersionString='0.4.0',
+                    CFBundleVersion='191')
+        for key in ('CFBundleShortVersionString', 'CFBundleVersion'):
+            with self.subTest(key=key), self.assertRaises(ci.Failure):
+                ci.ipa_filename({**info, key: '../other'})
+
     def test_phone_package_builds_and_copies_the_optimized_product(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -55,7 +71,8 @@ class IPAPackagingTests(unittest.TestCase):
                         UIBackgroundModes=['audio'],
                         CFBundleIcons={'CFBundlePrimaryIcon': {'CFBundleIconName': 'AppIcon'}},
                         DTSDKName='iphoneos26.6', DTXcode='2660', MinimumOSVersion='17.0',
-                        CFBundleVersion='180.1', CFBundleExecutable='LosslessPlayer',
+                        CFBundleShortVersionString='0.4.0', CFBundleVersion='180.1',
+                        CFBundleExecutable='LosslessPlayer',
                         CADisableMinimumFrameDurationOnPhone=True)
             (product / 'Info.plist').write_bytes(plistlib.dumps(info))
             (product / 'LosslessPlayer').write_bytes(b'fixture executable')
@@ -65,6 +82,7 @@ class IPAPackagingTests(unittest.TestCase):
                 commands.append(command)
                 if command[0] == 'xcodebuild':
                     self.assertEqual(command[command.index('-configuration') + 1], 'Release')
+                    self.assertIn('CODE_SIGNING_ALLOWED=NO', command)
                 elif command[0] == 'ditto':
                     with zipfile.ZipFile(command[-1], 'w') as archive:
                         archive.writestr('Payload/LosslessPlayer.app/Info.plist', plistlib.dumps(info))
@@ -76,7 +94,8 @@ class IPAPackagingTests(unittest.TestCase):
             self.assertEqual((root / 'build/ipa/Payload/LosslessPlayer.app/LosslessPlayer').read_bytes(),
                              b'fixture executable')
             self.assertTrue(any(command[0] == 'lipo' for command in commands))
-            self.assertIn(ci.IPA_NAME, (root / 'dist/SHA256SUMS.txt').read_text())
+            self.assertEqual(ipa.name, 'Auraliva-0.4.0-build180.1.ipa')
+            self.assertIn(ipa.name, (root / 'dist/SHA256SUMS.txt').read_text())
 
 
 class SourceTests(unittest.TestCase):
@@ -112,9 +131,10 @@ class SourceTests(unittest.TestCase):
 
     def test_entry_points_at_release_asset(self):
         info = {'CFBundleShortVersionString': '0.2.0', 'CFBundleVersion': '156'}
-        entry = ci.source_entry({'name': 'kept'}, info, 'dev-156', 10, 'd')
+        name = 'Auraliva-0.2.0-build156.ipa'
+        entry = ci.source_entry({'name': 'kept'}, info, 'dev-156', 10, 'd', name)
         self.assertEqual(entry['name'], 'kept')
-        self.assertTrue(entry['downloadURL'].endswith('/releases/download/dev-156/' + ci.IPA_NAME))
+        self.assertTrue(entry['downloadURL'].endswith('/releases/download/dev-156/' + name))
 
 
 class ProofTests(unittest.TestCase):
@@ -209,6 +229,7 @@ class NotesTests(unittest.TestCase):
                         ci.publish(kind, f'{kind}-156', ipa, info, text, 'abc')
                     expected = description + ('\n\n### 修复\n- 修复条目' if exists else '')
                     self.assertEqual(push.call_args.args[0]['localizedDescription'], expected)
+                    self.assertTrue(push.call_args.args[0]['downloadURL'].endswith('/' + ipa.name))
                     self.assertEqual((self.root / 'dist/release-notes.md').read_text(), text + '\n')
                     self.assertIn('--notes-file', run.call_args.args[0])
 

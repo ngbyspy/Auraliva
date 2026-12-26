@@ -30,14 +30,13 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import select_tests  # noqa: E402
-from versioning import marketing_match  # noqa: E402
+from versioning import VERSION, marketing_match  # noqa: E402
 
 SHIP = ROOT / '.ship'
 PLAN = SHIP / 'plan.json'
 PROOF = SHIP / 'proof.json'
 REPO = os.environ.get('GITHUB_REPOSITORY', 'iskerwin/LosslessPlayer')
 BUNDLE_ID = 'com.iskerwin.LosslessPlayer'
-IPA_NAME = 'LosslessPlayer-dev-unsigned.ipa'
 IPA_CONFIGURATION = 'Release'
 SCREENSHOTS = ('library.png', 'songs.png', 'playlist.png', 'now-playing.png')
 SELECTOR = re.compile(r'LosslessPlayer(?:UI)?Tests(?:/[A-Za-z_]\w*){0,2}')
@@ -303,8 +302,18 @@ def execute(plan):
 
 # ---- packaging and publication --------------------------------------------
 
+def ipa_filename(info):
+    """Use the built product's identity. Both channels use Release."""
+    version = str(info['CFBundleShortVersionString'])
+    build = str(info['CFBundleVersion'])
+    if not re.fullmatch(VERSION, version) or not re.fullmatch(r'[0-9]+(?:\.[0-9]+){0,2}', build):
+        raise Failure('无法用无效版本号或构建号命名 IPA')
+    name = 'Auraliva-Dev' if info['CFBundleIdentifier'] == 'com.spy.auraliva.dev' else 'Auraliva'
+    return f'{name}-{version}-build{build}.ipa'
+
+
 def build_ipa(build):
-    """Optimized unsigned arm64 app for re-signing with AltStore/SideStore."""
+    """Optimized unsigned arm64 app for re-signing with Sideloadly."""
     run(['xcodebuild', 'build', '-project', 'LosslessPlayer.xcodeproj', '-scheme', 'LosslessPlayer',
          '-configuration', IPA_CONFIGURATION, '-sdk', 'iphoneos', '-destination', 'generic/platform=iOS',
          '-derivedDataPath', 'build/device', 'CODE_SIGNING_ALLOWED=NO',
@@ -334,7 +343,7 @@ def build_ipa(build):
     run(['lipo', str(app / info['CFBundleExecutable']), '-verify_arch', 'arm64'])
     dist = ROOT / 'dist'
     dist.mkdir(exist_ok=True)
-    ipa = dist / IPA_NAME
+    ipa = dist / ipa_filename(info)
     if ipa.exists():
         ipa.unlink()
     run(['ditto', '-c', '-k', '--keepParent', str(payload), str(ipa)])
@@ -342,17 +351,17 @@ def build_ipa(build):
         if archive.testzip() is not None:
             raise Failure('IPA 压缩包损坏')
     digest = hashlib.sha256(ipa.read_bytes()).hexdigest()
-    (dist / 'SHA256SUMS.txt').write_text(f'{digest}  {IPA_NAME}\n')
+    (dist / 'SHA256SUMS.txt').write_text(f'{digest}  {ipa.name}\n')
     return ipa, info
 
 
-def source_entry(previous, info, tag, size, description):
+def source_entry(previous, info, tag, size, description, filename):
     entry = dict(previous)
     entry.update({
         'version': info['CFBundleShortVersionString'],
         'buildVersion': str(info['CFBundleVersion']),
         'date': datetime.date.today().isoformat(),
-        'downloadURL': f'https://github.com/{REPO}/releases/download/{tag}/{IPA_NAME}',
+        'downloadURL': f'https://github.com/{REPO}/releases/download/{tag}/{filename}',
         'size': size,
         'localizedDescription': description,
     })
@@ -460,7 +469,7 @@ def publish(kind, tag, ipa, info, text, sha):
     if changes:
         description += '\n\n' + changes
     push_source(source_entry(json.loads((ROOT / 'apps.json').read_text())['apps'][0]['versions'][0],
-                             info, tag, ipa.stat().st_size, description), tag)
+                             info, tag, ipa.stat().st_size, description, ipa.name), tag)
 
 
 def require_latest_main(sha):

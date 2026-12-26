@@ -2,6 +2,8 @@
 
 2026-12-27 · Auraliva 初始化。记录[技术摸底](docs/auraliva-phase-one.md)和[构建基线](docs/auraliva-baseline.md)，确定中英文、快速启动、Release 未签名 IPA 和 Sideloadly 安装方案，保存用户提供的[日常版](docs/assets/Auraliva.png)与[测试版](docs/assets/Auraliva-Dev.png)图标。README 中鸣谢 LosslessPlayer。
 
+Auraliva 的 IPA 文件名现包含版本号和构建号，高风险版另带 Dev。仅验证了命名和模拟打包逻辑，未执行云端编译。
+
 以下功能记录来自 Lossless。
 
 ### 改进
