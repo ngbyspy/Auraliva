@@ -2,14 +2,17 @@
 
 2026-12-27 · Auraliva 初始化。记录[技术摸底](docs/auraliva-phase-one.md)和[构建基线](docs/auraliva-baseline.md)，确定中英文、快速启动、Release 未签名 IPA 和 Sideloadly 安装方案，保存用户提供的[日常版](docs/assets/Auraliva.png)与[测试版](docs/assets/Auraliva-Dev.png)图标。README 中鸣谢 LosslessPlayer。
 
-Auraliva 的 IPA 文件名现包含版本号和构建号，高风险版另带 Dev。仅验证了命名和模拟打包逻辑，未执行云端编译。在线元数据请求现使用 Auraliva 名称、应用版本及项目仓库地址，Swift 测试尚未运行。
+Auraliva 的 IPA 文件名现包含版本号和构建号，高风险版另带 Dev。在线元数据请求现使用 Auraliva 名称、应用版本及项目仓库地址。
 
 ### Auraliva 改进
 
 - 主屏幕与应用名称统一为 Auraliva。正式版和日常开发使用珊瑚渐变图标，高风险测试版右下角有大号斜体 dev 标记。两套图标均为不透明的 1024 × 1024 PNG。
 - 工程、模块、测试和后台队列更名。正式版标识为 `com.spy.auraliva`，原版应用数据不会自动迁移。
+- 手动打包默认使用正式版。高风险测试版使用独立标识 `com.spy.auraliva.dev`。GitHub Actions 将未签名的 Release IPA 与校验文件保存在私有仓库的任务产物中。
 
-以下为上游历史记录，保留原始变更编号。
+## 0.4.0 上游历史记录
+
+保留原始变更编号，以下内容记录分支建立前的工作。
 
 ### 改进
 

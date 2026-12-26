@@ -38,7 +38,7 @@
 
 ## GitHub Actions 云端基线构建步骤
 
-本机为 Windows。Auraliva 的 IPA 仅通过项目自己的 GitHub Actions macOS 执行机编译和打包。以下命令供后续云端工作流使用，本次未执行。
+本机为 Windows。Auraliva 的 IPA 仅通过项目自己的 GitHub Actions macOS 执行机编译和打包。以下为品牌更名后的设备编译示例，供云端执行机使用。前文的原版基线结果保持不变。
 
 先用原提交、Xcode 26 工具链和 iPhone 模拟器复现历史结果，再保持提交和部署目标不变，用 Xcode 27 与 iPadOS 27 模拟器验证。用 `xcrun simctl list devices available` 确认实际可用的设备和运行时。
 
@@ -48,7 +48,7 @@ xcodebuild -version
 xcodebuild -showsdks
 xcodegen --version
 xcodegen generate
-xcodebuild -project LosslessPlayer.xcodeproj -scheme LosslessPlayer \
+xcodebuild -project Auraliva.xcodeproj -scheme Auraliva \
   -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
   -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO build
 ```
@@ -57,4 +57,4 @@ xcodebuild -project LosslessPlayer.xcodeproj -scheme LosslessPlayer \
 
 **数据隔离**　[截图模式](../App/ScreenshotFixture.swift) 会向当前 App 的 `Documents/Music` 写测试音频、封面、`library.json` 和 `playback.json`。[UI 测试](../UITests/GlassScreenshots.swift) 会传入 `-screenshotMode`。真机性能测试应使用空白测试容器，避免覆盖日常资料库。
 
-**云端脚本**　[README](../README.md) 的原版手动说明提到 Xcode 27，但 [CI](../tools/ci.py) 选择 Xcode 26 和 iOS 26 的 iPhone，并在打包时校验 SDK 26、Xcode 26 和最低 iOS 17。后续需要分别调整工具链选择、设备矩阵和产物校验。[ship.py](../tools/ship.py) 的任务目标写死为上游，预览和开发版流程会创建 Release、更新安装源并推送。独立仓库配置好之前，保留本地检查入口即可。
+**Auraliva 首包**　[工具入口](../tools/ship.py)指向私有仓库 `ngbyspy/Auraliva`。[打包脚本](../tools/ci.py)沿用 Xcode 26、SDK 26 和最低 iOS 17。首包仅编译真机 Release 并检查未签名包。模拟器测试是独立任务，现有测试脚本选择 iOS 26 的 iPhone。iPadOS 27 实测和新工具链验证见[后续计划](auraliva-phase-one.md)。

@@ -1,60 +1,37 @@
-# 云端测试与发布
+# Auraliva 云端测试与构建
 
-MUST、MUST NOT、SHOULD、SHOULD NOT、MAY 的含义见 [AGENTS.md](../AGENTS.md)。
+Auraliva 使用私有仓库 [ngbyspy/Auraliva](https://github.com/ngbyspy/Auraliva) 的 `develop` 分支。Windows 只做编辑、Git 操作和工具检查。IPA 由 GitHub 托管的 `macos-26` 执行机生成。推送、PR 和定时器均不会启动任务。
 
-一项改动的路径：**分支 →（用户可见改动）预览包上手机验收 → 相关测试与 PR 检查 → 合并 → 开发版 → 手机验收**。main MUST 只经 PR 合并；工具和助手 MUST NOT 直接推 main（安装源 `apps.json` 的机器人提交除外，见下文）。
+## 打包与安装
 
-本机没有 Xcode 也能完成全部流程：测试、模拟器、编译、打包和发布都在 GitHub 托管的 `macos-26` 执行机上运行。本机只编辑、跑 `ship.py check`、推送分支、开 PR 和发起任务。
+1. 打开 [Auraliva IPA](https://github.com/ngbyspy/Auraliva/actions/workflows/ipa.yml)，选择 **Run workflow** 和已推送的分支。
+2. 默认使用 `standard`。只有需要隔离高风险改动时才选 `dev`。每次任务只生成一个版本。
+3. 任务成功后，在该次运行页的 **Artifacts** 下载对应压缩包，解压得到 IPA 和 `SHA256SUMS.txt`。产物配置为保留 14 天。
+4. 用 Windows 上的 Sideloadly 给 IPA 签名，再安装到 iPad。日常升级应沿用相同的签名身份及签名后标识。两版并装时应保留不同的标识。首次安装不会自动继承原项目的沙盒。
 
-| 入口 | 怎么运行 | 做什么 |
-| --- | --- | --- |
-| 本机检查 | `uv run tools/ship.py check` | 与云端第一步相同的静态检查和工具测试；不编译 App |
-| Lossless CI / gate | 开 PR 或推送 PR 分支时自动运行 | 与开发版同一套选测和执行程序，测 PR 的合并结果；通过后留下 PR 测试记录，不发布 |
-| Lossless CI / test | 每周日 22:00（北京时间）main 自动全量；或 `ship.py test` | 只验证，不发布 |
-| Lossless Preview | 已推送的分支上 `uv run tools/ship.py preview` | 只编译，发布预览包（构建 N.k）并列进安装源；不跑模拟器测试 |
-| Lossless Dev | 最新 main 上 `uv run tools/ship.py dev` | 复用 PR 测试记录或自己跑相同测试，通过后发布开发版并更新安装源 |
-| 查看进度 | `uv run tools/ship.py watch [--once]` | 列出最近任务并跟踪最新一个 |
+| 渠道 | 未签名 Bundle ID | 图标资源 | 文件名示例 |
+| --- | --- | --- | --- |
+| 正式和日常 | `com.spy.auraliva` | `AppIcon` | `Auraliva-0.4.0-build1.ipa` |
+| 高风险测试 | `com.spy.auraliva.dev` | `AppIconDev` | `Auraliva-Dev-0.4.0-build2.ipa` |
 
-CI 通过、开发版可安装、手机验收是三件不同的事，MUST 分开记录；没在手机上看过的 MUST 写「待手机验收」。
+两版使用同一个 `Auraliva` 工程和 Scheme，应用名称相同。版本号来自 [project.yml](../project.yml) 的 `MARKETING_VERSION`。构建号取 GitHub 工作流的运行序号，同一次任务的第二次尝试会追加 `.2`，便于区分下载文件。
 
-手机开发版与预览包使用 Release 优化构建，并检查高刷新率支持配置；模拟器 XCTest 仍使用默认测试构建。云端动画卡顿指标用于修改前后对照，MUST NOT 代替真机 Release 包的流畅度验收，也不保证固定运行在 120 Hz。
+[IPA 工作流](../.github/workflows/ipa.yml) 先运行静态检查和工具测试，再通过 XcodeGen 生成工程，使用 Xcode 26 编译 Release 真机目标，禁用签名。打包脚本检查名称、标识、图标、版本、设备族、后台音频、arm64 和压缩包结构，将 [MIT 授权](../LICENSE) 随包保存。工作流只有仓库内容读取权限，不创建 Release、标签或安装源，不回写分支。GitHub 无需签名证书和 Apple ID。
 
-## 选测：PR 与开发版用同一份计划
+## 命令行入口
 
-`tools/ci.py` 比较**上一个开发版标签（`dev-*`）到当前提交的全部改动**，交给 `tools/select_tests.py` 选测：
+通过 GitHub CLI 登录有仓库权限的账号后，可用 [ship.py](../tools/ship.py) 提交任务。工具会核对工作区和远端分支。IPA 提交后即结束，不轮询或自动下载。
 
-- 审核过对应关系的源码文件按映射取并集选测。
-- 未映射的 App 源码回退到整个 `LosslessPlayerTests` 单元目标，不因此拉起整套 UI 测试；实际范围与每个未映射文件写进任务摘要。混合改动中的已映射 UI 路径仍保留其界面测试。
-- 只有文档类路径（`docs/**` 或 `*.md`）时只跑静态检查和工具测试，不选单元或 UI 测试，也不生成可供开发版复用的测试凭据。
-- `tools/`、`.github/workflows/`、`Tests/`、`UITests/`、`project.yml` 及其他未知路径仍按全量（全部单元测试 + 全部界面测试）。
-- 找不到作为祖先的开发版标签时按全量。
-- 选测规则改动时 MUST 同步更新 `tools/test_select_tests.py`。
-
-PR 检查和开发版的基线相同，所以合并后的 main 文件树与 PR 测过的合并结果一致时，两边算出的计划也一致。开发版会在最近 30 次通过的 PR 检查里找文件树和计划都相同的记录（`lossless-pr-proof-<运行号>`，保留 30 天），找到就只编译发布，发布说明写明「由 PR 检查完成」并附链接；找不到（例如合并前 main 已前进、期间发过开发版）就自己跑同样的测试。
-
-除文档-only 零测试计划外，所选测试 MUST 实际执行并全部通过：通过数为零、有失败、结果不可读都不算通过。各阶段有时限，超时即失败：
-
-| 阶段 | 上限 |
+| 目的 | 命令 |
 | --- | --- |
-| 编译并运行单元测试 | 15 分钟 |
-| 界面测试与截图 | 20 分钟 |
-| 真机 IPA 编译 | 20 分钟 |
+| 本机检查和 Python 工具测试 | `uv run --locked tools/ship.py check` |
+| 正式和日常 IPA | `uv run --locked tools/ship.py ipa` |
+| 高风险测试 IPA | `uv run --locked tools/ship.py ipa --channel dev` |
+| 单元及界面测试 | `uv run --locked tools/ship.py test --full` |
+| 指定测试类 | `uv run --locked tools/ship.py test --only AuralivaTests/PlaybackQueueTests` |
 
-## 开发版与预览包
+## 测试和验收
 
-- 构建号取所有 `dev-*` 标签和安装源里已有构建号的最大值加一，不用工作流自己的运行编号（换工作流后运行编号会从 1 开始，比旧版本小，AltStore 不会提示更新）。标签为 `dev-<构建号>`。
-- 开发版只对 main 发布；发布前和上传前都核对源码仍是 GitHub 上最新的 main，main 已前进就拒绝，不让旧源码覆盖新开发版。
-- 预览包构建号为「当前开发版号.序号」，如 155.1、155.2，标签 `preview-<号>`。安装源只列最新一个预览包；下一个开发版号更大，会覆盖安装并把旧预览从安装源移除。
-- 界面或交互改动 MUST 先发预览包在手机上确认，再合并。
-- 安装源 `apps.json` MUST 留在 main：AltStore 订阅的地址是 `raw.githubusercontent.com/.../main/apps.json`。开发版和预览包发布后由机器人提交 `Update AltStore source for <标签> [skip ci]`，推送被拒绝时重新生成后重试，最多三次。开发版和预览包共用发布锁，不会同时改安装源。
+[Auraliva CI](https://github.com/ngbyspy/Auraliva/actions/workflows/ci.yml) 单独手动运行 iOS 26 iPhone 模拟器测试。指定测试时取消 `full`，将目标、类或方法填到 `only`，多个选择器用空格分隔。未指定范围时默认全量。测试结果、日志及截图作为测试任务的产物保存。可用 [select_tests.py](../tools/select_tests.py) 根据变更路径获取选测建议。
 
-## 失败、重试与证据
-
-- 失败日志、`.xcresult`、截图和安装包保存在 Actions artifacts（7 天），PR 测试记录 30 天。
-- 测试失败 MUST 修真实原因：MUST NOT 删测试、放宽断言、改时限，或靠重跑凑绿。测试尚未开始的环境故障（模拟器启动失败、执行机异常）MAY 重跑。
-- 修复后 MUST 推送新提交或重新发起任务；旧任务的 Re-run 仍使用旧提交。
-- 正在发布的任务 MUST NOT 取消；安装包已发布而安装源推送失败时，MUST 如实报告「安装包已发布，安装源未更新」。
-
-## 分支保护（建议）
-
-在 Settings → Branches 为 main SHOULD 开启：必须经 PR、`gate` 检查通过、分支已同步最新 main（strict）。开启后合并结果与 PR 测过的文件树一致，开发版基本都能复用 PR 测试记录。注意：机器人直接推 main 更新 `apps.json`，开启保护时 MUST 允许 GitHub Actions 绕过，或改用其他方式更新安装源。
+首包保留最低 iOS 17 和 iPhone、iPad 两种设备族。打包任务不运行 XCTest。iPadOS 27 真机布局、图标裁切和实际播放需要独立验收，见[真机检查](device-verification.md)和[适配计划](auraliva-phase-one.md)。

@@ -9,7 +9,6 @@ may narrow the suite. Unmapped App paths select all units without adding UI.
 Docs (docs/** and *.md) add no tests. Tools, workflows, Tests/, UITests/,
 project.yml, other unknown paths, empty input and errors select all units
 and UI. --full does the same explicitly; mixed paths union their requirements.
-The workflow also guards invocation/JSON failures, including syntax errors here.
 
 This saves little unit execution time: simulator startup/build still dominate.
 The useful saving is skipping screenshots for audited non-UI-only changes.

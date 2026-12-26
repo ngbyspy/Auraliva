@@ -1,9 +1,11 @@
 """Python-only checks of the cloud flow; these do not build or run the iOS app."""
 
+import hashlib
 import json
+import os
 from pathlib import Path
 import plistlib
-import re
+import struct
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -12,37 +14,27 @@ import zipfile
 import ci
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = {'apps': [{'versions': [
-    {'buildVersion': '155', 'downloadURL': 'old'},
-    {'buildVersion': '144'},
-]}]}
 
 
-def plan(**changes):
-    value = dict(schema=1, head='h', tree='t', base='b', base_tag='dev-155-2', changed=[],
-                 full=False, reason='r', only_testing=['-only-testing:LosslessPlayerTests/X'],
-                 ui=True, ui_testing=['-only-testing:LosslessPlayerUITests'])
-    value.update(changes)
-    return value
+def github_env(**values):
+    # Windows can drop empty Git configuration values when patch.dict restores os.environ.
+    return patch.object(os, 'environ', dict(os.environ, **values))
 
 
 class BuildNumberTests(unittest.TestCase):
-    def test_old_and_new_tag_shapes(self):
-        self.assertEqual(ci.tag_build('dev-155-2'), 155)
-        self.assertEqual(ci.tag_build('dev-156'), 156)
-        self.assertIsNone(ci.tag_build('preview-155.1'))
-        self.assertIsNone(ci.tag_build('v1.0'))
+    def test_first_attempt(self):
+        with github_env(GITHUB_RUN_NUMBER='42', GITHUB_RUN_ATTEMPT='1'):
+            self.assertEqual(ci.build_number(), '42')
 
-    def test_next_build_never_goes_backwards(self):
-        # A new workflow restarts run numbers at 1; builds must still exceed every known one.
-        self.assertEqual(ci.next_build(['dev-99-1', 'dev-155-2'], SOURCE), 156)
-        self.assertEqual(ci.next_build(['dev-160'], SOURCE), 161)
-        with self.assertRaises(ci.Failure):
-            ci.next_build([], {'apps': [{'versions': []}]})
+    def test_rebuild_does_not_overwrite_download(self):
+        with github_env(GITHUB_RUN_NUMBER='42', GITHUB_RUN_ATTEMPT='2'):
+            self.assertEqual(ci.build_number(), '42.2')
 
-    def test_preview_counts_within_current_dev(self):
-        self.assertEqual(ci.preview_build(['dev-155-2'], SOURCE), '155.1')
-        self.assertEqual(ci.preview_build(['dev-155-2', 'preview-155.1', 'preview-154.3'], SOURCE), '155.2')
+    def test_invalid_numbers_rejected(self):
+        for number, attempt in (('0', '1'), ('3', ''), ('', '1'), ('2', '1/a'), ('-1', '1')):
+            with github_env(GITHUB_RUN_NUMBER=number, GITHUB_RUN_ATTEMPT=attempt):
+                with self.assertRaises(ci.Failure):
+                    ci.build_number()
 
 
 class IPAPackagingTests(unittest.TestCase):
@@ -62,119 +54,132 @@ class IPAPackagingTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ci.Failure):
                 ci.ipa_filename({**info, key: '../other'})
 
-    def test_phone_package_builds_and_copies_the_optimized_product(self):
+    def test_foreign_bundle_is_not_named_as_standard(self):
+        with self.assertRaises(ci.Failure):
+            ci.ipa_filename(dict(CFBundleIdentifier='example.app', CFBundleShortVersionString='0.4.0',
+                                CFBundleVersion='1'))
+
+    def package(self, channel, identifier, icon, prefix, **overrides):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            product = root / 'build/device/Build/Products/Release-iphoneos/LosslessPlayer.app'
+            (root / 'LICENSE').write_text('original license')
+            (root / 'project.yml').write_text("MARKETING_VERSION: '0.4.0'\n")
+            product = root / 'build/device/Build/Products/Release-iphoneos/Auraliva.app'
             product.mkdir(parents=True)
-            info = dict(CFBundleIdentifier=ci.BUNDLE_ID, CFBundleSupportedPlatforms=['iPhoneOS'],
-                        UIBackgroundModes=['audio'],
-                        CFBundleIcons={'CFBundlePrimaryIcon': {'CFBundleIconName': 'AppIcon'}},
+            info = dict(CFBundleIdentifier=identifier, CFBundleSupportedPlatforms=['iPhoneOS'],
+                        UIBackgroundModes=['audio'], UIDeviceFamily=[1, 2],
+                        CFBundleIcons={'CFBundlePrimaryIcon': {'CFBundleIconName': icon}},
                         DTSDKName='iphoneos26.6', DTXcode='2660', MinimumOSVersion='17.0',
                         CFBundleShortVersionString='0.4.0', CFBundleVersion='180.1',
-                        CFBundleExecutable='LosslessPlayer',
+                        CFBundleExecutable='Auraliva', CFBundleDisplayName='Auraliva',
                         CADisableMinimumFrameDurationOnPhone=True)
+            info.update(overrides)
             (product / 'Info.plist').write_bytes(plistlib.dumps(info))
-            (product / 'LosslessPlayer').write_bytes(b'fixture executable')
+            (product / 'Auraliva').write_bytes(b'fixture executable')
             commands = []
 
             def fake_run(command, **kwargs):
                 commands.append(command)
                 if command[0] == 'xcodebuild':
-                    self.assertEqual(command[command.index('-configuration') + 1], 'Release')
+                    for key, value in (('-project', 'Auraliva.xcodeproj'), ('-scheme', 'Auraliva'),
+                                       ('-configuration', 'Release'), ('-sdk', 'iphoneos')):
+                        self.assertEqual(command[command.index(key) + 1], value)
                     self.assertIn('CODE_SIGNING_ALLOWED=NO', command)
+                    self.assertIn(f'PRODUCT_BUNDLE_IDENTIFIER={identifier}', command)
+                    self.assertIn(f'ASSETCATALOG_COMPILER_APPICON_NAME={icon}', command)
+                    self.assertIn('CURRENT_PROJECT_VERSION=180.1', command)
                 elif command[0] == 'ditto':
+                    payload = Path(command[-2])
                     with zipfile.ZipFile(command[-1], 'w') as archive:
-                        archive.writestr('Payload/LosslessPlayer.app/Info.plist', plistlib.dumps(info))
+                        for path in (payload / 'Auraliva.app').iterdir():
+                            archive.write(path, path.relative_to(payload.parent))
 
             with patch.object(ci, 'ROOT', root), patch.object(ci, 'run', side_effect=fake_run):
-                ipa, packaged = ci.build_ipa('180.1')
+                ipa, packaged = ci.build_ipa('180.1', channel)
             self.assertEqual(packaged, info)
-            self.assertTrue(ipa.exists())
-            self.assertEqual((root / 'build/ipa/Payload/LosslessPlayer.app/LosslessPlayer').read_bytes(),
-                             b'fixture executable')
-            self.assertTrue(any(command[0] == 'lipo' for command in commands))
-            self.assertEqual(ipa.name, 'Auraliva-0.4.0-build180.1.ipa')
-            self.assertIn(ipa.name, (root / 'dist/SHA256SUMS.txt').read_text())
+            self.assertEqual([cmd[0] for cmd in commands], ['xcodebuild', 'lipo', 'ditto'])
+            self.assertIn('arm64', commands[1])
+            self.assertEqual(ipa.name, f'{prefix}-0.4.0-build180.1.ipa')
+            with zipfile.ZipFile(ipa) as archive:
+                self.assertEqual(archive.read('Payload/Auraliva.app/Auraliva'), b'fixture executable')
+                self.assertEqual(archive.read('Payload/Auraliva.app/LICENSE.txt'), b'original license')
+            digest = hashlib.sha256(ipa.read_bytes()).hexdigest()
+            self.assertEqual((root / 'dist/SHA256SUMS.txt').read_text(), f'{digest}  {ipa.name}\n')
+
+    def test_standard_release(self):
+        self.package('standard', 'com.spy.auraliva', 'AppIcon', 'Auraliva')
+
+    def test_dev_release(self):
+        self.package('dev', 'com.spy.auraliva.dev', 'AppIconDev', 'Auraliva-Dev')
+
+    def test_reject_wrong_product_metadata(self):
+        for change in [dict(CFBundleIdentifier='com.spy.auraliva.dev'), dict(CFBundleDisplayName='Other'),
+                       dict(CFBundleIcons={'CFBundlePrimaryIcon': {'CFBundleIconName': 'AppIconDev'}}),
+                       dict(UIDeviceFamily=[1]), dict(CFBundleVersion='1'), dict(CFBundleShortVersionString='0.1.0')]:
+            with self.subTest(change=change), self.assertRaises(ci.Failure):
+                self.package('standard', 'com.spy.auraliva', 'AppIcon', 'Auraliva', **change)
 
 
-class SourceTests(unittest.TestCase):
-    def source(self, *builds):
-        return {'apps': [{'versions': [{'buildVersion': b} for b in builds]}]}
+class ProjectTests(unittest.TestCase):
+    def test_primary_app_icons_are_opaque_rgb(self):
+        icons = []
+        for _, name in ci.CHANNELS.values():
+            base = ROOT / 'App/Assets.xcassets' / (name + '.appiconset')
+            spec = json.loads((base / 'Contents.json').read_text())
+            self.assertEqual(spec['images'], [dict(idiom='universal', platform='ios', size='1024x1024',
+                                                   filename=name + '.png')])
+            data = (base / (name + '.png')).read_bytes()
+            self.assertTrue(data.startswith(b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR'))
+            self.assertEqual(struct.unpack('>IIBB', data[16:26]), (1024, 1024, 8, 2))
+            offset = 8
+            while offset < len(data):
+                length, kind = struct.unpack('>I4s', data[offset:offset + 8])
+                self.assertNotEqual(kind, b'tRNS')
+                offset += length + 12
+            icons.append(data)
+        self.assertNotEqual(*icons)
 
-    def builds(self, source):
-        return [v['buildVersion'] for v in source['apps'][0]['versions']]
+    def test_default_identity_and_localized_name(self):
+        project = (ROOT / 'project.yml').read_text()
+        self.assertTrue(project.startswith('name: Auraliva\n'))
+        for value in ['PRODUCT_BUNDLE_IDENTIFIER: com.spy.auraliva', 'ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon',
+                      'INFOPLIST_KEY_CFBundleDisplayName: Auraliva', 'CFBundleDisplayName: Auraliva',
+                      'CFBundleVersion: $(CURRENT_PROJECT_VERSION)', 'CFBundleShortVersionString: $(MARKETING_VERSION)']:
+            self.assertIn(value, [line.strip() for line in project.splitlines()])
+        self.assertIn('CFBundleDisplayName = "Auraliva";', (ROOT / 'App/zh-Hans.lproj/InfoPlist.strings').read_text())
 
-    def test_dev_drops_superseded_previews(self):
-        result = ci.updated_source(self.source('155.2', '155', '144'), {'buildVersion': '156'})
-        self.assertEqual(self.builds(result), ['156', '155', '144'])
-
-    def test_only_newest_preview_is_listed(self):
-        result = ci.updated_source(self.source('155.1', '155'), {'buildVersion': '155.2'})
-        self.assertEqual(self.builds(result), ['155.2', '155'])
-
-    def test_keeps_ten_and_replaces_same_build(self):
-        result = ci.updated_source(self.source(*map(str, range(20, 8, -1))), {'buildVersion': '20'})
-        self.assertEqual(self.builds(result), [str(n) for n in range(20, 10, -1)])
-
-    def test_source_icons_point_at_the_app_icon_in_this_repo(self):
-        source = json.loads((ROOT / 'apps.json').read_text())
-        prefix = f'https://raw.githubusercontent.com/{ci.REPO}/main/'
-        for icon in (source['iconURL'], source['apps'][0]['iconURL']):
-            self.assertTrue(icon.startswith(prefix), icon)
-            self.assertTrue((ROOT / icon[len(prefix):]).is_file(), icon)
-
-    def test_publishing_keeps_the_app_icon(self):
-        source = self.source('155')
-        source['apps'][0]['iconURL'] = 'icon'
-        self.assertEqual(ci.updated_source(source, {'buildVersion': '156'})['apps'][0]['iconURL'], 'icon')
-
-    def test_entry_points_at_release_asset(self):
-        info = {'CFBundleShortVersionString': '0.2.0', 'CFBundleVersion': '156'}
-        name = 'Auraliva-0.2.0-build156.ipa'
-        entry = ci.source_entry({'name': 'kept'}, info, 'dev-156', 10, 'd', name)
-        self.assertEqual(entry['name'], 'kept')
-        self.assertTrue(entry['downloadURL'].endswith('/releases/download/dev-156/' + name))
+    def test_generated_scheme_and_test_modules_match(self):
+        spec = (ROOT / 'project.yml').read_text()
+        self.assertIn('schemes:\n  Auraliva:', spec)
+        for target in ('Auraliva', 'AuralivaTests', 'AuralivaUITests'):
+            self.assertIn(f'\n  {target}:\n', spec)
+            self.assertIn(f'\n        {target}:', spec)
+        self.assertIn('struct AuralivaApp: App', (ROOT / 'App/AuralivaApp.swift').read_text())
+        for path in (ROOT / 'Tests').glob('*.swift'):
+            if '@testable import' in path.read_text():
+                self.assertIn('@testable import Auraliva', path.read_text(), path)
 
 
-class ProofTests(unittest.TestCase):
-    def proof(self, value):
-        return dict(schema=1, tree='t', plan_key=ci.plan_key(value), unit_passed=3, ui_passed=0)
-
-    def test_same_tree_and_plan_is_reusable(self):
-        self.assertTrue(ci.proof_matches(self.proof(plan()), plan()))
-
-    def test_any_difference_is_not_reusable(self):
-        proof = self.proof(plan())
-        for change in (dict(tree='other'), dict(base='newer-dev'), dict(ui=False),
-                       dict(only_testing=['-only-testing:LosslessPlayerTests'])):
-            with self.subTest(change=change):
-                self.assertFalse(ci.proof_matches(proof, plan(**change)))
-
-    def test_zero_passes_never_count(self):
-        proof = dict(self.proof(plan()), unit_passed=0, ui_passed=0)
-        self.assertFalse(ci.proof_matches(proof, plan()))
-
-    def test_check_only_proof_is_never_reusable_even_for_empty_plan(self):
-        empty = plan(only_testing=[], ui=False)
+class ExecutionTests(unittest.TestCase):
+    def test_empty_plan_does_not_start_simulator_or_count_as_passing_tests(self):
+        plan = ci.make_plan()
+        plan.update(only_testing=[], ui=False)
         with patch.object(ci, 'prepare') as prepare:
-            proof = ci.execute(empty)
+            proof = ci.execute(plan)
         prepare.assert_not_called()
         self.assertTrue(proof['check_only'])
         self.assertEqual(proof['unit_passed'] + proof['ui_passed'], 0)
-        self.assertFalse(ci.proof_matches(proof, empty))
-        self.assertFalse(ci.proof_matches(dict(proof, unit_passed=3), empty))
-        self.assertFalse(ci.proof_matches(dict(self.proof(plan()), check_only=True), plan()))
-        self.assertFalse(ci.proof_matches(proof, plan()))
 
     def test_selected_tests_with_zero_passes_still_fail(self):
         with patch.object(ci, 'prepare'), patch.object(ci, 'xcodebuild_test', return_value=0):
             with self.assertRaises(ci.Failure):
-                ci.execute(plan(ui=False))
+                ci.execute(ci.make_plan(only=['AuralivaTests']))
 
-    def test_head_and_reason_do_not_block_reuse(self):
-        # The PR merge commit differs from main's merge commit; the tree is what was tested.
-        self.assertTrue(ci.proof_matches(self.proof(plan()), plan(head='merge', reason='other words')))
+    def test_full_plan_uses_both_targets(self):
+        plan = ci.make_plan()
+        self.assertTrue(plan['full'])
+        self.assertEqual(plan['only_testing'], ['-only-testing:AuralivaTests'])
+        self.assertEqual(plan['ui_testing'], ['-only-testing:AuralivaUITests'])
 
 
 class NotesTests(unittest.TestCase):
@@ -192,96 +197,93 @@ class NotesTests(unittest.TestCase):
             '# 更新记录\n\n## 0.3.0（开发中）\n- 将来条目\n\n'
             '## 0.2.0（开发中）\n### 新增\n- 新增条目\n  补充说明\n'
             '### 修复\n- 修复条目\n\n## 0.1.0（已发布）\n- 历史条目\n')
-        for kind, value, proof in [('dev', plan(), {'unit_passed': 3, 'ui_passed': 0}),
-                                   ('preview', None, None)]:
-            text = ci.notes(kind, value, proof, 'abc')
+        for bundle, _ in ci.CHANNELS.values():
+            text = ci.ipa_summary(Path('test.ipa'), dict(CFBundleShortVersionString='0.2.0', CFBundleIdentifier=bundle))
             self.assertIn('### 新增\n- 新增条目\n  补充说明', text)
             self.assertIn('- 修复条目', text)
             self.assertNotIn('历史条目', text)
             self.assertNotIn('将来条目', text)
-            if kind == 'dev':
-                self.assertIn('测试范围：r', text)
+            self.assertIn(bundle, text)
+            self.assertIn('未运行模拟器测试', text)
 
     def test_empty_or_missing_current_section_keeps_template(self):
-        fallback = ci.notes('dev', plan(), {'unit_passed': 3, 'ui_passed': 0}, 'abc')
-        for body in ('## 0.2.0（开发中）\n### 新增\n### 修复\n',
-                     '## 0.1.0（已发布）\n- 历史条目\n', ''):
+        info = dict(CFBundleShortVersionString='0.2.0', CFBundleIdentifier='com.spy.auraliva')
+        fallback = ci.ipa_summary(Path('test.ipa'), info)
+        self.assertIn('Sideloadly', fallback)
+        for body in ('## 0.2.0（开发中）\n### 新增\n### 修复\n', '## 0.1.0（已发布）\n- 历史条目\n', ''):
             (self.root / 'CHANGELOG.md').write_text(body)
-            self.assertEqual(ci.notes('dev', plan(), {'unit_passed': 3, 'ui_passed': 0}, 'abc'), fallback)
-
-    def test_published_source_description_includes_changes_or_original_template(self):
-        (self.root / 'dist').mkdir()
-        (self.root / 'apps.json').write_text('{"apps": [{"versions": [{}]}]}')
-        ipa = self.root / 'dist/test.ipa'
-        ipa.write_bytes(b'ipa')
-        info = {'CFBundleShortVersionString': '0.2.0', 'CFBundleVersion': '156'}
-        for kind, description in [('dev', 'dev-156：最新开发版。'),
-                                  ('preview', 'preview-156：预览包（合并前确认用）。')]:
-            for exists in (False, True):
-                with self.subTest(kind=kind, exists=exists):
-                    changelog = self.root / 'CHANGELOG.md'
-                    if exists:
-                        changelog.write_text('## 0.2.0（开发中）\n### 修复\n- 修复条目\n')
-                    else:
-                        changelog.unlink(missing_ok=True)
-                    text = ci.notes(kind, plan(), {'unit_passed': 3, 'ui_passed': 0}, 'abc')
-                    with patch.object(ci, 'run') as run, patch.object(ci, 'push_source') as push:
-                        ci.publish(kind, f'{kind}-156', ipa, info, text, 'abc')
-                    expected = description + ('\n\n### 修复\n- 修复条目' if exists else '')
-                    self.assertEqual(push.call_args.args[0]['localizedDescription'], expected)
-                    self.assertTrue(push.call_args.args[0]['downloadURL'].endswith('/' + ipa.name))
-                    self.assertEqual((self.root / 'dist/release-notes.md').read_text(), text + '\n')
-                    self.assertIn('--notes-file', run.call_args.args[0])
-
-    def test_preview_without_proof(self):
-        text = ci.notes('preview', None, None, 'abc')
-        self.assertIn('源码：abc。预览包只编译', text)
-        self.assertNotIn('测试范围', text)
-
-    def test_dev_reused_or_own_run(self):
-        reused = ci.notes('dev', plan(), {'url': 'https://x/1'}, 'abc')
-        self.assertIn('测试由 PR 检查完成并复用：https://x/1', reused)
-        self.assertIn('测试范围：r；基线 dev-155-2', reused)
-        own = ci.notes('dev', plan(), {'unit_passed': 3, 'ui_passed': 2}, 'abc')
-        self.assertIn('单元测试通过 3 项，界面测试通过 2 项', own)
+            self.assertEqual(ci.ipa_summary(Path('test.ipa'), info), fallback)
 
 
 class SelectorTests(unittest.TestCase):
     def test_manual_selectors(self):
-        for good in ('LosslessPlayerTests', 'LosslessPlayerTests/PlaybackTests',
-                     'LosslessPlayerUITests/GlassScreenshots/testPlayerPullDownThreshold'):
+        for good in ('AuralivaTests', 'AuralivaTests/PlaybackTests',
+                     'AuralivaUITests/GlassScreenshots/testPlayerPullDownThreshold'):
             self.assertTrue(ci.SELECTOR.fullmatch(good), good)
-        for bad in ('Other/Class', 'LosslessPlayerTests/', 'LosslessPlayerTests/a/b/c', '-only-testing:X', ''):
+        for bad in ('Other/Class', 'AuralivaTests/', 'AuralivaTests/a/b/c', '-only-testing:X', ''):
             self.assertFalse(ci.SELECTOR.fullmatch(bad), bad)
 
     def test_manual_plan_splits_targets(self):
-        value = ci.make_plan(only=['LosslessPlayerTests/PlaybackTests', 'LosslessPlayerUITests/GlassScreenshots'])
-        self.assertEqual(value['only_testing'], ['-only-testing:LosslessPlayerTests/PlaybackTests'])
-        self.assertEqual(value['ui_testing'], ['-only-testing:LosslessPlayerUITests/GlassScreenshots'])
+        value = ci.make_plan(only=['AuralivaTests/PlaybackTests', 'AuralivaUITests/GlassScreenshots'])
+        self.assertEqual(value['only_testing'], ['-only-testing:AuralivaTests/PlaybackTests'])
+        self.assertEqual(value['ui_testing'], ['-only-testing:AuralivaUITests/GlassScreenshots'])
         self.assertTrue(value['ui'])
         with self.assertRaises(ci.Failure):
             ci.make_plan(only=['rm -rf'])
 
 
 class WorkflowTests(unittest.TestCase):
-    def test_workflows_call_the_shared_executor(self):
-        for name, command in (('ci.yml', 'tools/ci.py gate'), ('dev.yml', 'tools/ci.py dev'),
-                              ('preview.yml', 'tools/ci.py preview')):
-            with self.subTest(name=name):
-                self.assertIn(command, (ROOT / '.github/workflows' / name).read_text())
+    def test_only_manual_read_only_tasks(self):
+        folder = ROOT / '.github/workflows'
+        self.assertEqual({p.name for p in folder.glob('*.y*ml')}, {'ci.yml', 'ipa.yml'})
+        for path in folder.glob('*.yml'):
+            text = path.read_text()
+            self.assertIn('\non:\n  workflow_dispatch:\n', text)
+            self.assertNotRegex(text, r'(?m)^  (?:push|schedule|pull_request|workflow_run):')
+            self.assertIn('\npermissions:\n  contents: read\n', text)
+            self.assertNotIn(': write', text)
+            self.assertIn('persist-credentials: false', text)
+            self.assertIn('uv run --locked tools/ci.py check', text)
 
-    def test_only_publishing_workflows_can_write(self):
-        for path in (ROOT / '.github/workflows').glob('*.yml'):
-            writes = re.search(r'contents:\s*write', path.read_text())
-            self.assertEqual(bool(writes), path.name in ('dev.yml', 'preview.yml'), path.name)
+    def test_only_ipa_task_packages_an_artifact(self):
+        ipa = (ROOT / '.github/workflows/ipa.yml').read_text()
+        tests = (ROOT / '.github/workflows/ci.yml').read_text()
+        self.assertIn('tools/ci.py test', tests)
+        self.assertNotIn('tools/ci.py ipa', tests)
+        self.assertIn('tools/ci.py ipa --channel "$CHANNEL"', ipa)
+        self.assertIn('default: standard', ipa)
+        self.assertIn('options: [standard, dev]', ipa)
+        self.assertNotIn('tools/ci.py test', ipa)
+        self.assertIn('steps.package.outputs.path', ipa)
+        self.assertIn('dist/SHA256SUMS.txt', ipa)
+        self.assertIn('if-no-files-found: error', ipa)
 
-    def test_gate_skips_drafts_and_runs_when_ready(self):
-        workflow = (ROOT / '.github/workflows/ci.yml').read_text()
-        self.assertRegex(workflow, r'pull_request:\n    types: \[opened, synchronize, reopened, ready_for_review\]')
-        self.assertIn("if: github.event_name == 'pull_request' && !github.event.pull_request.draft", workflow)
+    def test_requires_our_own_manually_started_macos_job(self):
+        env = dict(GITHUB_REPOSITORY='ngbyspy/Auraliva', GITHUB_ACTIONS='true',
+                   GITHUB_EVENT_NAME='workflow_dispatch')
+        with patch.object(ci.sys, 'platform', 'darwin'), github_env(**env):
+            ci.require_cloud()
+            for invalid in [dict(GITHUB_REPOSITORY='other/app'), dict(GITHUB_ACTIONS='false'),
+                            dict(GITHUB_EVENT_NAME='push')]:
+                with github_env(**invalid), self.assertRaises(ci.Failure):
+                    ci.require_cloud()
+        with patch.object(ci.sys, 'platform', 'win32'), github_env(**env), self.assertRaises(ci.Failure):
+            ci.require_cloud()
 
-    def test_gate_job_name_is_stable_for_branch_protection(self):
-        self.assertRegex((ROOT / '.github/workflows/ci.yml').read_text(), r'\n  gate:\n')
+    def test_dispatch_packages_one_channel_without_simulator(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            output = root / 'output'
+            ipa = root / 'dist/Auraliva-0.4.0-build2.ipa'
+            env = dict(GITHUB_OUTPUT=str(output), GITHUB_RUN_NUMBER='2', GITHUB_RUN_ATTEMPT='1')
+            with (patch.object(ci, 'ROOT', root), github_env(**env),
+                  patch.object(ci, 'require_cloud'), patch.object(ci, 'summary'),
+                  patch.object(ci, 'prepare') as prepare, patch.object(ci, 'build_ipa') as build):
+                build.return_value = ipa, dict(CFBundleShortVersionString='0.4.0', CFBundleIdentifier='com.spy.auraliva')
+                self.assertEqual(ci.main(['ipa']), 0)
+                prepare.assert_called_once_with(simulator=False)
+                build.assert_called_once_with('2', 'standard')
+                self.assertEqual(output.read_text(), f'name={ipa.stem}\npath=dist/{ipa.name}\n')
 
 
 if __name__ == '__main__':

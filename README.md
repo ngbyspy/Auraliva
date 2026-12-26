@@ -4,7 +4,7 @@
 
 - [第一阶段技术摸底与下一步计划](docs/auraliva-phase-one.md)
 - [构建环境、基线结果与上游测试记录](docs/auraliva-baseline.md)
-- [正式版与日常版图标](docs/assets/Auraliva.png) · [高风险测试版图标](docs/assets/Auraliva-Dev.png)
+- [私有仓库手动打包](https://github.com/ngbyspy/Auraliva/actions/workflows/ipa.yml) · [云端构建与安装说明](docs/ci-and-release.md)
 
 ## 鸣谢
 
@@ -12,11 +12,18 @@
 
 ## Auraliva 构建与安装
 
-个人自用项目，开发分支为 `develop`。计划由 GitHub Actions 的 macOS 执行机生成未签名 Release IPA，在 Windows 上用 Sideloadly 签名安装。正式版与日常开发版使用 `com.spy.auraliva`，高风险测试版使用 `com.spy.auraliva.dev`。当前工程仍保留上游应用标识，尚未切换图标或启用云端构建。
+开发分支为 `develop`。在 GitHub Actions 的 **Auraliva IPA** 页面手动选择版本。两个版本都使用 Release，桌面名称都是 Auraliva。构建完成后，下载该次任务的产物，解压后用 Windows 上的 Sideloadly 为 IPA 签名并安装。
 
-## 上游项目 Lossless
+| 用途 | 选项 | 签名前的 Bundle ID | 1024 × 1024 图标 |
+| --- | --- | --- | --- |
+| 正式与日常开发 | `standard`（默认） | `com.spy.auraliva` | [正式版](App/Assets.xcassets/AppIcon.appiconset/AppIcon.png) |
+| 高风险功能测试 | `dev` | `com.spy.auraliva.dev` | [大号 dev 角标](App/Assets.xcassets/AppIconDev.appiconset/AppIconDev.png) |
 
-Lossless 是 iOS 17+ 本地音乐播放器，SwiftUI + AVFoundation，无账号、无服务器。播放内核使用 `AVAudioEngine` 直通链路：按曲目请求其原始采样率、引擎内不挂音效、数字音量固定为 100%，并按实际会话采样率与输出路由判定播放路径；只有无损源、采样率一致、有线 / USB 输出等条件同时成立时才标注 Bit-Perfect（条件成立），其余情况如实标注重采样、无线或有损。0.2 使用原有的音符 / 黑胶图标，界面强调色采用 Music 粉红色，在 iOS 26 / 27 使用系统 Liquid Glass；旧系统使用原生材质兼容。
+两版并装取决于重签后实际使用的标识。首次试用建议选择少量本地音乐，检查导入、切歌、后台播放以及旋转后能否从迷你播放器回到播放页。iPadOS 27 的专用布局和双语切换仍在规划中。
+
+## 播放引擎
+
+Auraliva 基于 SwiftUI 和 AVFoundation，当前部署目标为 iOS 17.0，支持 iPhone 和 iPad。iOS 26 起使用系统 Liquid Glass，旧系统保留原生材质。播放内核使用 `AVAudioEngine` 直通链路：按曲目请求其原始采样率、引擎内不挂音效、数字音量固定为 100%，并按实际会话采样率与输出路由判定播放路径；只有无损源、采样率一致、有线 / USB 输出等条件同时成立时才标注 Bit-Perfect（条件成立），其余情况如实标注重采样、无线或有损。
 
 ## 资料库和播放
 
@@ -37,9 +44,11 @@ Lossless 是 iOS 17+ 本地音乐播放器，SwiftUI + AVFoundation，无账号�
 
 ## 本地文件夹扫盘
 
-1. 点资料库右上角 `+` → 添加音乐文件夹，选择“文件”中可访问的目录。
+首次安装时「自动补全专辑与封面」默认开启，缺少信息时可能向外部服务发送歌名、艺术家、专辑和时长。只想离线试听时，请在导入前打开「资料库 → 右上角的更多（…）→ 管理文件夹」，关闭「自动补全专辑与封面」，再选择设备本地的文件夹。
+
+1. 点资料库右上角的「更多（…）→ 添加音乐文件夹」，选择“文件”中可访问的目录。
 2. 保存系统授权书签，递归扫描子目录，直接索引并播放原文件，不复制整份目录。
-3. 从 `+` → 管理文件夹重新扫描；显示进度、支持取消、增量更新。不会自动在后台持续监视磁盘。
+3. 从「更多（…）→ 管理文件夹」重新扫描；显示进度、支持取消、增量更新。不会自动在后台持续监视磁盘。
 4. 按授权文件夹 + 相对路径去重，保留歌曲 ID、收藏、歌单关联；大小或修改日期变化时更新元数据。
 5. 原文件移除后保留条目并标记失效；权限/遍历失败或取消时不会批量移除资料库。
 6. 移除条目只移除索引并持久化排除路径；移除文件夹清除授权和关联索引，绝不删除文件夹里的音乐文件。
@@ -47,10 +56,6 @@ Lossless 是 iOS 17+ 本地音乐播放器，SwiftUI + AVFoundation，无账号�
 普通多文件导入仍复制到 App 内，使用流式 SHA-256 防止同一内容重复导入。直接索引模式的不同路径文件不会跨文件夹做内容去重，以免扫描大曲库时读取全部音频。
 
 支持 FLAC、ALAC/M4A、WAV、AIFF、CAF、MP3、AAC，实际解码能力由设备系统决定。M4A 可能是有损 AAC，不能按扩展名认定无损。iCloud / 第三方文件提供器可能需要下载或重新授权；建议优先本机离线目录。系统沙盒不允许无授权扫描整台手机。
-
-## 上游构建资料
-
-原版最低支持 iOS 17，Liquid Glass 分支需要 iOS 26+。工程由 [project.yml](project.yml) 生成。原版的[云端测试与发布](docs/ci-and-release.md)涉及上游仓库和安装源，仅供对照。
 
 ## 验证与限制
 

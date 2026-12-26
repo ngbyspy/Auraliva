@@ -10,6 +10,23 @@ import ship
 from versioning import version_tuple
 
 
+class DispatchTests(unittest.TestCase):
+    def test_default_and_explicit_channels_dispatch_once(self):
+        for args, channel in [([], 'standard'), (['--channel', 'dev'], 'dev')]:
+            with (patch.object(ship, 'require_pushed', return_value='develop'),
+                  patch.object(ship.subprocess, 'run') as run, redirect_stdout(io.StringIO())):
+                self.assertEqual(ship.main(['ipa', *args]), 0)
+                run.assert_called_once_with(['gh', 'workflow', 'run', 'ipa.yml', '-R', 'ngbyspy/Auraliva',
+                                             '--ref', 'develop', '-f', f'channel={channel}'], cwd=ship.ROOT, check=True)
+
+    def test_local_changes_or_unpushed_commits_prevent_dispatch(self):
+        for answers in [['develop', ' M project.yml'], ['develop', '', 'local', 'remote'], ['']]:
+            with (patch.object(ship, 'out', side_effect=answers), patch.object(ship, 'dispatch') as dispatch,
+                  redirect_stderr(io.StringIO())):
+                self.assertEqual(ship.main(['ipa']), 1)
+                dispatch.assert_not_called()
+
+
 class VersionTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()

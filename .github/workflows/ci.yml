@@ -1,13 +1,6 @@
-name: Lossless CI
-run-name: "${{ github.event_name == 'pull_request' && format('CI · PR #{0}', github.event.pull_request.number) || github.event_name == 'schedule' && 'CI · 每周全量 · main' || format('CI · 手动测试 · {0}', github.ref_name) }}"
+name: Auraliva CI
+run-name: 'Auraliva tests · ${{ github.ref_name }}'
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    branches: [main]
-  # Sunday 22:00 Beijing: the full suite on main, verify only, so what PR
-  # selection misses is found within a week. Publishes nothing.
-  schedule:
-    - cron: '0 14 * * 0'
   workflow_dispatch:
     inputs:
       full:
@@ -15,84 +8,39 @@ on:
         type: boolean
         default: true
       only:
-        description: '只跑指定测试：Target/Class[/method]，空格分隔；例 LosslessPlayerUITests/GlassScreenshots'
+        description: '只跑指定测试：Target/Class[/method]，空格分隔；例 AuralivaUITests/GlassScreenshots'
         default: ''
 permissions:
   contents: read
-# One PR keeps only its newest check. Nothing here publishes, so cancelling is safe.
-concurrency:
-  group: lossless-ci-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  gate:
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
-    runs-on: macos-26
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      # Python 由 uv 按 .python-version 安装，工具脚本用 uv run 运行
-      - uses: astral-sh/setup-uv@v10.4.0
-      - name: Static checks and tool tests
-        run: uv run tools/ci.py check
-      - name: Same plan and executor as Dev, on the PR merge result
-        run: uv run tools/ci.py gate
-      # Dev reuses this when main becomes this same tree with the same plan.
-      - name: Keep PR proof
-        if: success()
-        uses: actions/upload-artifact@v7
-        with:
-          name: lossless-pr-proof-${{ github.run_id }}
-          include-hidden-files: true
-          retention-days: 30
-          if-no-files-found: error
-          path: .ship/proof.json
-      - name: Keep logs, results and screenshots
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: lossless-pr-${{ github.run_id }}
-          include-hidden-files: true
-          retention-days: 7
-          if-no-files-found: ignore
-          path: |
-            .ship/
-            *.log
-            TestResults.xcresult
-            build/UIResults.xcresult
-            build/screenshots
   test:
-    if: github.event_name != 'pull_request'
     runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
           persist-credentials: false
       # Python 由 uv 按 .python-version 安装，工具脚本用 uv run 运行
       - uses: astral-sh/setup-uv@v10.4.0
       - name: Static checks and tool tests
-        run: uv run tools/ci.py check
+        run: uv run --locked tools/ci.py check
       - name: Run tests (verify only)
         env:
-          FULL: ${{ github.event_name == 'schedule' || inputs.full }}
+          FULL: ${{ inputs.full }}
           ONLY: ${{ inputs.only }}
         run: |
           set -euo pipefail
           if [ -n "${ONLY}" ] && [ "${FULL}" != "true" ]; then
             read -r -a selectors <<< "${ONLY}"
-            uv run tools/ci.py test --only "${selectors[@]}"
+            uv run --locked tools/ci.py test --only "${selectors[@]}"
           else
-            uv run tools/ci.py test --full
+            uv run --locked tools/ci.py test --full
           fi
       - name: Keep logs, results and screenshots
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: lossless-test-${{ github.run_id }}
+          name: auraliva-test-${{ github.run_id }}
           include-hidden-files: true
           retention-days: 7
           if-no-files-found: ignore

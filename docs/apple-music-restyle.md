@@ -23,14 +23,8 @@
 
 新增 UI 回归用例 `testPlayerPullDownThreshold` 覆盖短距离下拉、横向拖动不收起、长距离下拉返回迷你播放器。现有 UI 测试继续覆盖歌单截图、进度命中区和队列切换。这些用例本轮未运行。
 
-## 在 Mac 上验收
+## Auraliva 真机验收
 
-```sh
-brew install xcodegen
-xcodegen generate
-open Auraliva.xcodeproj
-```
-
-选择签名团队和 iPhone 模拟器或真机，运行 App。先导入本地音频及封面，创建歌单并指定封面。Product → Test 运行单元和 UI 测试；测试启动参数 `-screenshotMode` 会安装离线测试曲库，不使用个人曲库。
+按[云端构建说明](ci-and-release.md)获取未签名 IPA，使用 Sideloadly 安装。先导入本地音频及封面，创建歌单并指定封面。模拟器测试由 Auraliva CI 单独执行。测试启动参数 `-screenshotMode` 会写入测试曲库，勿用于日常资料库。
 
 建议重点对照：同尺寸 iPhone、暂停/播放封面比例、暖色和浅色封面的文字对比、小屏与横屏、大字体、减少透明度、队列和歌词滚动、下拉取消回弹、实体音量和 AirPlay。完整的迷你播放器连续形变，以及与截图同机同系统的像素对照，仍需后续实机校准。

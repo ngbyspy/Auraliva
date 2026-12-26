@@ -1,0 +1,39 @@
+name: Auraliva IPA
+run-name: 'Auraliva · ${{ inputs.channel }} · Release · ${{ github.ref_name }}'
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: 'standard 用于正式版和日常开发，dev 用于高风险测试'
+        type: choice
+        options: [standard, dev]
+        required: true
+        default: standard
+permissions:
+  contents: read
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.0
+      - name: Check project and packaging tools
+        run: uv run --locked tools/ci.py check
+      - name: Build and validate unsigned Release IPA
+        id: package
+        env:
+          CHANNEL: ${{ inputs.channel }}
+        run: uv run --locked tools/ci.py ipa --channel "$CHANNEL"
+      - name: Save IPA and checksum
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.package.outputs.name }}
+          path: |
+            ${{ steps.package.outputs.path }}
+            dist/SHA256SUMS.txt
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
