@@ -1,0 +1,102 @@
+# Auraliva 第一阶段技术摸底
+
+2026-12-27 · /ɔː.rəˈliː.və/ · [原版构建基线](auraliva-baseline.md)
+
+**建议保留 Lossless 的音频引擎和资料库，先验证 iPadOS 27 上的窗口、导航与迷你播放器。** 上游已经支持 iPad 设备族和部分自适应布局。主线的播放页仍以 iPhone 单列为主，侧边栏只出现在独立分支。以下是源码、仓库截图、Apple 文档和上游 CI 记录的核对结果。尚无本项目的 iPad 运行画面或性能数据。
+
+## 工作区与来源
+
+```text
+AuralivaAbout/
+├── Auraliva/                  日常开发仓库
+│   ├── App/                   30 个 Swift 文件、资源与本地化
+│   ├── Tests/                 8 个单元测试源文件
+│   ├── UITests/               2 个 UI 测试源文件
+│   ├── project.yml            XcodeGen 工程定义
+│   ├── tools/                 工具检查、选测、构建及发布脚本
+│   ├── .github/workflows/     上游 CI、预览与开发版流程
+│   ├── docs/                  上游技术资料与本次记录
+│   └── LICENSE                原始 MIT 授权
+├── LosslessPlayer/            独立保留的原版，用于复现与对照
+└── Minidisc/                  独立保留的设计参考
+```
+
+三个目录分别是非浅克隆，外层仅作容器。开发仓库与原版均直接以 [iskerwin/LosslessPlayer 的 1311b68](https://github.com/iskerwin/LosslessPlayer/commit/1311b68054bb8cbc7401b87cabce7fb8113bcb39) 为起点，保留原提交历史和 [MIT 授权](../LICENSE)。各仓库保留自己的 `upstream` 拉取地址，本机将对应推送地址设为 `DISABLED` 防误推。Auraliva 的初始化文档在 `docs/phase-one`，`main` 留在原版。暂未配置个人 `origin`。
+
+[Loriage/Minidisc 的 b5bc777](https://github.com/Loriage/Minidisc/commit/b5bc7773a9e8703db2d1e9fde97ff49f6649bdc5) 使用 MPL 2.0，源自 Cassette，详见其 LICENSE、COPYRIGHT 和 NOTICE。本次未移入代码、图标、图片或包依赖。
+
+## 从导入到播放
+
+| 环节 | 现有实现 | 开发时保留的行为 |
+| --- | --- | --- |
+| 应用与窗口 | [LosslessPlayerApp](../App/LosslessPlayerApp.swift) 持有两个 `@StateObject`，通过 `WindowGroup` 注入根视图。两个 Store 都在主 Actor 上运行 | 曲库变化时核对队列。场景离开活跃态时保存播放位置。未来所有窗口共用一次播放会话 |
+| 导入与扫描 | [AudioScanner](../App/AudioScanner.swift) 是独立 actor。支持复制文件和授权文件夹两种来源，后者通过安全作用域书签和相对路径访问。扫描 FLAC、M4A、WAV、AIFF、CAF、MP3、AAC 等文件 | 文件后缀不保证可解码或无损。外部文件夹保留授权、失效提示和重新扫描，移除条目时区分副本与原文件 |
+| 资料库 | [LibraryStore](../App/LibraryStore.swift) 维护 `LibrarySnapshot`、曲目索引、专辑与艺人分组、歌单、收藏和搜索缓存。[数据模型](../App/Track.swift) 包含队列与播放状态 | `Documents/Music` 下分开保存 `library.json`、`library.backup.json` 和 `playback.json`，进度更新不重写整库 |
+| 播放控制 | [PlayerStore](../App/PlayerStore.swift) 负责当前曲目、队列顺序、随机与循环、预载、打断、路由和锁屏控制。独立的 `PlaybackClock` 每 0.5 秒读取引擎时间，播放中约每 5 秒异步保存进度 | 不让整个资料库跟着进度重绘。拖动预览与真实播放时间隔离。播放中断仅在此前正在播放且系统允许时自动恢复 |
+| 音频 | [EnginePlayer](../App/EnginePlayer.swift) 用 `AVAudioFile` 读取本地文件，在 `AVAudioEngine` 内由 `AVAudioPlayerNode.scheduleSegment` 送入主混音器，再交给系统输出 | 稳态增益 1，不插入均衡或效果器。[音频路径评估](../App/AudioPath.swift) 依据音源、实际会话采样率和输出路由判断，不承诺所有设备逐位无损 |
+| 曲目边界 | [GaplessPlayback](../App/GaplessPlayback.swift) 比较解码格式、采样率与声道数。满足条件时提前排入下一首，失效令牌阻止旧回调推进队列。预载失败则走普通换曲流程 | 保留 seek、队列编辑、切换路由和中断后的失效处理。[TransportFader](../App/TransportFader.swift) 与 [串行驱动](../App/TransportEnvelopeDriver.swift) 处理切换时的短淡出、静音和淡入。界面动画不能控制音频调度 |
+
+### 离线边界
+
+本地曲目的播放链路不需要服务器。**新装默认开启「音乐文件夹 → 自动补全专辑与封面」。** 启动、导入或扫描后，符合条件的缺失信息可能触发 [MusicBrainzClient](../App/MusicBrainzClient.swift) 查询。按请求类型可能发送标题、艺术家、专辑、时长或发行标识，封面来源还包括 Cover Art Archive、Apple 和网易云音乐。[设置页](../App/SourcesView.swift) 提供开关，手动识别、批量补全与手动换封面还有各自入口。iCloud 或第三方文件提供器也可能按需下载。
+
+建议后续将自动查询改为首次安装默认关闭，保留用户主动补全的能力，说明发给哪些服务。验收时分别测试飞行模式下的本地文件、在线但未授权查询、用户主动查询、云端文件尚未下载四种情况。检查实际请求，不用截图模式替代新装测试，因为它会跳过自动查询。本阶段没有更改默认值，也没有接入在线播放。
+
+## 导航、玻璃与动画
+
+- [LibraryView](../App/LibraryView.swift) 管理导入、弹窗和播放器展示。资料库、歌单、收藏、搜索四个标签各自维护 `NavigationPath`，由 `@Observable LibraryNavigation` 协调。搜索是普通第四个标签。重复点搜索聚焦，重复点歌单回到根页，由 [UIKit 代理](../App/SearchTabReselect.swift) 辅助实现。
+- iOS 26.1 起用 `tabViewBottomAccessory(isEnabled:)` 控制迷你条，26.0 在附件内条件显示内容，旧系统走 `safeAreaInset`。[PlayerCard](../App/PlayerCard.swift) 按系统附件位置调整紧凑内容，原生附件保留系统底板。[MusicChrome](../App/MusicChrome.swift) 使用玻璃按钮与柔和滚动边缘。播放背景取封面色，约 0.4 秒渐变。
+- [详情页](../App/DetailZoom.swift) 在 iOS 18+ 使用 SwiftUI 匹配源和系统缩放。迷你条打开播放页走另一条路径，由 [PlayerPresentation](../App/PlayerPresentation.swift) 托管 SwiftUI，iOS 18+ 用 [UIKit 卡片转场](../App/PlayerCardTransition.swift)。开合用迷你条快照和 0.45 秒弹簧动画。下拉时全宽跟手移动，超过高度四分之一或快速下甩可收起，快速上甩保留。锚点无效或开启减少动态效果时开合改用淡化。iOS 17 为普通全屏展示。
+- [NowPlayingView](../App/NowPlayingView.swift) 区分横滑切歌与纵向收起。歌词和封面切换，队列按钮控制封面缩为小图。系统音量用 `MPVolumeView`，输出选择用 `AVRoutePickerView`。切换面板时应验证歌词滚动、队列拖排和进度拖动互不抢手势。
+- [ArtworkCache](../App/ArtworkCache.swift) 用 ImageIO 在后台降采样、合并重复请求，显示档位为 240、540、700 像素，缓存成本上限设为 48 MiB。大屏应对照封面实际显示像素检查清晰度，同时测缓存占用和首次展开卡顿，再决定是否增加大图档位。
+
+## iPadOS 27 适配判断
+
+[工程定义](../project.yml) 包含设备族 1、2 和四个方向。资料库和歌单已使用自适应网格。当前最低版本为 iOS 17，优先验收 iPadOS 27.0+ 可以先保留该配置。是否提高最低版本可等实际基线出来后决定。
+
+| 优先级 | 代码现状与风险 | 首要验证 |
+| --- | --- | --- |
+| 高 | 主线无专用侧栏或多栏详情。上游 [feat/ipad-sidebar](https://github.com/iskerwin/LosslessPlayer/tree/1534fcb1ec32b13ec5a8b560dac031ea0f6ac6ec) 按设备类型启用 `.sidebarAdaptable`，把艺术家、专辑、歌曲、最近播放放进仅侧栏显示的「浏览」分组 | 先读该分支的 [4 项 iPad 用例](https://github.com/iskerwin/LosslessPlayer/blob/1534fcb1ec32b13ec5a8b560dac031ea0f6ac6ec/UITests/IPadSidebarTests.swift)。选中侧栏专辑并进入详情，收窄到标签栏时把选择映射回可见的资料库入口，保留详情、返回路径和滚动位置。再展开检查恢复 |
+| 高 | [Apple 的 27 发布说明](https://developer.apple.com/documentation/ios-ipados-release-notes/ios-ipados-27-release-notes) 第 164516837 项说明，使用 27 SDK 构建后，`TabView` 选择隐藏或不可用的标签可能崩溃 | 条件隐藏标签和窗口恢复时都保证选择有效。此项是引入侧栏方案时的风险，主线四个标签未发现同类隐藏逻辑 |
+| 高 | [系统附件](https://developer.apple.com/documentation/swiftui/view/tabviewbottomaccessory(isenabled:content:)) 支持 iPadOS 26.1+ 的动态开关，文档对折叠内联的示例明确限定 iPhone。[原生侧栏样式](https://developer.apple.com/documentation/swiftui/tabviewstyle/sidebaradaptable) 在 iPadOS 可让顶部标签栏转为侧栏 | 比较横竖屏、宽窄窗和侧栏切换下附件的实测位置。滚动、旋转、切歌、进出后台后验证仍能一按展开，转场源落在本窗口可见区域。保留 [迷你条稳定性回归测试](../Tests/MiniAccessoryStabilityTests.swift) |
+| 高 | App 已使用 SwiftUI 场景生命周期。工程未显式列出多窗口支持键，无法仅凭 `WindowGroup` 判定成品能同时打开两个窗口。重选标签的代理还会遍历其他场景的关键窗口 | 核对生成产物的 [UIApplicationSupportsMultipleScenes](https://developer.apple.com/documentation/bundleresources/information-property-list/uiapplicationscenemanifest/uiapplicationsupportsmultiplescenes)。若启用，逐窗保存导航、搜索和弹窗。双窗并排时操作 A 不应让 B 获得焦点，共用播放、队列和遥控注册 |
+| 中 | 播放内容最大宽 560 pt，高度低于 600 pt 或辅助功能字号下改为滚动。大屏仍是单列。卡片按容器边界和附件位置计算转场 | 对照同机 Apple Music 确定宽窗的封面、控制区与歌词或队列位置。先验证缩放途中、拖动取消和恢复，窄窗与大字号下所有控制可达 |
+| 中 | 27 发布说明第 170005251 项涉及 UIKit 弹出控制器的特征继承路径。当前用自定义转场和深色宿主 | 在浅色资料库展开深色播放页，切换系统外观、增大对比度、降低透明度并调整窗口大小，检查首末帧、文字、玻璃、原生音量和 AirPlay 控件 |
+
+上游侧栏分支未包含主线后来的卡片转场与中断续播修复。应从当前主线做小范围实验，保留现有的播放路径。尤其要防止每次宽度变化都重建整个 `LibraryTabs`，上游为避免迷你条重建时丢失点按，已隔离导航状态、命令引用和播放进度。
+
+## Minidisc 的可取之处
+
+该项目的 [Xcode 配置](https://github.com/Loriage/Minidisc/blob/b5bc7773a9e8703db2d1e9fde97ff49f6649bdc5/Minidisc.xcodeproj/project.pbxproj) 只面向 iPhone，最低 iOS 26.1。本地可从 `Minidisc/assets/screenshots/` 查看 `home.jpeg`、`album.jpeg`、`player.jpeg`。下表的文件路径相对于 `Minidisc/Minidisc/`，动作来自源码分析。
+
+| 参考点 | 设计思路 | 在 Auraliva 中如何验证 |
+| --- | --- | --- |
+| `Views/Main/PlayerContainer.swift` | 展示对象单独持有附件位置、封面快照、挂载、展开和拖动状态。缩回完成后无额外动画地重新连接迷你条 | 保留现有 UIKit 转场，逐帧看封面是否闪白、重影、二次弹跳。旋转后重新确认锚点 |
+| `Views/Main/FullPlayerView.swift` | 封面与队列标题通过匹配几何保持视觉连续，歌词上下边缘渐隐，播放控制留在内容切换区域外 | 比较打开队列和歌词前后的按钮位置、可点区域及焦点。宽窗布局以 iPad 上的 Apple Music 为准 |
+| `DesignSystem/Theming/PlayerBackgroundPalette.swift` | 用封面采样色做纵向渐变，为每个颜色限制亮度，维持白色控制的可读性 | 对比 Lossless 现有纯色方案，先用白色、黑色、高饱和与无封面样本检查文字对比度和切歌成本 |
+| `Views/Main/PlayerArtworkView.swift` | 动态封面受场景活跃状态、低电量模式、减少动态效果和用户偏好控制 | 若未来引入动态封面，只让可见区域活动。先测静图基线，不预引入网络服务或视频依赖 |
+| `ObservableState/PlayerState.swift` | 区分播放意图和等待状态，用队列代次与版本抵御迟到的异步结果及失效的行操作 | 本地播放已有队列令牌。未来若接入在线链接，再评估独立等待状态和队列版本的价值 |
+
+## 品牌迁移清单
+
+| 用途 | 建议显示名称 | 建议 Bundle ID | 安装和数据 |
+| --- | --- | --- | --- |
+| 自用正式版、日常开发版 | Auraliva | `com.spy.auraliva` | 按同一应用升级，签名兼容时覆盖安装，共用数据。须验证降级与资料库迁移 |
+| 高风险功能开发测试版 | Auraliva Dev | `com.spy.auraliva.dev` | 独立签名配置和容器，便于并装。单独授权文件夹，使用可丢弃的资料库副本 |
+
+两项 ID 尚未注册或验证签名可用性。原版 `com.iskerwin.LosslessPlayer` 下的数据不会因改名自动迁移。即使应用容器分离，两个版本仍可能被授权访问同一外部文件夹。测试仅用独立样本。
+
+1. 在 [project.yml](../project.yml) 统一设置产品标识、`INFOPLIST_KEY_CFBundleDisplayName`、`info.properties.CFBundleDisplayName`，同步 [中文本地化](../App/zh-Hans.lproj/InfoPlist.strings)。用明确的构建配置区分风险等级，避免把所有 Debug 包自动归入高风险版。
+2. 主图标目前为 [AppIcon](../App/Assets.xcassets/AppIcon.appiconset/Contents.json) 的 1024×1024 通用 PNG。准备原创正式和测试图标，检查浅色、深色与系统着色。启动页是空的 `UILaunchScreen` 字典，可先保持简洁并校准首屏背景。保留后台音频、文件共享和原位打开能力。
+3. 初期可保留内部 target、scheme 和模块名。若改名，同时更新测试导入、选测规则、产品路径、进程过滤、忽略规则、工作流和打包校验。保留表示音质的 “Lossless” 标签。
+4. 在独立仓库启用自动化之前，核对 [ship.py](../tools/ship.py)、[ci.py](../tools/ci.py)、[安装源](../apps.json)、工作流权限、文档与 [MusicBrainz User-Agent](../App/MusicBrainzClient.swift)。分开管理两条渠道的标识、图标、下载地址和版本记录，避免沿用上游发布数据。随软件保留原 MIT 授权和版权声明。
+
+## 建议的下一阶段顺序
+
+1. **原版复现**。先记录原版编译和 iPadOS 27 真机现状，复查 UI 超时。使用同一台 iPad Pro M4、相同窗口尺寸、字体和封面，与 Apple Music 对照截图和操作录屏。重点记录侧栏展开、进入专辑、打开迷你条、歌词与队列切换。
+2. **建立测试边界**。确认签名与两条安装渠道，先让测试版拥有独立容器。验证新装、升级、离线查询策略和书签恢复。保持原有音频引擎。
+3. **先做一个完整浏览流程**。从侧栏进入专辑、打开详情、播放、收起播放器、调整窗口再返回。可比较系统自适应标签与分栏导航，按实际 Apple Music 行为确定方案。保留窄窗、iPhone 和现有搜索回归。
+4. **再调整播放页和动画**。用真实宽度决定内容组合，先保证控件稳定和手势可取消。对同一组操作记录 [转场测试](../UITests/PlayerTransitionPerformanceTests.swift) 与真机 Instruments 的卡顿、CPU、内存和封面解码情况。模拟器分支仅重复开合，没有真机卡顿指标。高刷配置也不能证明持续 120 fps。
+5. **回归与验收**。覆盖横竖屏、连续缩放、多窗口、动态字体、VoiceOver、减少动态效果与透明度。音频覆盖同格式衔接、不同采样率换曲、拖动、连续中断、拔耳机、USB DAC、蓝牙、AirPlay、后台和锁屏遥控。保留失败证据，确认稳定后再讨论在线链接。
+
+本阶段只建立仓库和文档。上述品牌、离线默认值、界面、播放逻辑、构建发布与验收计划均待确认。

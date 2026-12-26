@@ -1,5 +1,7 @@
 ## 0.4.0（开发中）
 
+2026-12-27 · Auraliva 初始化。记录[技术摸底](docs/auraliva-phase-one.md)和[构建基线](docs/auraliva-baseline.md)，保留上游功能和版本号。以下功能记录来自 Lossless。
+
 ### 改进
 
 - iPhone 播放页按 Apple Music 的方式打开和收起：从迷你播放器长出整张卡片；下拉时卡片跟手笔直下移、不缩小，松手后缩回迷你播放器或回弹。

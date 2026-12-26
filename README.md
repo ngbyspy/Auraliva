@@ -1,4 +1,13 @@
-# Lossless
+# Auraliva
+
+面向 iPadOS 27.0+ 的原生本地音乐播放器，读作 /ɔː.rəˈliː.və/。从 [iskerwin/LosslessPlayer](https://github.com/iskerwin/LosslessPlayer) 的 [1311b68](https://github.com/iskerwin/LosslessPlayer/commit/1311b68054bb8cbc7401b87cabce7fb8113bcb39) 起步，保留 [MIT 许可证与 Kerwin 的版权声明](LICENSE)。
+
+- [第一阶段技术摸底与下一步计划](docs/auraliva-phase-one.md)
+- [构建环境、基线结果与上游测试记录](docs/auraliva-baseline.md)
+
+当前处于源码基线阶段，产品名称、标识符和发布脚本均沿用上游。下方的安装源、版本及云端发布说明属于 Lossless。Auraliva 尚未发布安装包。
+
+## 上游项目 Lossless
 
 Lossless 是 iOS 17+ 本地音乐播放器，SwiftUI + AVFoundation，无账号、无服务器。播放内核使用 `AVAudioEngine` 直通链路：按曲目请求其原始采样率、引擎内不挂音效、数字音量固定为 100%，并按实际会话采样率与输出路由判定播放路径；只有无损源、采样率一致、有线 / USB 输出等条件同时成立时才标注 Bit-Perfect（条件成立），其余情况如实标注重采样、无线或有损。0.2 使用原有的音符 / 黑胶图标，界面强调色采用 Music 粉红色，在 iOS 26 / 27 使用系统 Liquid Glass；旧系统使用原生材质兼容。
 
