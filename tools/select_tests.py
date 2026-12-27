@@ -43,6 +43,8 @@ CATALOG = LIBRARY | {
 # Explicit transitive dependencies checked against both Tests/*.swift files.
 # A value is (XCTest classes, affects screenshots). No wildcard source mapping.
 MAPPING = {
+    "App/FrontPlayback.swift": ({"MiniAccessoryStabilityTests", "PlayerCardDragTests",
+                                 "LyricPlaybackTests", "PlaybackQueueTests"}, True),
     "App/AnimationDiagnostics.swift": ({"AnimationDiagnosticsTests", "PlayerCardRenderingTests"}, True),
     "App/EnginePlayer.swift": (PLAYBACK | PLAYER_INTEGRATION, False),
     "App/TransportFader.swift": (PLAYBACK | PLAYER_INTEGRATION, False),
@@ -99,8 +101,8 @@ def select_tests(paths, full=False):
         return full_selection("forced full suite")
     if not paths:
         return full_selection("no changed paths available")
-    sensitive = sorted(p for p in set(paths) if p == "project.yml" or
-                       p.startswith(("tools/", ".github/workflows/", "Tests/", "UITests/")))
+    sensitive = sorted(p for p in set(paths) if p in ("project.yml", "project.frontam.yml") or
+                       p.startswith(("tools/", ".github/workflows/", "Tests/", "UITests/", "Integration/")))
     if sensitive:
         return full_selection("selection-sensitive paths: " + ", ".join(sensitive))
     paths = sorted({p for p in paths if not (p.startswith("docs/") or p.endswith(".md"))})

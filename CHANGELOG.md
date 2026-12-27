@@ -1,13 +1,15 @@
 ## 0.5.0（开发中）
 
-已在 [README](README.md#鸣谢) 中鸣谢 LosslessPlayer 和 FrontAM，并记录[架构方向与接入计划](docs/auraliva-phase-one.md#架构方向与接入计划)。新增 [FrontAM 兼容性分析与窄窗转场验证方案](docs/auraliva-frontam-architecture.md)和[播放接口对照表](docs/frontam-player-contract.md)。当前尚未引入 FrontAM 依赖或更换播放界面。
+已在 [README](README.md#鸣谢) 中鸣谢 LosslessPlayer 和 FrontAM，并记录[架构方向与接入计划](docs/auraliva-phase-one.md#架构方向与接入计划)、[窄窗转场验证方案](docs/auraliva-frontam-architecture.md)和[播放接口对照表](docs/frontam-player-contract.md)。
 
 ### 新增
 
+- Dev 版默认试用 FrontAM 完整播放页，保留原生迷你播放器和随列表滚动收起的标签栏。可在「管理文件夹」关闭「使用新版播放器」对比旧版。
 - Dev 版可在「管理文件夹」启动一次动画采样，查看显示回调间隔、展开与收起耗时、封面解码、播放页更新和内存变化。报告保留在本机内存。
 
 ### 改进
 
+- 新版转场从迷你栏的位置展开，用同一张封面沿曲线放大和缩小。下拉松手后从实际位置收回，动画诊断新增封面衔接与未匹配次数。手感及流畅度待 iPad 实测。
 - Auraliva 最低系统版本调整为 iOS / iPadOS 27.0。0.4.0 的首包体验基线保留在 `auraliva-v0.4.0`（9dd558e）。
 - 默认关闭自动补全专辑和封面，启动、导入、扫描和迁移沿用已保存的开关。手动补全仍可用。
 

@@ -47,6 +47,9 @@ final class PlayerStore: NSObject, ObservableObject {
     @Published var errorMessage: String?
     private let library: LibraryStore
     private let engine = EnginePlayer()
+    var isLoading: Bool { engine.isLoading }
+    var loadedDuration: Double { engine.duration }
+    private(set) var playbackGeneration: UInt64 = 0
     private var timer: Timer?
     private var observers: [NSObjectProtocol] = []
     private var remoteTargets: [(MPRemoteCommand, Any)] = []
@@ -144,6 +147,7 @@ final class PlayerStore: NSObject, ObservableObject {
                     }
                 }
                 engine.enablePreloadForLoadedTrack()
+                playbackGeneration &+= 1
                 current = track
                 position = min(max(0, time), engine.duration)
                 library.remember(id: track.id, position: position)
@@ -444,6 +448,7 @@ final class PlayerStore: NSObject, ObservableObject {
         accessRoot?.stopAccessingSecurityScopedResource()
         accessRoot = nextAccessRoot
         nextAccessRoot = nil
+        playbackGeneration &+= 1
         current = track
         position = engine.currentTime
         library.remember(id: id, position: position)

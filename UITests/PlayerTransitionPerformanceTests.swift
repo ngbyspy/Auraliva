@@ -1,6 +1,38 @@
 import XCTest
 
 final class PlayerTransitionPerformanceTests: XCTestCase {
+    func testFrontPlayerReturnsToSameNativeMiniInBothPlacements() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-screenshotMode", "-scrollableScreenshotLibrary", "-frontPlayer"]
+        app.launch()
+        let songs = app.buttons["歌曲"]
+        XCTAssertTrue(songs.waitForExistence(timeout: 20))
+        songs.tap()
+        let list = app.descendants(matching: .any)["songs-list"]
+        XCTAssertTrue(list.waitForExistence(timeout: 8))
+        let minis = app.windows.descendants(matching: .any).matching(identifier: "mini-player")
+        let close = app.buttons["player.dismiss"].firstMatch
+        for compact in [false, true] {
+            if compact {
+                list.swipeUp()
+                let inline = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                    minis.count == 1 && minis.firstMatch.frame.height < 45
+                }, object: nil)
+                wait(for: [inline], timeout: 5)
+            }
+            let before = stableMiniFrame(in: app)
+            tap(before, in: app)
+            XCTAssertTrue(close.waitForExistence(timeout: 5))
+            close.tap()
+            XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+            let after = stableMiniFrame(in: app)
+            XCTAssertEqual(minis.count, 1)
+            XCTAssertEqual(before.midY, after.midY, accuracy: 1)
+            XCTAssertEqual(before.height, after.height, accuracy: 1)
+        }
+    }
+
     func testSettledPresentationIncludesNativeControlsAfterReopening() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

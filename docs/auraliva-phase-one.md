@@ -91,7 +91,7 @@ AuralivaAbout/
 
 详细设计见[播放界面架构与 FrontAM 兼容性](auraliva-frontam-architecture.md)和[播放接口对照表](frontam-player-contract.md)。首次验证聚焦手机宽度窗口的迷你播放器转场。
 
-Auraliva 保留一套播放会话和队列。界面切换、窗口缩放和转场取消都应维持当前曲目、播放位置与队列顺序。以下是拟议的分工，当前工程尚未添加 FrontAM 依赖。
+Auraliva 保留一套播放会话和队列。界面切换、窗口缩放和转场取消都应维持当前曲目、播放位置与队列顺序。以下为初步分工。0.5.0 Dev 的实际接入范围见[首版实现](auraliva-frontam-architecture.md#首版实现)。
 
 | 职责 | 由谁负责 | 接入时要验证的行为 |
 | --- | --- | --- |

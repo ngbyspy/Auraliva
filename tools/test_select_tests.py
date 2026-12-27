@@ -16,6 +16,14 @@ FULL = ["-only-testing:AuralivaTests"]
 
 
 class SelectionTests(unittest.TestCase):
+    def test_front_player_selection(self):
+        result = select_tests(["App/FrontPlayback.swift"])
+        self.assertTrue(result["screenshots"])
+        for name in ("MiniAccessoryStabilityTests", "PlayerCardDragTests", "LyricPlaybackTests", "PlaybackQueueTests"):
+            self.assertIn(f"-only-testing:AuralivaTests/{name}", result["only_testing"])
+        for path in ("project.frontam.yml", "Integration/FrontAM/player.patch", "Integration/FrontAM/Package.swift"):
+            self.assertTrue(select_tests([path])["full"])
+
     def test_diagnostic_changes_include_measurements_and_ui(self):
         for file in ('App/AnimationDiagnostics.swift', 'App/PlayerCardTransition.swift'):
             result = select_tests([file])

@@ -11,6 +11,17 @@ struct LibraryView: View {
     @State private var showPlayer = false
     @State private var playerSettled = false
     @State private var playerZoom = PlayerZoomAnchor()
+    #if canImport(FrontAMPlayer)
+    @AppStorage("frontPlayerEnabled") private var frontPlayerEnabled = true
+    #endif
+    private var usesFrontPlayer: Bool {
+        #if canImport(FrontAMPlayer)
+        if ScreenshotFixture.enabled { return ProcessInfo.processInfo.arguments.contains("-frontPlayer") }
+        return frontPlayerEnabled
+        #else
+        return false
+        #endif
+    }
     @State private var showSources = false
     @State private var importKind: ImportKind = .files
     @State private var pickerPresented = false
@@ -35,13 +46,9 @@ struct LibraryView: View {
                     zoom: playerZoom, hasCurrent: player.current != nil)
             .background {
                 PlayerPresentation(isPresented: $showPlayer, anchor: playerZoom,
+                                   sharedArtwork: usesFrontPlayer, cover: transitionCover,
                                    onSettled: { playerSettled = true }) {
-                    NowPlayingView(library: library, player: player, onOpen: open, onDelete: { track in
-                        showPlayer = false
-                        pendingDelete = [track]
-                    }, onClose: { showPlayer = false }, presentationSettled: playerSettled)
-                    .background { NowPlayingBackground(library: library, player: player).ignoresSafeArea() }
-                    .environment(\.colorScheme, .dark)
+                    playerPage
                 }
             }
             .onChange(of: showPlayer) { _, shown in if !shown { playerSettled = false } }
@@ -181,6 +188,35 @@ struct LibraryView: View {
         }
     }
 
+    private func transitionCover() -> UIImage? {
+        guard let file = player.current?.artworkFilename else { return nil }
+        return ArtworkCache.shared.bestCachedImage(at: library.root.appendingPathComponent(file), maxPixel: 700)
+    }
+
+    @ViewBuilder private var playerPage: some View {
+        #if canImport(FrontAMPlayer)
+        if usesFrontPlayer {
+            FrontPlayerPage(library: library, store: player, anchor: playerZoom, open: { route in
+                playerZoom.afterDismiss = { [nav] in nav.open(route) }
+                showPlayer = false
+            }, close: { showPlayer = false })
+        } else {
+            originalPlayer
+        }
+        #else
+        originalPlayer
+        #endif
+    }
+
+    private var originalPlayer: some View {
+        NowPlayingView(library: library, player: player, onOpen: open, onDelete: { track in
+            showPlayer = false
+            pendingDelete = [track]
+        }, onClose: { showPlayer = false }, presentationSettled: playerSettled)
+        .background { NowPlayingBackground(library: library, player: player).ignoresSafeArea() }
+        .environment(\.colorScheme, .dark)
+    }
+
     private func open(_ route: LibraryRoute) {
         showPlayer = false
         lyricsTrack = nil
@@ -305,7 +341,7 @@ private struct LibraryTabs: View {
     /// is also the source of the system zoom into the player (see
     /// `PlayerZoomAnchor`).
     private var miniPlayer: some View {
-        AccessoryMini(library: library, player: player, open: { [commands] in commands.openPlayer() })
+        AccessoryMini(library: library, player: player, zoom: zoom, open: { [commands] in commands.openPlayer() })
     }
 
     @available(iOS 26, *)
@@ -372,13 +408,15 @@ private extension LibraryTabs {
 private struct AccessoryMini: View {
     @ObservedObject var library: LibraryStore
     @ObservedObject var player: PlayerStore
+    let zoom: PlayerZoomAnchor
     var open: () -> Void
     @State private var instance = UUID()
 
     var body: some View {
         PlayerMiniSlotView { compact in
-            MiniPlayer(library: library, player: player, compact: compact, open: open)
+            MiniPlayer(library: library, player: player, compact: compact, open: open, zoom: zoom)
         }
+        .coordinateSpace(name: "player.mini.slot")
         .onAppear { MiniAccessoryProbe.appeared(instance, for: player) }
         .onChange(of: player.current?.id, initial: true) { _, id in MiniAccessoryProbe.showed(id, for: player) }
     }
@@ -922,13 +960,14 @@ struct MiniPlayer: View {
     @ObservedObject var player: PlayerStore
     var compact: Bool
     var open: () -> Void
+    var zoom: PlayerZoomAnchor? = nil
     private var title: String { player.current?.title ?? "未在播放" }
     private var artist: String { player.current?.artist ?? "" }
 
     var body: some View {
         AccessoryMiniPlayer(compact: compact, title: title, artist: artist, track: player.current,
                             root: library.root, playing: player.playing, toggle: { player.toggle() },
-                            skip: { player.skip() }, open: open)
+                            skip: { player.skip() }, open: open, zoom: zoom)
     }
 }
 
@@ -942,6 +981,7 @@ private struct AccessoryMiniPlayer: View {
     var toggle: () -> Void
     var skip: () -> Void
     var open: () -> Void
+    let zoom: PlayerZoomAnchor?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -949,6 +989,12 @@ private struct AccessoryMiniPlayer: View {
             Button(action: open) {
                 HStack(spacing: 12) {
                     ArtworkView(track: track, root: root, size: compact ? 24 : 32)
+                        .onGeometryChange(for: MiniCoverLayout.self) { geometry in
+                            MiniCoverLayout(rect: geometry.frame(in: .named("player.mini.slot")),
+                                            size: geometry.bounds(of: .named("player.mini.slot"))?.size ?? .zero)
+                        } action: { layout in
+                            zoom?.miniLayout = layout
+                        }
                     VStack(alignment: .leading, spacing: 1) {
                         Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
                         .contentTransition(.opacity)

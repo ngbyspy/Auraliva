@@ -59,7 +59,7 @@ class IPAPackagingTests(unittest.TestCase):
             ci.ipa_filename(dict(CFBundleIdentifier='example.app', CFBundleShortVersionString='0.4.0',
                                 CFBundleVersion='1'))
 
-    def package(self, channel, identifier, icon, prefix, **overrides):
+    def package(self, channel, identifier, icon, prefix, *, player_resources=None, **overrides):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / 'LICENSE').write_text('original license')
@@ -76,6 +76,11 @@ class IPAPackagingTests(unittest.TestCase):
             info.update(overrides)
             (product / 'Info.plist').write_bytes(plistlib.dumps(info))
             (product / 'Auraliva').write_bytes(b'fixture executable')
+            if player_resources is None:
+                player_resources = channel == 'dev'
+            if player_resources:
+                for notice in ci.PLAYER_NOTICES:
+                    (product / notice).write_text('fixture')
             commands = []
 
             def fake_run(command, **kwargs):
@@ -112,6 +117,12 @@ class IPAPackagingTests(unittest.TestCase):
 
     def test_dev_release(self):
         self.package('dev', 'com.spy.auraliva.dev', 'AppIconDev', 'Auraliva-Dev')
+
+    def test_frontam_notices_are_required_only_for_dev(self):
+        with self.assertRaisesRegex(ci.Failure, '缺少 FrontAM'):
+            self.package('dev', 'com.spy.auraliva.dev', 'AppIconDev', 'Auraliva-Dev', player_resources=False)
+        with self.assertRaisesRegex(ci.Failure, '标准版意外'):
+            self.package('standard', 'com.spy.auraliva', 'AppIcon', 'Auraliva', player_resources=True)
 
     def test_reject_wrong_product_metadata(self):
         for change in [dict(CFBundleIdentifier='com.spy.auraliva.dev'), dict(CFBundleDisplayName='Other'),
@@ -164,6 +175,19 @@ class ProjectTests(unittest.TestCase):
 
 
 class ExecutionTests(unittest.TestCase):
+    def test_front_player_is_only_staged_for_experimental_builds(self):
+        for dev in (False, True):
+            with self.subTest(dev=dev), patch.object(ci.frontam, "prepare") as stage, \
+                    patch.object(ci.subprocess, "check_output", return_value="Xcode 27.0"), \
+                    patch.object(ci.shutil, "which", return_value="xcodegen"), patch.object(ci, "run") as run:
+                ci.prepare(simulator=False, dev=dev)
+                if dev:
+                    stage.assert_called_once_with(ci.ROOT)
+                    run.assert_called_once_with(["xcodegen", "generate", "--spec", "project.frontam.yml"])
+                else:
+                    stage.assert_not_called()
+                    run.assert_called_once_with(["xcodegen", "generate"])
+
     def test_simulator_compiles_diagnostics_and_its_tests(self):
         with patch.object(ci, 'run') as run, patch.object(ci, 'passed_count', return_value=1):
             with tempfile.TemporaryDirectory() as directory:
@@ -307,7 +331,7 @@ class WorkflowTests(unittest.TestCase):
                   patch.object(ci, 'prepare') as prepare, patch.object(ci, 'build_ipa') as build):
                 build.return_value = ipa, dict(CFBundleShortVersionString='0.4.0', CFBundleIdentifier='com.spy.auraliva')
                 self.assertEqual(ci.main(['ipa']), 0)
-                prepare.assert_called_once_with(simulator=False)
+                prepare.assert_called_once_with(simulator=False, dev=False)
                 build.assert_called_once_with('2', 'standard')
                 self.assertEqual(output.read_text(), f'name={ipa.stem}\npath=dist/{ipa.name}\n')
 

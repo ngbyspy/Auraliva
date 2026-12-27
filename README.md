@@ -10,7 +10,7 @@
 ## 鸣谢
 
 - **[LosslessPlayer（Lossless）](https://github.com/iskerwin/LosslessPlayer)**　感谢 Kerwin 和项目贡献者。Auraliva 从 [1311b68](https://github.com/iskerwin/LosslessPlayer/commit/1311b68054bb8cbc7401b87cabce7fb8113bcb39) 开始二次开发，沿用其本地资料库、播放队列、音频引擎和初版界面。原始版权声明和 MIT 许可全文见 [LICENSE](LICENSE)。
-- **[FrontAM](https://github.com/Fab1e2000/FrontAM)**　感谢 Elster Lee（Fab1e2000）和项目贡献者。FrontAM 的迷你播放器转场、逐字歌词与 iPad 分栏设计为 Auraliva 的界面改造提供了参考。我们计划按需接入这些效果，当前版本尚未集成 FrontAM。
+- **[FrontAM](https://github.com/Fab1e2000/FrontAM)**　感谢 Elster Lee（Fab1e2000）和项目贡献者。0.5.0 Dev 的完整播放页采用 FrontAM 0.4.10，保留 Auraliva 原生迷你栏与本地播放架构。[接入说明与第三方许可](Integration/FrontAM/README.md)
 
 ## Auraliva 构建与安装
 
@@ -23,7 +23,7 @@
 
 两版并装取决于重签后实际使用的标识。首次试用建议选择少量本地音乐，检查导入、切歌、后台播放以及旋转后能否从迷你播放器回到播放页。iPadOS 27 的专用布局和双语切换仍在规划中。
 
-Dev 版提供[动画诊断](docs/ci-and-release.md#dev-版动画诊断)，可在「资料库 → 更多（…）→ 管理文件夹」手动开启。
+Dev 版默认试用新版播放页。在「资料库 → 更多（…）→ 管理文件夹」切换「使用新版播放器」，下次展开时生效。可在同一处开启[动画诊断](docs/ci-and-release.md#dev-版动画诊断)。正式版暂时沿用原版播放器。
 
 ## 播放引擎
 
@@ -79,4 +79,4 @@ Auraliva 基于 SwiftUI 和 AVFoundation，从 0.5.0 开始，最低系统为 iO
 
 ## 许可证
 
-[MIT](LICENSE)
+原项目及 Auraliva 自有代码的 [MIT 许可](LICENSE)。Dev 播放页包含 GPL-3.0 和 AGPL-3.0-only 组件，详见[第三方声明](Integration/FrontAM/README.md)。

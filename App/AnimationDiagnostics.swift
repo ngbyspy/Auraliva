@@ -89,6 +89,8 @@ final class AnimationDiagnostics: NSObject, ObservableObject {
     private var opens = Timings()
     private var closes = Timings()
     private var bodyUpdates = 0
+    private var matchedCovers = 0
+    private var unmatchedCovers = 0
 
     func start() {
         guard !recording else { return }
@@ -97,6 +99,8 @@ final class AnimationDiagnostics: NSObject, ObservableObject {
         opens = Timings()
         closes = Timings()
         bodyUpdates = 0
+        matchedCovers = 0
+        unmatchedCovers = 0
         memoryAtStart = Self.footprint()
         began = CACurrentMediaTime()
         DecodeTimings.begin(at: began)
@@ -116,10 +120,13 @@ final class AnimationDiagnostics: NSObject, ObservableObject {
         if recording { bodyUpdates += 1 }
     }
 
-    func completedTransition(opening: Bool, started: CFTimeInterval) {
+    func completedTransition(opening: Bool, started: CFTimeInterval, matchedCover: Bool? = nil) {
         guard recording, started >= began else { return }
         let duration = CACurrentMediaTime() - started
         if opening { opens.add(seconds: duration) } else { closes.add(seconds: duration) }
+        if let matchedCover {
+            if matchedCover { matchedCovers += 1 } else { unmatchedCovers += 1 }
+        }
     }
 
     func stop() {
@@ -139,7 +146,10 @@ final class AnimationDiagnostics: NSObject, ObservableObject {
         lines.append("展开  \(opens.summary)")
         lines.append("收起  \(closes.summary)")
         lines.append("封面解码  \(decodes.summary)")
-        lines.append("播放页 body 求值  \(bodyUpdates) 次")
+        if matchedCovers + unmatchedCovers > 0 {
+            lines.append("新版封面衔接  \(matchedCovers) 次 · 未匹配 \(unmatchedCovers) 次")
+        }
+        lines.append("原版播放页 body 求值  \(bodyUpdates) 次")
         if let memoryAtStart, let memoryAtEnd {
             lines.append(String(format: "内存  %.1f → %.1f MiB", memoryAtStart, memoryAtEnd))
         }

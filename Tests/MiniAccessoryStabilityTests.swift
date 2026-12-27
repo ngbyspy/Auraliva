@@ -11,6 +11,41 @@ import XCTest
 /// mounted mini without replacing it.
 @MainActor
 final class MiniAccessoryStabilityTests: XCTestCase {
+    #if canImport(FrontAMPlayer)
+    func testFrontPlayerUsesUpcomingOffsetsAndRejectsStaleAbsoluteIndices() throws {
+        let (root, library, tracks) = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let player = PlayerStore(library: library)
+        defer { player.pause() }
+        player.load(tracks[0], autoplay: false, context: tracks)
+        let source = FrontPlayback(store: player, library: library)
+        XCTAssertEqual(source.currentQueueIndex, 0)
+        let generation = source.playbackGeneration
+        source.moveUpcomingQueueItems(fromOffsets: IndexSet(integer: 0), toOffset: 2)
+        XCTAssertEqual(player.queueIDs, [tracks[0].id, tracks[2].id, tracks[1].id])
+        source.removeFromQueue(at: 1)
+        XCTAssertEqual(player.queueIDs.count, 3, "Do not act on a stale visible row")
+        source.refresh()
+        source.removeFromQueue(at: 1)
+        XCTAssertEqual(player.queueIDs, [tracks[0].id, tracks[1].id])
+        source.seek(to: 0.5)
+        XCTAssertFalse(player.playing)
+        source.playLyric(trackID: tracks[0].id.uuidString, generation: generation + 1, at: 0)
+        XCTAssertEqual(player.position, 0.5, accuracy: 0.001)
+        XCTAssertFalse(player.playing)
+        XCTAssertEqual(player.playbackGeneration, generation)
+    }
+
+    func testFrontLyricsUseRealLineTimesOnly() async throws {
+        let plain = try await FrontPlayerSession.lyrics("First\nSecond")
+        XCTAssertFalse(plain.isTimed)
+        XCTAssertEqual(plain.plainText, "First\nSecond")
+        let timed = try await FrontPlayerSession.lyrics("[offset:+500]\n[00:10.00]First")
+        XCTAssertEqual(timed.lines.map(\.time), [9.5])
+        XCTAssertTrue(timed.lines.allSatisfy { $0.words.isEmpty })
+    }
+    #endif
+
     func testStoreUpdatesKeepTheMountedAccessoryMini() throws {
         try assertMiniSurvives(.storeUpdate)
     }

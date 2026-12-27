@@ -1,0 +1,10 @@
+include:
+  - project.yml
+packages:
+  FrontAM:
+    path: build/FrontAM
+targets:
+  Auraliva:
+    dependencies:
+      - package: FrontAM
+        product: FrontAMPlayer

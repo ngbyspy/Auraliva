@@ -2,7 +2,7 @@
 
 [返回架构与原型方案](auraliva-frontam-architecture.md)
 
-以下对照 FrontAM 0.4.10 的 [PlayerPlaybackSource](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/Sources/FrontAMPlayer/Shared/PlayerContracts.swift#L260-L323) 和 Auraliva 的 [PlayerStore](../App/PlayerStore.swift)、[Track 与队列规则](../App/Track.swift)。协议声明了 **25 个属性和 17 个方法**，部分已有默认实现。下表列出拟接法和不能直接等价转换的行为，尚无实现或测试结果。
+以下对照 FrontAM 0.4.10 的 [PlayerPlaybackSource](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/Sources/FrontAMPlayer/Shared/PlayerContracts.swift#L260-L323) 和 Auraliva 的 [PlayerStore](../App/PlayerStore.swift)、[Track 与队列规则](../App/Track.swift)。上游协议声明了 **25 个属性和 17 个方法**，部分已有默认实现。首版 [Dev 适配器](../App/FrontPlayback.swift)与[包补丁](../Integration/FrontAM/player.patch)另加独立点词方法。下表保留原始设计和回归目标，尚待云端和真机验证。
 
 ## 读取状态
 
@@ -95,7 +95,7 @@
 
 ## 最先补的自动化用例
 
-以下均待实现。保留 [现有播放测试](../Tests/PlaybackTests.swift)、[迷你栏稳定性测试](../Tests/MiniAccessoryStabilityTests.swift)和[动画采样测试](../Tests/AnimationDiagnosticsTests.swift)，另给适配层增加可独立验证的用例。
+保留 [现有播放测试](../Tests/PlaybackTests.swift)。首版已在[迷你栏稳定性测试](../Tests/MiniAccessoryStabilityTests.swift)和[动画采样测试](../Tests/AnimationDiagnosticsTests.swift)中补充部分用例。以下列出完整测试目标。
 
 1. 同一主线程更新中切换曲目并重排，观察不到“旧封面配新标题”的组合。相同 ID 重载代次加一，收藏和进度更新不改变代次。连续设两次播放只调用一次恢复。
 2. 注入可控时间。基准为 12 秒、运行时间 100 秒，播放速率 1 时在 100.25 秒显示 12.25 秒。暂停时保持 12 秒，超时长时限幅。进度采样不会重建队列。

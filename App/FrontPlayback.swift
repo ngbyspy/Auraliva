@@ -1,0 +1,327 @@
+#if AURALIVA_DIAGNOSTICS && !canImport(FrontAMPlayer)
+#error("Dev and simulator builds require project.frontam.yml and FrontAMPlayer")
+#endif
+#if canImport(FrontAMPlayer)
+import Combine
+import FrontAMPlayer
+import Observation
+import SwiftUI
+import UIKit
+
+/// A read model for one presentation. Only PlayerStore owns playback, files and the queue.
+@MainActor @Observable final class FrontPlayback: PlayerPlaybackSource {
+    private let store: PlayerStore
+    private let library: LibraryStore
+    @ObservationIgnored private var subscriptions = Set<AnyCancellable>()
+    @ObservationIgnored private var scheduled = false
+    @ObservationIgnored private var queueDirty = true
+    @ObservationIgnored private var queueIDs = [UUID]()
+    @ObservationIgnored private var rowIDs = [UUID]()
+    @ObservationIgnored private var activeLyrics: String?
+    private var revision: UInt64 = 0
+    private(set) var lyricsRevision = 0
+    private(set) var favorites = Set<UUID>()
+    private(set) var tracks = [PlayerTrack]()
+    private(set) var currentTrack: PlayerTrack?
+    private(set) var currentQueueIndex = -1
+    private(set) var playbackGeneration: UInt64 = 0
+    private var playing = false
+    private(set) var isLoading = false
+    private(set) var issue: String?
+    private(set) var duration: Double = 0
+    private(set) var timelineAnchor = PlayerTimelineAnchor.zero
+    private(set) var isShuffled = false
+    private(set) var repeatMode = PlayerRepeatMode.off
+    private(set) var upcomingQueueEntries = [PlayerQueueEntry]()
+    private(set) var upcoming = [PlayerAdjacentTrack]()
+    let isCrossfadeEnabled = false
+    let canAutomaticallyContinue = false
+    let isAutomaticContinuationEnabled = false
+    let automaticContinuationDescription = ""
+
+    init(store: PlayerStore, library: LibraryStore) {
+        self.store = store
+        self.library = library
+        refresh()
+        // Combine emits before assignment. Coalesce mutations on the main actor, including
+        // the changes to queue, current track and position made in a single load.
+        store.objectWillChange.sink { [weak self] _ in self?.schedule() }.store(in: &subscriptions)
+        store.$queueIDs.dropFirst().sink { [weak self] _ in self?.schedule(queue: true) }.store(in: &subscriptions)
+        library.$snapshot.dropFirst().sink { [weak self] _ in self?.schedule(queue: true) }.store(in: &subscriptions)
+        store.clock.$position.dropFirst().sink { [weak self] position in
+            guard let self else { return }
+            self.anchor(at: position)
+        }.store(in: &subscriptions)
+    }
+
+    private func schedule(queue: Bool = false) {
+        queueDirty = queueDirty || queue
+        guard !scheduled else { return }
+        scheduled = true
+        Task { @MainActor [weak self] in self?.refresh() }
+    }
+
+    private func convert(_ track: Track) -> PlayerTrack {
+        let url = track.artworkFilename.map { library.root.appendingPathComponent($0) }
+        return PlayerTrack(id: track.id.uuidString, title: track.title, artists: track.artist,
+                           albumTitle: track.albumTitle, coverURL: url,
+                           duration: track.duration.isFinite ? max(0, track.duration) : 0,
+                           artworkLoadID: track.artworkFilename)
+    }
+
+    func refresh() {
+        scheduled = false
+        let current = store.current
+        let priorIndex = currentQueueIndex
+        let priorRevision = revision
+        let priorGeneration = playbackGeneration
+        let priorPlaying = playing
+        let priorDuration = duration
+        if queueDirty {
+            queueDirty = false
+            favorites = Set(library.tracks.lazy.filter(\.favorite).map(\.id))
+            let playable = store.queuedTracks
+            let mapped = playable.map(convert)
+            if mapped != tracks {
+                queueIDs = playable.map(\.id)
+                var seen = Set<UUID>()
+                rowIDs = queueIDs.map { seen.insert($0).inserted ? $0 : UUID() }
+                tracks = mapped
+                revision &+= 1
+            }
+        }
+        let index = current.flatMap { queueIDs.firstIndex(of: $0.id) } ?? -1
+        currentQueueIndex = index
+        currentTrack = current.map(convert)
+        if activeLyrics != current?.lyrics {
+            activeLyrics = current?.lyrics
+            lyricsRevision &+= 1
+        }
+        playbackGeneration = store.playbackGeneration
+        playing = store.playing
+        isLoading = store.isLoading
+        issue = store.errorMessage
+        duration = current == nil ? 0 : (store.loadedDuration > 0 ? store.loadedDuration : currentTrack?.duration ?? 0)
+        isShuffled = store.shuffle
+        switch store.repeatMode {
+        case .off: repeatMode = .off
+        case .one: repeatMode = .one
+        case .all: repeatMode = .all
+        }
+        if index != priorIndex || revision != priorRevision {
+            let indices = tracks.indices.dropFirst(index + 1)
+            upcoming = indices.map { PlayerAdjacentTrack(index: $0, track: tracks[$0]) }
+            upcomingQueueEntries = indices.map {
+                PlayerQueueEntry(id: rowIDs[$0], queueIndex: $0, song: tracks[$0])
+            }
+        }
+        if priorGeneration != playbackGeneration || priorPlaying != playing || priorDuration != duration {
+            anchor(at: store.position)
+        }
+    }
+
+    private func anchor(at position: Double) {
+        timelineAnchor = PlayerTimelineAnchor(baseElapsed: position, rate: store.playing ? 1 : 0, duration: duration)
+    }
+
+    var progress: Double { timelineAnchor.elapsed() }
+    var isPlaying: Bool {
+        get { playing }
+        set {
+            guard currentIsValid, store.playing != newValue else { return }
+            if newValue { store.resume() } else { store.pause() }
+        }
+    }
+    private var currentIsValid: Bool {
+        guard let current = store.current, current.available else { return false }
+        return current.id.uuidString == currentTrack?.id && playbackGeneration == store.playbackGeneration
+    }
+    private var queueIsValid: Bool {
+        currentIsValid && !queueDirty && queueIDs == store.queuedTracks.map(\.id)
+            && Set(queueIDs).count == queueIDs.count
+    }
+    var canPlayNext: Bool { currentTrack != nil }
+    var canPlayPrevious: Bool { currentTrack != nil }
+
+    private func adjacent(_ delta: Int) -> PlayerAdjacentTrack? {
+        guard tracks.indices.contains(currentQueueIndex), tracks.count > 1 else { return nil }
+        var index = currentQueueIndex + delta
+        if !tracks.indices.contains(index) {
+            guard repeatMode != .off else { return nil }
+            index = delta < 0 ? tracks.count - 1 : 0
+        }
+        return PlayerAdjacentTrack(index: index, track: tracks[index])
+    }
+    var previousInOrder: PlayerAdjacentTrack? { adjacent(-1) }
+    var nextInOrder: PlayerAdjacentTrack? { adjacent(1) }
+    var upcomingQueueVersion: PlayerQueueVersion {
+        PlayerQueueVersion(revision: revision, index: currentQueueIndex, repeatMode: repeatMode)
+    }
+
+    func togglePlayback() { if currentIsValid { store.toggle() } }
+    func next() { if currentIsValid { store.skip() } }
+    func previous() { if currentIsValid { store.skip(backwards: true) } }
+    func toggleShuffle() { if currentIsValid { store.toggleShuffle() } }
+    func cycleRepeatMode() { if currentIsValid { store.cycleRepeat() } }
+    func seek(to value: Double) {
+        guard currentIsValid, value.isFinite, duration > 0 else { return }
+        store.seek(value)
+    }
+    func playLyric(trackID: String, generation: UInt64, at seconds: Double) {
+        guard currentIsValid, trackID == currentTrack?.id, generation == playbackGeneration,
+              let current = store.current else { return }
+        store.playLyric(in: current, at: seconds)
+    }
+    func skip(toQueueIndex index: Int) {
+        guard queueIsValid, queueIDs.indices.contains(index), let track = library.track(queueIDs[index]) else { return }
+        store.load(track, autoplay: store.playing, keepTransport: true)
+    }
+    func playFromQueue(at index: Int) {
+        guard queueIsValid, index > currentQueueIndex, queueIDs.indices.contains(index),
+              let track = library.track(queueIDs[index]) else { return }
+        store.load(track)
+    }
+    func enqueue(_ track: PlayerTrack, next: Bool) {
+        guard let item = library.track(UUID(uuidString: track.id)), item.available else { return }
+        store.enqueue(item, next: next)
+    }
+    func moveUpcomingQueueItems(fromOffsets source: IndexSet, toOffset destination: Int) {
+        guard queueIsValid, !source.isEmpty, source.allSatisfy({ upcoming.indices.contains($0) }),
+              (0...upcoming.count).contains(destination) else { return }
+        store.moveUpcoming(from: source, to: destination)
+    }
+    func removeFromQueue(at index: Int) {
+        guard queueIsValid, index > currentQueueIndex, queueIDs.indices.contains(index) else { return }
+        store.removeQueue(at: IndexSet(integer: index))
+    }
+    // These controls are removed from both queue layouts in the pinned player patch.
+    func toggleCrossfade() {}
+    func toggleAutomaticContinuation() {}
+}
+
+@MainActor final class FrontPlayerSession: ObservableObject {
+    let source: FrontPlayback
+    let player: PlayerState
+    private let library: LibraryStore
+    private let store: PlayerStore
+    private let navigate: (LibraryRoute) -> Void
+    @Published var adding: TrackBatch?
+
+    init(library: LibraryStore, store: PlayerStore, navigate: @escaping (LibraryRoute) -> Void) {
+        self.library = library
+        self.store = store
+        self.navigate = navigate
+        let source = FrontPlayback(store: store, library: library)
+        self.source = source
+        player = PlayerState(source: source)
+    }
+
+    private func track(_ id: String) -> Track? { library.track(UUID(uuidString: id)) }
+
+    private lazy var actions = PlayerActions(
+        isFavorite: { [weak self] id in
+            guard let uuid = UUID(uuidString: id) else { return false }
+            return self?.source.favorites.contains(uuid) == true
+        },
+        toggleFavorite: { [weak self] id in
+            if let item = self?.track(id) { self?.library.toggleFavorite(item) }
+        },
+        addToPlaylist: { [weak self] id in
+            if let item = self?.track(id) { self?.adding = TrackBatch(tracks: [item]) }
+        },
+        openAlbum: { [weak self] id in
+            if let item = self?.track(id) { self?.navigate(.album(item.albumID)) }
+        },
+        openArtist: { [weak self] id in
+            if let item = self?.track(id) { self?.navigate(.artist(item.primaryArtist)) }
+        },
+        artistNames: { [weak self] id in self?.track(id)?.artistNames ?? [] },
+        openNamedArtist: { [weak self] id, name in
+            if self?.track(id)?.artistNames.contains(name) == true { self?.navigate(.artist(name)) }
+        },
+        audioQuality: { [weak self] id in
+            guard let self, let item = self.track(id) else { return nil }
+            let format = (item.filename as NSString).pathExtension.uppercased()
+            return PlayerAudioQuality(title: format.isEmpty ? "本地文件" : format,
+                                      detail: self.store.pathAssessment?.detail, kind: .localFile)
+        }
+    )
+
+    static func lyrics(_ text: String?) async throws -> PlayerLyrics {
+        let parsed = await ParsedLyrics.load(text)
+        try Task.checkCancellation()
+        let rows = parsed.lines(matching: text)
+        let lines = rows.enumerated().compactMap { index, line -> PlayerLyricLine? in
+            guard let time = line.time else { return nil }
+            return PlayerLyricLine(id: index, time: time, text: line.text)
+        }
+        // The text reader retains untimed lines. Never invent word timings.
+        let plain = rows.map(\.text).joined(separator: "\n")
+        return PlayerLyrics(lines: lines, plainText: plain, source: "Local")
+    }
+
+    private lazy var lyricSource = PlayerLyricsSource(
+        revision: { [weak self] in self?.source.lyricsRevision ?? 0 },
+        load: { [weak self] id in
+            guard let track = self?.track(id) else { return PlayerLyrics() }
+            return try await Self.lyrics(track.lyrics)
+        }
+    )
+
+    static func artwork() -> PlayerArtworkProvider {
+        let cache = ArtworkCache.shared
+        func tier(_ request: PlayerArtworkRequest) -> CGFloat {
+            ArtworkCache.displayTier(points: CGFloat(max(request.pixelWidth, request.pixelHeight)), scale: 1)
+        }
+        return PlayerArtworkProvider(
+            cached: { $0.url.isFileURL ? cache.cachedImage(at: $0.url, maxPixel: tier($0)) : nil },
+            displayFallback: { $0.url.isFileURL ? cache.bestCachedImage(at: $0.url, maxPixel: tier($0)) : nil },
+            load: { request in
+                guard request.url.isFileURL, let image = await cache.load(at: request.url, maxPixel: tier(request))
+                    else { throw CocoaError(.fileReadNoSuchFile) }
+                try Task.checkCancellation()
+                return image
+            }
+        )
+    }
+
+    lazy var services = PlayerServices(actions: actions, lyrics: lyricSource, artwork: Self.artwork())
+}
+
+struct FrontPlayerPage: View {
+    @StateObject private var session: FrontPlayerSession
+    let library: LibraryStore
+    let anchor: PlayerZoomAnchor
+    let close: () -> Void
+
+    init(library: LibraryStore, store: PlayerStore, anchor: PlayerZoomAnchor,
+         open: @escaping (LibraryRoute) -> Void, close: @escaping () -> Void) {
+        self.library = library
+        self.anchor = anchor
+        self.close = close
+        _session = StateObject(wrappedValue: FrontPlayerSession(library: library, store: store, navigate: open))
+    }
+
+    var body: some View {
+        FullScreenPlayerView(player: session.player, services: session.services,
+                             isActive: true, onDismiss: close,
+                             artworkTransition: FrontArtworkTarget(anchor: anchor))
+            .environment(\.colorScheme, .dark)
+            .sheet(item: $session.adding) { AddToPlaylistSheet(library: library, tracks: $0.tracks) }
+    }
+}
+
+private struct FrontArtworkTarget: ViewModifier {
+    let anchor: PlayerZoomAnchor
+    @Environment(\.playerArtworkTransitionTargetVisible) private var visible
+    func body(content: Content) -> some View {
+        content
+            .opacity(visible && anchor.artworkInFlight ? 0 : 1)
+            .background {
+                if visible {
+                    PlayerCoverMarker(anchor: anchor).allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
+    }
+}
+#endif

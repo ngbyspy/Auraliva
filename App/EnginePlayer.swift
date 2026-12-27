@@ -42,6 +42,7 @@ final class EnginePlayer {
 
     private(set) var duration: Double = 0
     var hasFile: Bool { file != nil && pendingOperation != .stop }
+    var isLoading: Bool { pendingOperation == .load }
     var isPlaying: Bool { wantsPlayback }
 
     init(engine: AVAudioEngine = AVAudioEngine()) {

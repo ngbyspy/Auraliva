@@ -6,6 +6,9 @@ struct SourcesView: View {
     @ObservedObject var player: PlayerStore
     @Environment(\.dismiss) private var dismiss
     @State private var choosing = false
+    #if canImport(FrontAMPlayer)
+    @AppStorage("frontPlayerEnabled") private var frontPlayerEnabled = true
+    #endif
     @State private var removing: MusicFolder?
     @AppStorage(LibraryStore.albumLookupKey) private var albumLookup = LibraryStore.defaultAlbumLookup
     var body: some View {
@@ -54,6 +57,13 @@ struct SourcesView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 #if AURALIVA_DIAGNOSTICS
+                #if canImport(FrontAMPlayer)
+                Section("播放界面") {
+                    Toggle("使用新版播放器", isOn: $frontPlayerEnabled)
+                } footer: {
+                    Text("下次展开迷你播放器时生效。关闭后可对比原版转场。")
+                }
+                #endif
                 AnimationDiagnosticsSection()
                 #endif
             }
