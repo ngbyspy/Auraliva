@@ -53,6 +53,9 @@ struct SourcesView: View {
                     Text("离线文件夹需保留在原位置。iCloud 或其他文件提供器可能先下载文件，授权失效时请移除后重新添加。扫描只在 App 内执行，不会后台持续监视文件变化。")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                #if AURALIVA_DIAGNOSTICS
+                AnimationDiagnosticsSection()
+                #endif
             }
             .navigationTitle("音乐文件夹").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }

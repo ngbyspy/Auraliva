@@ -88,6 +88,7 @@ class IPAPackagingTests(unittest.TestCase):
                     self.assertIn(f'PRODUCT_BUNDLE_IDENTIFIER={identifier}', command)
                     self.assertIn(f'ASSETCATALOG_COMPILER_APPICON_NAME={icon}', command)
                     self.assertIn('CURRENT_PROJECT_VERSION=180.1', command)
+                    self.assertEqual(ci.DIAGNOSTICS in command, channel == 'dev')
                 elif command[0] == 'ditto':
                     payload = Path(command[-2])
                     with zipfile.ZipFile(command[-1], 'w') as archive:
@@ -163,6 +164,13 @@ class ProjectTests(unittest.TestCase):
 
 
 class ExecutionTests(unittest.TestCase):
+    def test_simulator_compiles_diagnostics_and_its_tests(self):
+        with patch.object(ci, 'run') as run, patch.object(ci, 'passed_count', return_value=1):
+            with tempfile.TemporaryDirectory() as directory:
+                ci.xcodebuild_test('simulator', [], Path(directory) / 'test.xcresult', 1)
+            self.assertIn(ci.DIAGNOSTICS, run.call_args.args[0])
+            self.assertIn('AURALIVA_DIAGNOSTICS', ci.DIAGNOSTICS)
+
     def test_empty_plan_does_not_start_simulator_or_count_as_passing_tests(self):
         plan = ci.make_plan()
         plan.update(only_testing=[], ui=False)

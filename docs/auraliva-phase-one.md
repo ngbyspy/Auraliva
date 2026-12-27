@@ -18,10 +18,12 @@ AuralivaAbout/
 │   ├── docs/                  上游技术资料与本次记录
 │   └── LICENSE                原始 MIT 授权
 ├── LosslessPlayer/            独立保留的原版，用于复现与对照
-└── Minidisc/                  独立保留的设计参考
+├── Minidisc/                  独立保留的设计参考
+├── NeoMusic/                  播放器与 iPad 界面参考
+└── FrontAM/                   NeoMusic 锁定的界面包源码
 ```
 
-三个目录分别是非浅克隆，外层仅作容器。开发仓库与原版均直接以 [iskerwin/LosslessPlayer 的 1311b68](https://github.com/iskerwin/LosslessPlayer/commit/1311b68054bb8cbc7401b87cabce7fb8113bcb39) 为起点，保留原提交历史和 [MIT 授权](../LICENSE)。各仓库保留自己的 `upstream` 拉取地址，本机将对应推送地址设为 `DISABLED` 防误推。Auraliva 的初始化文档在 `docs/phase-one`，本地 `main` 留在原版。个人 `origin` 指向私有仓库 [ngbyspy/Auraliva](https://github.com/ngbyspy/Auraliva)，开发分支为 `develop`。首次上传时禁用了 GitHub Actions。Auraliva 的[构建和测试](ci-and-release.md)仅允许手动触发。
+外层仅作容器，子目录分别管理独立的 Git 历史。开发仓库与原版均直接以 [iskerwin/LosslessPlayer 的 1311b68](https://github.com/iskerwin/LosslessPlayer/commit/1311b68054bb8cbc7401b87cabce7fb8113bcb39) 为起点，保留原提交历史和 [MIT 授权](../LICENSE)。各仓库保留自己的 `upstream` 拉取地址，本机将对应推送地址设为 `DISABLED` 防误推。Auraliva 的初始化文档在 `docs/phase-one`，本地 `main` 留在原版。个人 `origin` 指向私有仓库 [ngbyspy/Auraliva](https://github.com/ngbyspy/Auraliva)，开发分支为 `develop`。首次上传时禁用了 GitHub Actions。Auraliva 的[构建和测试](ci-and-release.md)仅允许手动触发。
 
 [Loriage/Minidisc 的 b5bc777](https://github.com/Loriage/Minidisc/commit/b5bc7773a9e8703db2d1e9fde97ff49f6649bdc5) 使用 MPL 2.0，源自 Cassette，详见其 LICENSE、COPYRIGHT 和 NOTICE。本次未移入代码、图标、图片或包依赖。
 
@@ -38,7 +40,7 @@ AuralivaAbout/
 
 ### 离线边界
 
-本地曲目的播放链路不需要服务器。**0.4.0 预设开启。自 0.5.0 起「音乐文件夹 → 自动补全专辑与封面」默认关闭，已有明确选择则沿用。** 开启后， 启动、导入或扫描后，符合条件的缺失信息可能触发 [MusicBrainzClient](../App/MusicBrainzClient.swift) 查询。按请求类型可能发送标题、艺术家、专辑、时长或发行标识，封面来源还包括 Cover Art Archive、Apple 和网易云音乐。[设置页](../App/SourcesView.swift) 提供开关，手动识别、批量补全与手动换封面还有各自入口。iCloud 或第三方文件提供器也可能按需下载。
+本地曲目的播放链路不需要服务器。**0.4.0 预设开启。自 0.5.0 起「音乐文件夹 → 自动补全专辑与封面」默认关闭，已有明确选择则沿用。** 用户开启后，应用在启动、导入或扫描时可能为缺失的信息发起 [MusicBrainzClient](../App/MusicBrainzClient.swift) 查询。按请求类型可能发送标题、艺术家、专辑、时长或发行标识，封面来源还包括 Cover Art Archive、Apple 和网易云音乐。[设置页](../App/SourcesView.swift) 提供开关，手动识别、批量补全与手动换封面还有各自入口。iCloud 或第三方文件提供器也可能按需下载。
 
 保留用户主动补全的能力，并说明发给哪些服务。验收时分别测试飞行模式下的本地文件、在线但未授权查询、用户主动查询、云端文件尚未下载四种情况。检查实际请求，不用截图模式替代新装测试，因为它会跳过自动查询。尚未接入在线播放。
 
@@ -76,6 +78,16 @@ AuralivaAbout/
 | `DesignSystem/Theming/PlayerBackgroundPalette.swift` | 用封面采样色做纵向渐变，为每个颜色限制亮度，维持白色控制的可读性 | 对比 Auraliva 现有纯色方案，先用白色、黑色、高饱和与无封面样本检查文字对比度和切歌成本 |
 | `Views/Main/PlayerArtworkView.swift` | 动态封面受场景活跃状态、低电量模式、减少动态效果和用户偏好控制 | 若未来引入动态封面，只让可见区域活动。先测静图基线，不预引入网络服务或视频依赖 |
 | `ObservableState/PlayerState.swift` | 区分播放意图和等待状态，用队列代次与版本抵御迟到的异步结果及失效的行操作 | 本地播放已有队列令牌。未来若接入在线链接，再评估独立等待状态和队列版本的价值 |
+
+## NeoMusic 与 FrontAM 对照入口
+
+[NeoMusic c5a6147](https://github.com/Fab1e2000/NeoMusic/tree/c5a6147) 的独立工程锁定 [FrontAM 0.4.10](https://github.com/Fab1e2000/FrontAM/tree/967500f61747bb9fd3527be5b793ec68f91830a2)。本地 NeoMusic 采用稀疏检出，仅排除带声音的演示视频及音频测试样本。两个仓库都只用作设计参考。
+
+- **iPad 侧边栏**　从 NeoMusic 的 `NeoMusic/App/LibraryAppTabs.swift` 看条目分组和选择状态，再看 FrontAM 的 `Sources/FrontAMNavigation/FrontAMTabs.swift`。比较同一张歌单在宽窗、窄窗之间是否能保留详情和滚动位置。
+- **歌词**　FrontAM 的 `Sources/FrontAMPlayer/Lyrics/TimedLyricsRenderer.swift` 管理高亮、抬升和长音强调。滚动和当前行对齐分别在 `NativeLyricsScrollInteraction.swift`、`NativeLyricsScrollAlignment.swift`。比较拖动、跳转、切歌时歌词跟随能否恢复。
+- **封面过渡**　查看 `Sources/FrontAMPopup/FrontAMPopupArtworkTransition.swift`。重点对照展开时小封面与大封面之间的移动，以及收起中途取消的表现。
+
+NeoMusic 使用 GPL-3.0。FrontAM 根目录为 MIT，部分歌词文件另有 GPL-3.0 来源标注，还有随附的第三方许可。先观察行为，独立实现，不直接引入参考项目的源文件或依赖。
 
 ## 已确定的应用名称与安装方式
 

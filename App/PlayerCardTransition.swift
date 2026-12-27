@@ -110,6 +110,10 @@ import UIKit
     }
 
     private func run(_ context: UIViewControllerContextTransitioning) {
+        #if AURALIVA_DIAGNOSTICS
+        let started = CACurrentMediaTime()
+        let opening = presenting
+        #endif
         let container = context.containerView
         let key: UITransitionContextViewKey = presenting ? .to : .from
         guard let player = context.view(forKey: key) else {
@@ -190,11 +194,18 @@ import UIKit
                 container.addSubview(player)
             }
             card.removeFromSuperview()
+            #if AURALIVA_DIAGNOSTICS
+            if finished { AnimationDiagnostics.shared.completedTransition(opening: opening, started: started) }
+            #endif
             context.completeTransition(finished)
         }
     }
 
     private func fade(_ player: UIView, in container: UIView, context: UIViewControllerContextTransitioning) {
+        #if AURALIVA_DIAGNOSTICS
+        let started = CACurrentMediaTime()
+        let opening = presenting
+        #endif
         if presenting {
             player.frame = context.finalFrame(for: context.viewController(forKey: .to)!)
             player.alpha = 0
@@ -204,6 +215,11 @@ import UIKit
             player.alpha = self.presenting ? 1 : 0
         } completion: { _ in
             player.alpha = 1
+            #if AURALIVA_DIAGNOSTICS
+            if !context.transitionWasCancelled {
+                AnimationDiagnostics.shared.completedTransition(opening: opening, started: started)
+            }
+            #endif
             context.completeTransition(!context.transitionWasCancelled)
         }
     }

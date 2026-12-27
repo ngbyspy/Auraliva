@@ -189,6 +189,10 @@ final class ArtworkCache: @unchecked Sendable {
     }
 
     private static func decode(url: URL, maxPixel: CGFloat) -> UIImage? {
+        #if AURALIVA_DIAGNOSTICS
+        let started = CACurrentMediaTime()
+        defer { DecodeTimings.record(from: started) }
+        #endif
         let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
         guard let source = CGImageSourceCreateWithURL(url as CFURL, sourceOptions) else { return nil }
         let pixel = max(1, maxPixel.rounded())

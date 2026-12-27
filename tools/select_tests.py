@@ -43,6 +43,7 @@ CATALOG = LIBRARY | {
 # Explicit transitive dependencies checked against both Tests/*.swift files.
 # A value is (XCTest classes, affects screenshots). No wildcard source mapping.
 MAPPING = {
+    "App/AnimationDiagnostics.swift": ({"AnimationDiagnosticsTests", "PlayerCardRenderingTests"}, True),
     "App/EnginePlayer.swift": (PLAYBACK | PLAYER_INTEGRATION, False),
     "App/TransportFader.swift": (PLAYBACK | PLAYER_INTEGRATION, False),
     "App/TransportEnvelopeDriver.swift": (PLAYBACK | PLAYER_INTEGRATION, False),
@@ -73,7 +74,7 @@ MAPPING = {
     # PlayerDismissPan decides which pans may pull the player card down.
     "App/PlayerPresentation.swift": ({"ArtworkSwipeTests", "PlayerCardDragTests"}, True),
     # The card's pull, release and open/close animation.
-    "App/PlayerCardTransition.swift": ({"PlayerCardDragTests"}, True),
+    "App/PlayerCardTransition.swift": ({"PlayerCardDragTests", "AnimationDiagnosticsTests"}, True),
     "App/MusicChrome.swift": ({"PlaybackQueueTests"}, True),
     # LibraryStore invalidates this cache during removal, rescans and cover edits.
     "App/ArtworkCache.swift": (LIBRARY | {"BrowseAndArtworkPerformanceTests", "ArtworkAnalysisTests"}, True),

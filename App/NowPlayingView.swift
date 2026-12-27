@@ -283,6 +283,9 @@ struct NowPlayingView: View {
     }
 
     var body: some View {
+        #if AURALIVA_DIAGNOSTICS
+        let _ = AnimationDiagnostics.shared.evaluatedPlayerBody()
+        #endif
         ZStack {
             GeometryReader { geometry in
                 if geometry.size.height < 600 || dynamicTypeSize.isAccessibilitySize {

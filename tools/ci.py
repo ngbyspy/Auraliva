@@ -35,6 +35,7 @@ CHANNELS = {
     'dev': ('com.spy.auraliva.dev', 'AppIconDev'),
 }
 IPA_CONFIGURATION = 'Release'
+DIAGNOSTICS = 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) AURALIVA_DIAGNOSTICS'
 SCREENSHOTS = ('library.png', 'songs.png', 'playlist.png', 'now-playing.png')
 SELECTOR = re.compile(r'Auraliva(?:UI)?Tests(?:/[A-Za-z_]\w*){0,2}')
 # Phase limits. A limit is a failure, never a pass.
@@ -162,7 +163,7 @@ def xcodebuild_test(udid, selectors, result, minutes, env=None):
          '-destination', f'platform=iOS Simulator,id={udid}', *selectors,
          '-parallel-testing-enabled', 'NO', '-maximum-concurrent-test-simulator-destinations', '1',
          '-derivedDataPath', 'build/simulator', '-resultBundlePath', str(result),
-         'CODE_SIGNING_ALLOWED=YES', 'CODE_SIGN_IDENTITY=-'],
+         'CODE_SIGNING_ALLOWED=YES', 'CODE_SIGN_IDENTITY=-', DIAGNOSTICS],
         log=ROOT / f'{result.stem}.log', timeout=minutes * 60, env=env)
     return passed_count(result)
 
@@ -233,11 +234,12 @@ def ipa_filename(info):
 def build_ipa(build, channel):
     """Optimized unsigned arm64 app for re-signing with Sideloadly."""
     bundle_id, icon = CHANNELS[channel]
+    extra = [DIAGNOSTICS] if channel == 'dev' else []
     run(['xcodebuild', 'build', '-project', 'Auraliva.xcodeproj', '-scheme', 'Auraliva',
          '-configuration', IPA_CONFIGURATION, '-sdk', 'iphoneos', '-destination', 'generic/platform=iOS',
          '-derivedDataPath', 'build/device', 'CODE_SIGNING_ALLOWED=NO',
          f'PRODUCT_BUNDLE_IDENTIFIER={bundle_id}', f'ASSETCATALOG_COMPILER_APPICON_NAME={icon}',
-         f'CURRENT_PROJECT_VERSION={build}'], log=ROOT / 'ipa-build.log', timeout=IPA_MINUTES * 60)
+         f'CURRENT_PROJECT_VERSION={build}', *extra], log=ROOT / 'ipa-build.log', timeout=IPA_MINUTES * 60)
     payload = ROOT / 'build/ipa/Payload'
     if payload.exists():
         shutil.rmtree(payload)

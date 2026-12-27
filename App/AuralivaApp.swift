@@ -20,6 +20,9 @@ struct AuralivaApp: App {
                 .onAppear { library.startCatalogMigration(); library.startAlbumLookup() }
                 .onChange(of: library.tracks) { _, _ in player.reconcileLibrary() }
                 .onChange(of: scenePhase) { _, phase in
+                    #if AURALIVA_DIAGNOSTICS
+                    if phase != .active { AnimationDiagnostics.shared.stop() }
+                    #endif
                     if phase != .active { library.remember(id: player.current?.id, position: player.position) }
                 }
         }

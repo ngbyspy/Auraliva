@@ -16,6 +16,12 @@ FULL = ["-only-testing:AuralivaTests"]
 
 
 class SelectionTests(unittest.TestCase):
+    def test_diagnostic_changes_include_measurements_and_ui(self):
+        for file in ('App/AnimationDiagnostics.swift', 'App/PlayerCardTransition.swift'):
+            result = select_tests([file])
+            self.assertIn('-only-testing:AuralivaTests/AnimationDiagnosticsTests', result['only_testing'])
+            self.assertTrue(result['screenshots'])
+
     def test_automatic_lookup_guard_and_settings_keep_opt_in_coverage(self):
         for path in ('App/LibraryStore.swift', 'App/SourcesView.swift'):
             self.assertIn('-only-testing:AuralivaTests/MusicBrainzTests', select_tests([path])['only_testing'])
