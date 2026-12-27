@@ -29,8 +29,6 @@ PATCHES = {
         PRIVATE + 'LNPopupController.mm',
         ANIMATORS + '_LNPopupTransitionCloseAnimator.h',
         ANIMATORS + '_LNPopupTransitionCloseAnimator.m',
-        ANIMATORS + '_LNPopupTransitionPreferredCloseAnimator.mm',
-        ANIMATORS + '_LNPopupTransitionGenericCloseAnimator.m',
     },
 }
 
@@ -62,7 +60,7 @@ def _interpolate(values, i, u):
 
 
 def close_samples():
-    """Prepare both paths once at build time. Core Animation interpolates on the device."""
+    """Reconstruct the reference motion. Only vertical offsets ship in the app."""
     def progress(time):
         return 1 - (1 + 9.3 * time) * exp(-9.3 * time)
 
@@ -77,10 +75,27 @@ def close_samples():
 
 
 def write_close_samples(path):
-    rows = ['    {' + ', '.join(f'{v:.9f}' for v in row) + '},' for row in close_samples()]
-    path.write_text('static const struct { CGFloat progress, drop, farProgress, farDrop; } '
+    rows = [f'    {{{drop:.9f}, {far_drop:.9f}}},' for _, drop, _, far_drop in close_samples()]
+    path.write_text('static const struct { CGFloat drop, farDrop; } '
                     'AuralivaCloseSamples[] = {\n' + '\n'.join(rows) + '\n};\n',
                     encoding='utf8', newline='\n')
+
+
+def verify_native_close(package):
+    """Reject a conditional or out-of-order handoff even if the fitted samples are valid."""
+    animator = package / ANIMATORS / '_LNPopupTransitionCloseAnimator.m'
+    source = animator.read_text(encoding='utf8')
+    body = source.partition('- (void)performAdditionalAnimations\n{')[2].partition('\n}')[0]
+    prefix = [line.strip() for line in body.splitlines() if line.strip()]
+    expected = [
+        '[super performAdditionalAnimations];',
+        'CGRect source = self.transitionView.frame;',
+        '[self.transitionView setTargetFrameUpdatingTransform:self.targetFrame];',
+        '[self addArtworkDropFromFrame:source];',
+        'self.crossfadeView.cornerRadius = self.popupBar.imageView.cornerRadius;',
+    ]
+    if prefix[:len(expected)] != expected:
+        raise ValueError('The popup must always resize the matched artwork before applying the vertical offset')
 
 
 def stage(checkout, package):
@@ -110,6 +125,7 @@ def stage(checkout, package):
             source.write_bytes(source.read_bytes().replace(b'\r\n', b'\n'))
         subprocess.run(['git', '-c', 'core.autocrlf=false', 'apply', '--no-index', '--unidiff-zero', '-'],
                        cwd=package, input=patch.encode('utf8'), check=True)
+    verify_native_close(package)
     write_close_samples(package / ANIMATORS / '_AuralivaCloseSamples.h')
 
 

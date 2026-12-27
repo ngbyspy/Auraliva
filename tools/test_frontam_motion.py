@@ -30,9 +30,11 @@ class FrontMotionTests(unittest.TestCase):
             self.assertEqual(len(rows), len(samples))
             for line, values in zip(rows, samples):
                 parsed = [float(n) for n in line.strip()[1:-2].split(',')]
-                self.assertEqual(parsed, [round(n, 9) for n in values])
+                # Only the two vertical residuals may enter the device animation.
+                self.assertEqual(parsed, [round(values[1], 9), round(values[3], 9)])
 
-    def test_four_recorded_closes_follow_scale_and_arc(self):
+    def test_reference_model_fits_four_recorded_closes(self):
+        # Calibration only. Actual size and horizontal motion are controlled by LNPopup.
         with (ROOT / 'docs/artwork-close-tracks.csv').open(encoding='utf8') as file:
             tracks = list(csv.DictReader(file))
         self.assertEqual(len(tracks), 120)
@@ -81,7 +83,39 @@ class FrontMotionTests(unittest.TestCase):
             else:
                 self.assertIn('animated && triggeredByGesture ? velocity.y : 0', added)
                 self.assertIn('UIAccessibilityIsReduceMotionEnabled()', added)
-                self.assertIn('artwork.layer addAnimation:flight', added)
-                self.assertIn('CGRectGetMaxY(window.bounds) - bottom', added)
-                self.assertIn('setTargetFrameUpdatingTransform:target', added)
-                self.assertIn('removeAnimationForKey:@"Auraliva.artworkClose"', added)
+                self.assertIn('artwork.layer addAnimation:arc', added)
+                self.assertIn('CGRectGetMaxY(window.bounds) - MAX(CGRectGetMaxY(source), CGRectGetMaxY(target))', added)
+                self.assertIn('removeAnimationForKey:@"Auraliva.artworkDrop"', added)
+
+    def test_close_cannot_override_the_native_portal_scale(self):
+        patch = (frontam.CONFIG / 'artwork-close.patch').read_text(encoding='utf8')
+        animator = patch.split('+++ b/' + frontam.ANIMATORS + '_LNPopupTransitionCloseAnimator.m\n')[1]
+        self.assertNotRegex(animator, r'(?m)^-(?!--)')
+        self.assertNotIn('GenericCloseAnimator', patch)
+        self.assertNotIn('PreferredCloseAnimator', patch)
+        self.assertNotRegex(animator, r'\.(?:center|transform|bounds|frame|cornerRadius)\s*=|CATransform3D|CGAffineTransform')
+        self.assertEqual(animator.count('animationWithKeyPath:'), 1)
+        self.assertIn('animationWithKeyPath:@"position.y"', animator)
+        self.assertIn('arc.additive = YES', animator)
+        self.assertIn('source.size.width <= 3 * target.size.width', animator)
+
+    def test_staging_rejects_conditional_resize(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            package = Path(tmp)
+            path = package / frontam.ANIMATORS / '_LNPopupTransitionCloseAnimator.m'
+            path.parent.mkdir(parents=True)
+            template = """- (void)performAdditionalAnimations
+{
+    [super performAdditionalAnimations];
+    CGRect source = self.transitionView.frame;
+    [self.transitionView setTargetFrameUpdatingTransform:self.targetFrame];
+    [self addArtworkDropFromFrame:source];
+    self.crossfadeView.cornerRadius = self.popupBar.imageView.cornerRadius;
+}
+"""
+            path.write_text(template, encoding='utf8')
+            frontam.verify_native_close(package)
+            path.write_text(template.replace('[self.transitionView', 'if(!customArc) [self.transitionView'),
+                            encoding='utf8')
+            with self.assertRaisesRegex(ValueError, 'always resize'):
+                frontam.verify_native_close(package)
