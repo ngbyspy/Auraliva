@@ -27,11 +27,46 @@
 +            .onDisappear { region?.enabled = false }
 +    }
 +}
-@@ -566,0 +593 @@
+@@ -364 +390,3 @@
+-                    )
++                    ),
++                    lyricsArtworkFrame: trackSwipeController.columnArtworkFrame,
++                    splitTitleFrame: trackSwipeController.splitTitleFrame
+@@ -378 +406,2 @@
+-                )
++                ),
++                lyricsArtworkFrame: CGRect(x: minX, y: 28, width: 56, height: 56)
+@@ -393 +422,2 @@
+-                )
++                ),
++                lyricsArtworkFrame: trackSwipeController.columnArtworkFrame
+@@ -412,0 +443,4 @@
++            ),
++            lyricsArtworkFrame: CGRect(
++                x: contentMinX, y: NowPlayingDismissalHandleLayout.height + NowPlayingSongHeader.sharedTopInset,
++                width: NowPlayingSongHeader.referenceHeight, height: NowPlayingSongHeader.referenceHeight
+@@ -566,0 +601 @@
 +                            .modifier(LyricsHeaderDismissRegion(enabled: isActive && page == .lyrics && isPortraitSubpage))
-@@ -944,0 +972 @@
+@@ -679,0 +715,4 @@
++                                .frame(maxWidth: .infinity)
++                                .onGeometryChange(for: CGRect.self) {
++                                    $0.frame(in: .named(NowPlayingContentCoordinateSpace.name))
++                                } action: { trackSwipeController.columnArtworkFrame = $0 }
+@@ -689,0 +729,3 @@
++                            .onGeometryChange(for: CGRect.self) {
++                                $0.frame(in: .named(NowPlayingContentCoordinateSpace.name))
++                            } action: { trackSwipeController.columnArtworkFrame = $0 }
+@@ -706,0 +749,3 @@
++                            .onGeometryChange(for: CGRect.self) {
++                                $0.frame(in: .named(NowPlayingContentCoordinateSpace.name))
++                            } action: { trackSwipeController.splitTitleFrame = $0 }
+@@ -914,0 +960,3 @@
++                        .onGeometryChange(for: CGRect.self) {
++                            $0.frame(in: .named(NowPlayingContentCoordinateSpace.name))
++                        } action: { trackSwipeController.columnArtworkFrame = $0 }
+@@ -944,0 +993 @@
 +                            .modifier(LyricsHeaderDismissRegion(enabled: isActive && page == .lyrics && header.opacity > 0))
-@@ -1188,0 +1217 @@
+@@ -1188,0 +1238 @@
 +        .modifier(LyricsHeaderDismissRegion(enabled: isActive && page == .lyrics && showsSharedSongHeader))
 --- a/Sources/FrontAMPopup/FrontAMPlayerPopup.swift
 +++ b/Sources/FrontAMPopup/FrontAMPlayerPopup.swift

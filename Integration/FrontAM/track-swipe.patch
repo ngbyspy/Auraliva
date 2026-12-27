@@ -1,0 +1,45 @@
+--- a/Sources/FrontAMPlayer/NowPlaying/NowPlayingTrackSwipe.swift
++++ b/Sources/FrontAMPlayer/NowPlaying/NowPlayingTrackSwipe.swift
+@@ -42,0 +43,8 @@
++    // Only the expanded player uses the Minidisc distance and short flick rules.
++    // The original trigger still determines the visual gain while dragging.
++    static let deadZone: CGFloat = 20
++
++    static func commitDistance(for slot: CGFloat) -> CGFloat {
++        deadZone + min(90, slot * 0.30)
++    }
++
+@@ -86,0 +95,2 @@
++    var lyricsArtworkFrame: CGRect = .null
++    var splitTitleFrame: CGRect = .null
+@@ -110,0 +121 @@
++        if page == .lyrics && lyricsArtworkFrame.contains(point) { return true }
+@@ -115 +126 @@
+-            return false
++            return page == .lyrics && splitTitleFrame.contains(point)
+@@ -121,0 +133,2 @@
++        // Lyrics can only skip from the cover or title, never from margins or text.
++        if page == .lyrics { return false }
+@@ -129 +142 @@
+-                return isInSideMargin
++                return false
+@@ -304,0 +318,2 @@
++    @ObservationIgnored var columnArtworkFrame = CGRect.null
++    @ObservationIgnored var splitTitleFrame = CGRect.null
+@@ -398 +413,2 @@
+-        let session = Drag(distance: slot, trigger: trigger, gain: gain, base: live)
++        let commit = fullScreen ? min(trigger, TrackSwipeThresholds.commitDistance(for: slot)) : trigger
++        let session = Drag(distance: slot, trigger: commit, gain: gain, base: live)
+@@ -419 +435 @@
+-        translation: CGFloat, velocity: CGFloat, trigger: CGFloat,
++        translation: CGFloat, velocity: CGFloat, trigger: CGFloat, distance: CGFloat,
+@@ -422,3 +438,3 @@
+-        let limits = TrackSwipeThresholds.fullScreen
+-        let flick = abs(translation) >= limits.minimumFlickDistance
+-            && abs(velocity) > limits.commitVelocity && translation.sign == velocity.sign
++        let deadZone = TrackSwipeThresholds.deadZone
++        let flick = abs(translation) > deadZone && translation.sign == velocity.sign
++            && abs(translation + velocity * 0.2) >= deadZone + distance * 0.50
+@@ -484 +500 @@
+-                                    previous: previous, next: next)
++                                    distance: safeDistance, previous: previous, next: next)

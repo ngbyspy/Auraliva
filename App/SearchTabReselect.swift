@@ -34,6 +34,8 @@ struct SearchTabReselect: UIViewControllerRepresentable {
         static func title(for viewController: UIViewController) -> String? {
             var tabTitle: String?
             if #available(iOS 18, *) {
+                // The system localizes the search role. Keep the existing handler key.
+                if viewController.tab is UISearchTab { return "搜索" }
                 tabTitle = viewController.tab?.title
             }
             return title(itemTitle: viewController.tabBarItem.title,
@@ -43,9 +45,10 @@ struct SearchTabReselect: UIViewControllerRepresentable {
 
         @available(iOS 18, *)
         static func title(for tab: UITab) -> String? {
-            title(itemTitle: tab.viewController?.tabBarItem.title,
-                  tabTitle: tab.title,
-                  accessibilityLabel: tab.viewController?.tabBarItem.accessibilityLabel)
+            if tab is UISearchTab { return "搜索" }
+            return title(itemTitle: tab.viewController?.tabBarItem.title,
+                         tabTitle: tab.title,
+                         accessibilityLabel: tab.viewController?.tabBarItem.accessibilityLabel)
         }
     }
 

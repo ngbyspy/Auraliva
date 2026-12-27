@@ -28,7 +28,7 @@
 +#import <QuartzCore/QuartzCore.h>
 +#import <math.h>
 +#import "_AuralivaCloseSamples.h"
-@@ -118,0 +122,45 @@
+@@ -118,0 +122,58 @@
 +// Auraliva: add only vertical travel to LN's matched artwork. Its portal
 +// needs the original frame change AND internal source transform on every close.
 +- (void)addArtworkDropFromFrame:(CGRect)source
@@ -50,21 +50,34 @@
 +    CGFloat speed = self.artworkReleaseVelocity / height;
 +    CGFloat peak = MIN(0.116 * height, 0.4 * (source.size.width - target.size.width));
 +    peak *= MIN(1.0, 1.44 * speed / (speed + 1.76));
-+    // Size and horizontal timing belong to UIKit. Bound the extra drop by the
-+    // tighter of the two endpoint clearances, independent of spring progress.
-+    CGFloat clearance = CGRectGetMaxY(window.bounds) - MAX(CGRectGetMaxY(source), CGRectGetMaxY(target));
++    CGFloat sourceRoom = CGRectGetMaxY(window.bounds) - CGRectGetMaxY(source);
++    CGFloat targetRoom = CGRectGetMaxY(window.bounds) - CGRectGetMaxY(target);
++    BOOL isInline = self.popupBar.traitCollection.popupBarEnvironment == LNPopupBarEnvironmentInline;
++    CGFloat clearance = isInline ? sourceRoom : MIN(sourceRoom, targetRoom);
 +    peak = MIN(peak, clearance);
-+    if(!isfinite(peak) || peak <= 0) { return; }
++    if(!isfinite(peak) || peak <= 0 || targetRoom <= 0) { return; }
 +
 +    CGFloat travel = dy / (source.size.height - target.size.height);
 +    CGFloat blend = MIN(1.0, MAX(0.0, (travel - 0.70) / 0.33));
 +    blend = blend * blend * (3 - 2 * blend);
-+    const NSUInteger count = sizeof(AuralivaCloseSamples) / sizeof(AuralivaCloseSamples[0]);
++    enum { count = sizeof(AuralivaCloseSamples) / sizeof(AuralivaCloseSamples[0]) };
++    // At the inline bar, the final gap is smallest when the added drop is already zero.
++    // Estimate remaining clearance from the recorded closes. Scale the whole arc once.
++    CGFloat drops[count];
++    for(NSUInteger i = 0; i < count; i++)
++    {
++        drops[i] = (1 - blend) * AuralivaCloseSamples[i].drop + blend * AuralivaCloseSamples[i].farDrop;
++        if(isInline && targetRoom < peak && drops[i] > 0)
++        {
++            CGFloat remaining = MAX(0.0, 1.0 - 1.5 * i / (count - 1));
++            CGFloat room = targetRoom + (sourceRoom - targetRoom) * remaining * remaining * remaining;
++            peak = MIN(peak, room / drops[i]);
++        }
++    }
 +    NSMutableArray<NSNumber*>* offsets = [NSMutableArray arrayWithCapacity:count];
 +    for(NSUInteger i = 0; i < count; i++)
 +    {
-+        CGFloat drop = (1 - blend) * AuralivaCloseSamples[i].drop + blend * AuralivaCloseSamples[i].farDrop;
-+        [offsets addObject:@(peak * drop)];
++        [offsets addObject:@(peak * drops[i])];
 +    }
 +    CAKeyframeAnimation* arc = [CAKeyframeAnimation animationWithKeyPath:@"position.y"];
 +    arc.additive = YES;
@@ -74,9 +87,9 @@
 +    [artwork.layer addAnimation:arc forKey:@"Auraliva.artworkDrop"];
 +}
 +
-@@ -122,0 +171 @@
+@@ -122,0 +184 @@
 +	CGRect source = self.transitionView.frame;
-@@ -123,0 +173 @@
+@@ -123,0 +186 @@
 +	[self addArtworkDropFromFrame:source];
-@@ -173,0 +224 @@
+@@ -173,0 +237 @@
 +	[self.transitionView.layer removeAnimationForKey:@"Auraliva.artworkDrop"];

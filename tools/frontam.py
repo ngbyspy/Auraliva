@@ -25,6 +25,9 @@ PATCHES = {
         'Sources/FrontAMPopup/FrontAMPlayerPopup.swift',
         PRIVATE + 'GestureRecognizers/LNPopupInteractionPanGestureRecognizer.m',
     },
+    'track-swipe.patch': {
+        'Sources/FrontAMPlayer/NowPlaying/NowPlayingTrackSwipe.swift',
+    },
     'artwork-close.patch': {
         PRIVATE + 'LNPopupController.mm',
         ANIMATORS + '_LNPopupTransitionCloseAnimator.h',

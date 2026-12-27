@@ -333,7 +333,7 @@ private struct LibraryTabs: View {
             Tab("资料库", systemImage: "square.stack", value: AppTab.library) { browser(.library) }
             Tab("歌单", systemImage: "music.note.list", value: AppTab.playlists) { browser(.playlists) }
             Tab("收藏", systemImage: "star.fill", value: AppTab.favorites) { browser(.favorites) }
-            Tab("搜索", systemImage: "magnifyingglass", value: AppTab.search) { browser(.search) }
+            Tab(value: AppTab.search, role: .search) { browser(.search) }
         }
         .searchReselect(title: "搜索") { nav.searchFieldFocused = true }
         .tabReselect(title: "歌单") { returnToPlaylistHome() }

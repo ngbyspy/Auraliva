@@ -1,6 +1,12 @@
 import XCTest
 import UIKit
 
+extension XCUIApplication {
+    var librarySearchTab: XCUIElement {
+        buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "搜索", "Search")).firstMatch
+    }
+}
+
 final class GlassScreenshots: XCTestCase {
     func testSongsSearchFiltersPlaybackAndClears() throws {
         continueAfterFailure = false
@@ -46,8 +52,8 @@ final class GlassScreenshots: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode", "-searchScreenshotLibrary"]
         app.launch()
-        XCTAssertTrue(app.tabBars.buttons["搜索"].waitForExistence(timeout: 20))
-        app.tabBars.buttons["搜索"].tap()
+        XCTAssertTrue(app.librarySearchTab.waitForExistence(timeout: 20))
+        app.librarySearchTab.tap()
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 8))
         search.tap()
@@ -632,7 +638,8 @@ final class GlassScreenshots: XCTestCase {
         app.launch()
         _ = try readyMini(in: app)
         for (tab, name) in [("收藏", "favorites-glass"), ("搜索", "search-glass")] {
-            app.tabBars.buttons[tab].tap()
+            let button = tab == "搜索" ? app.librarySearchTab : app.tabBars.buttons[tab]
+            button.tap()
             let mini = try readyMini(in: app)
             let freshMini = try readySettledMini(in: app)
             assertMiniIsHittable(freshMini)

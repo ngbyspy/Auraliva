@@ -67,6 +67,56 @@ class FrontMotionTests(unittest.TestCase):
                     rms = (sum(x*x for x in values) / len(values)) ** 0.5
                     self.assertLess(rms, 1.5 if take.startswith('AM2') else 3.5)
 
+    def test_inline_uses_the_same_drop_without_capping_it_at_the_final_gap(self):
+        samples = frontam.close_samples()
+        with (ROOT / 'docs/artwork-close-tracks.csv').open(encoding='utf8') as file:
+            tracks = list(csv.DictReader(file))
+        # Replay the native bottom edge at two release heights, moving only the endpoint.
+        for take in ('Neoa', 'Neob'):
+            bottoms = [float(r['center_y_px']) + float(r['side_px']) / 2
+                       for r in tracks if r['take'] == take and int(r['step']) >= 0]
+            self.assertEqual(len(bottoms), 16)
+            source_room = 642 - bottoms[0]
+            progress = [(y - bottoms[0]) / (bottoms[-1] - bottoms[0]) for y in bottoms]
+            for inline, target_room in ((False, 77), (False, 18), (True, 18)):
+                for blend in (0, 0.5, 1):
+                    with self.subTest(take=take, inline=inline, gap=target_room, blend=blend):
+                        drops = [(1 - blend) * d + blend * far for _, d, _, far in samples]
+                        peak = min(56, source_room if inline else min(source_room, target_room))
+                        for i, drop in enumerate(drops):
+                            if inline and target_room < peak and drop > 0:
+                                remaining = max(0, 1 - 1.5 * i / (len(samples) - 1))
+                                room = target_room + (source_room - target_room) * remaining**3
+                                peak = min(peak, room / drop)
+                        offsets = [peak * d for d in drops]
+                        self.assertEqual((offsets[0], offsets[-1]), (0, 0))
+                        if target_room == 77:
+                            self.assertEqual(offsets, [56 * d for d in drops])
+                        elif not inline:
+                            self.assertEqual(offsets, [18 * d for d in drops])
+                        else:
+                            self.assertGreater(max(offsets), target_room * 1.8)
+                        for p, offset in zip(progress, offsets[::4]):
+                            self.assertLessEqual(offset, source_room * (1 - p) + target_room * p)
+
+    def test_expanded_swipe_keeps_native_motion_and_excludes_lyrics_body(self):
+        diff = (frontam.CONFIG / 'track-swipe.patch').read_text(encoding='utf8')
+        changes = [line[1:] for line in diff.splitlines() if line.startswith('+')]
+        added = '\n'.join(changes)
+        self.assertIn('static let deadZone: CGFloat = 20', added)
+        self.assertIn('deadZone + min(90, slot * 0.30)', added)
+        self.assertIn('fullScreen ? min(trigger, TrackSwipeThresholds.commitDistance(for: slot)) : trigger', added)
+        self.assertIn('abs(translation) > deadZone && translation.sign == velocity.sign', added)
+        self.assertIn('abs(translation + velocity * 0.2) >= deadZone + distance * 0.50', added)
+        self.assertIn('page == .lyrics && lyricsArtworkFrame.contains(point)', added)
+        self.assertIn('page == .lyrics && splitTitleFrame.contains(point)', added)
+        self.assertIn('if page == .lyrics { return false }', added)
+        self.assertNotRegex(diff, r'fullScreenVisualGain|startSpring|resolveCommit|addGestureRecognizer|\.overlay')
+        geometry = (frontam.CONFIG / 'lyrics-header.patch').read_text(encoding='utf8')
+        self.assertEqual(geometry.count('lyricsArtworkFrame:'), 4)
+        self.assertIn('width: NowPlayingSongHeader.referenceHeight', geometry)
+        self.assertIn('splitTitleFrame: trackSwipeController.splitTitleFrame', geometry)
+
     def test_motion_stays_on_original_portal_and_pan(self):
         for name in ('lyrics-header.patch', 'artwork-close.patch'):
             diff = (frontam.CONFIG / name).read_text(encoding='utf8')
@@ -84,7 +134,14 @@ class FrontMotionTests(unittest.TestCase):
                 self.assertIn('animated && triggeredByGesture ? velocity.y : 0', added)
                 self.assertIn('UIAccessibilityIsReduceMotionEnabled()', added)
                 self.assertIn('artwork.layer addAnimation:arc', added)
-                self.assertIn('CGRectGetMaxY(window.bounds) - MAX(CGRectGetMaxY(source), CGRectGetMaxY(target))', added)
+                self.assertIn('popupBarEnvironment == LNPopupBarEnvironmentInline', added)
+                self.assertIn('isInline ? sourceRoom : MIN(sourceRoom, targetRoom)', added)
+                self.assertIn('if(isInline && targetRoom < peak && drops[i] > 0)', added)
+                self.assertIn('peak = MIN(peak, clearance)', added)
+                self.assertIn('targetRoom + (sourceRoom - targetRoom) * remaining * remaining * remaining', added)
+                self.assertIn('peak = MIN(peak, room / drops[i])', added)
+                self.assertIn('[offsets addObject:@(peak * drops[i])]', added)
+                self.assertNotIn('MIN(peak, targetRoom)', added)
                 self.assertIn('removeAnimationForKey:@"Auraliva.artworkDrop"', added)
 
     def test_close_cannot_override_the_native_portal_scale(self):

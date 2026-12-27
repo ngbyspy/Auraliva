@@ -48,6 +48,13 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
             XCTAssertEqual(beforeTitle.midY, title.frame.midY, accuracy: 1)
             XCTAssertEqual(beforeTitle.height, title.frame.height, accuracy: 1)
         }
+        let search = app.librarySearchTab
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        XCTAssertTrue(search.isHittable)
+        XCTAssertGreaterThan(search.frame.minX, play.frame.midX)
+        XCTAssertEqual(search.frame.midY, play.frame.midY, accuracy: 5)
+        search.tap()
+        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 5))
     }
 
     private func miniTitle(in app: XCUIApplication) -> XCUIElement {
@@ -97,6 +104,48 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
             XCTAssertTrue(close.waitForNonExistence(timeout: 5), "Header column \(column)")
             XCTAssertTrue(miniTitle(in: app).waitForExistence(timeout: 5))
         }
+    }
+
+    func testFrontShortSwipeAndLyricsHitRegions() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-screenshotMode", "-lyricsScreenshotLibrary", "-frontPlayer"]
+        app.launch()
+        let mini = miniTitle(in: app)
+        XCTAssertTrue(mini.waitForExistence(timeout: 5))
+        mini.tap()
+        XCTAssertTrue(app.buttons["player.dismiss"].firstMatch.waitForExistence(timeout: 5))
+
+        func swipe(from start: XCUICoordinate, by distance: CGFloat) {
+            start.press(forDuration: 0, thenDragTo: start.withOffset(CGVector(dx: distance, dy: 0)),
+                        withVelocity: .slow, thenHoldForDuration: 0)
+        }
+        func expectTrack(_ title: String) {
+            let track = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", title)).firstMatch
+            XCTAssertTrue(track.waitForExistence(timeout: 5), title)
+        }
+
+        // 122 points is below FrontAM's previous 200-point threshold.
+        let artwork = app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.32))
+        swipe(from: artwork, by: -122)
+        expectTrack("Stop and Stare")
+        swipe(from: artwork, by: -122)
+        expectTrack("Mercy")
+        showLyrics(in: app)
+        let cover = app.buttons["player.header.artwork"].firstMatch
+        XCTAssertTrue(cover.waitForExistence(timeout: 5))
+        let original = cover.frame
+        let margin = app.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.42))
+        swipe(from: margin, by: -122)
+        expectTrack("Mercy")
+        let title = app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: app.frame.width * 0.5, dy: original.midY - app.frame.minY - 8))
+        swipe(from: title, by: -122)
+        expectTrack("Good Life")
+        swipe(from: cover.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), by: 122)
+        expectTrack("Mercy")
+        XCTAssertEqual(cover.frame.midY, original.midY, accuracy: 1)
+        XCTAssertEqual(cover.frame.height, original.height, accuracy: 1)
     }
 
     func testFrontLyricsCoverAndArtistStillReceiveTaps() {
