@@ -10,7 +10,7 @@
 ## 鸣谢
 
 - **[LosslessPlayer（Lossless）](https://github.com/iskerwin/LosslessPlayer)**　感谢 Kerwin 和项目贡献者。Auraliva 从 [1311b68](https://github.com/iskerwin/LosslessPlayer/commit/1311b68054bb8cbc7401b87cabce7fb8113bcb39) 开始二次开发，沿用其本地资料库、播放队列、音频引擎和初版界面。原始版权声明和 MIT 许可全文见 [LICENSE](LICENSE)。
-- **[FrontAM](https://github.com/Fab1e2000/FrontAM)**　感谢 Elster Lee（Fab1e2000）和项目贡献者。0.5.0 Dev 的完整播放页采用 FrontAM 0.4.10，保留 Auraliva 原生迷你栏与本地播放架构。[接入说明与第三方许可](Integration/FrontAM/README.md)
+- **[FrontAM](https://github.com/Fab1e2000/FrontAM)**　感谢 Elster Lee（Fab1e2000）和项目贡献者。0.5.0 Dev 的迷你栏、开合手势、封面动画和完整播放页采用 FrontAM 0.4.10，沿用 Auraliva 的标签页与本地播放架构。[接入说明与第三方许可](Integration/FrontAM/README.md)
 
 ## Auraliva 构建与安装
 

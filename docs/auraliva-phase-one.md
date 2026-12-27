@@ -81,7 +81,7 @@ AuralivaAbout/
 
 ## NeoMusic 与 FrontAM 对照入口
 
-[NeoMusic v0.3.4](https://github.com/Fab1e2000/NeoMusic/tree/v0.3.4) 的独立工程锁定 [FrontAM 0.4.10](https://github.com/Fab1e2000/FrontAM/tree/967500f61747bb9fd3527be5b793ec68f91830a2)。本地 NeoMusic 采用稀疏检出，仅排除带声音的演示视频及音频测试样本。NeoMusic 用于对照完整应用的体验，FrontAM 是计划接入的界面框架。0.4.10 是本次调研版本，实际接入版本待验证。
+[NeoMusic v0.3.4](https://github.com/Fab1e2000/NeoMusic/tree/v0.3.4) 的独立工程锁定 [FrontAM 0.4.10](https://github.com/Fab1e2000/FrontAM/tree/967500f61747bb9fd3527be5b793ec68f91830a2)。本地 NeoMusic 采用稀疏检出，仅排除带声音的演示视频及音频测试样本。NeoMusic 用于对照完整应用的体验，当前 Dev 版接入 FrontAM 0.4.10 的[迷你栏和完整播放页](auraliva-frontam-architecture.md#首版实现)。
 
 - **iPad 侧边栏**　从 NeoMusic 的 `NeoMusic/App/LibraryAppTabs.swift` 看条目分组和选择状态，再看 FrontAM 的 `Sources/FrontAMNavigation/FrontAMTabs.swift`。比较同一张歌单在宽窗、窄窗之间是否能保留详情和滚动位置。
 - **歌词**　FrontAM 的 `Sources/FrontAMPlayer/Lyrics/TimedLyricsRenderer.swift` 管理高亮、抬升和长音强调。滚动和当前行对齐分别在 `NativeLyricsScrollInteraction.swift`、`NativeLyricsScrollAlignment.swift`。比较拖动、跳转、切歌时歌词跟随能否恢复。

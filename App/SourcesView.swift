@@ -96,7 +96,7 @@ private struct PlayerSettingsSection: View {
         } header: {
             Text("播放界面")
         } footer: {
-            Text("下次展开迷你播放器时生效。关闭后可对比原版转场。")
+            Text("切换迷你播放器和完整播放页。关闭后可对比原版。")
         }
     }
 }

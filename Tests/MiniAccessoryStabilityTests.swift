@@ -1,6 +1,9 @@
 import AVFoundation
 import SwiftUI
 import XCTest
+#if canImport(FrontAMPlayer)
+import FrontAMPlayer
+#endif
 @testable import Auraliva
 
 /// The native bottom accessory replaces its mini whenever the view that
@@ -12,6 +15,63 @@ import XCTest
 @MainActor
 final class MiniAccessoryStabilityTests: XCTestCase {
     #if canImport(FrontAMPlayer)
+    func testFrontWindowKeepsOnePlayerAcrossPlaybackAndNavigation() throws {
+        let (root, library, tracks) = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = PlayerStore(library: library)
+        defer { store.pause() }
+        store.load(tracks[0], autoplay: false, context: tracks)
+        let session = FrontPlayerSession(library: library, store: store)
+        let player = session.player
+        let track = try XCTUnwrap(session.source.currentTrack)
+        let generation = session.source.playbackGeneration
+        XCTAssertFalse(player.isPlaying)
+        player.togglePlayback()
+        session.source.refresh()
+        XCTAssertTrue(player.isPlaying)
+        player.togglePlayback()
+        session.source.refresh()
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertEqual(session.source.playbackGeneration, generation)
+        XCTAssertTrue(session.player === player)
+
+        let actions = session.services.actions
+        actions.openAlbum(track)
+        guard case .page(let route) = session.takeDestination() else { return XCTFail("Missing album") }
+        XCTAssertEqual(route, .album(tracks[0].albumID))
+        XCTAssertNil(session.takeDestination())
+        actions.addToPlaylist(track)
+        guard case .playlist(let batch) = session.takeDestination() else { return XCTFail("Missing playlist request") }
+        XCTAssertEqual(batch.tracks.map(\.id), [tracks[0].id])
+        XCTAssertNil(session.takeDestination())
+    }
+
+    func testFrontArtworkKeepsWholeImageFromMiniToFullScreen() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
+        defer {
+            ArtworkCache.shared.remove(at: [url])
+            try? FileManager.default.removeItem(at: url)
+        }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let size = CGSize(width: 840, height: 420)
+        let data = UIGraphicsImageRenderer(size: size, format: format).pngData { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+        }
+        try data.write(to: url)
+        let provider = FrontPlayerSession.artwork()
+        let mini = PlayerArtworkRequest(url: url, pixelWidth: 160, pixelHeight: 160)
+        let full = PlayerArtworkRequest(url: url, pixelWidth: 700, pixelHeight: 700, fits: true)
+        let thumbnail = try await provider.load(mini)
+        XCTAssertEqual(thumbnail.size.width / thumbnail.size.height, 2, accuracy: 0.01)
+        XCTAssertTrue(provider.displayFallback(full) === thumbnail)
+        let large = try await provider.load(full)
+        XCTAssertEqual(large.size.width / large.size.height, 2, accuracy: 0.01)
+        XCTAssertGreaterThan(large.size.width, thumbnail.size.width)
+        XCTAssertTrue(provider.cached(mini) === thumbnail)
+    }
+
     func testFrontPlayerUsesUpcomingOffsetsAndRejectsStaleAbsoluteIndices() throws {
         let (root, library, tracks) = try fixture()
         defer { try? FileManager.default.removeItem(at: root) }

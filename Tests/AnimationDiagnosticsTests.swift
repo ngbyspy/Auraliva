@@ -47,13 +47,14 @@ final class AnimationDiagnosticsTests: XCTestCase {
         let monitor = AnimationDiagnostics.shared
         monitor.start()
         monitor.evaluatedPlayerBody()
-        monitor.completedTransition(opening: true, started: CACurrentMediaTime(), matchedCover: true)
-        monitor.completedTransition(opening: false, started: CACurrentMediaTime(), matchedCover: false)
+        monitor.frontPresentationChanged(isPresented: true)
+        monitor.frontPresentationChanged(isPresented: false)
+        monitor.completedTransition(opening: true, started: CACurrentMediaTime())
         monitor.stop()
         let report = monitor.report
         XCTAssertFalse(monitor.recording)
-        XCTAssertTrue(report.contains("展开  1 ×"))
-        XCTAssertTrue(report.contains("新版封面衔接  1 次 · 未匹配 1 次"))
+        XCTAssertTrue(report.contains("旧版展开  1 ×"))
+        XCTAssertTrue(report.contains("FrontAM 状态切换  展开 1 次 · 收起 1 次"))
         XCTAssertTrue(report.contains("body 求值  1 次"))
         monitor.stop()
         XCTAssertEqual(monitor.report, report)
@@ -61,7 +62,7 @@ final class AnimationDiagnosticsTests: XCTestCase {
         XCTAssertTrue(monitor.report.isEmpty)
         monitor.stop()
         XCTAssertTrue(monitor.report.contains("body 求值  0 次"))
-        XCTAssertFalse(monitor.report.contains("新版封面衔接"))
+        XCTAssertTrue(monitor.report.contains("FrontAM 状态切换  展开 0 次 · 收起 0 次"))
     }
 }
 #endif

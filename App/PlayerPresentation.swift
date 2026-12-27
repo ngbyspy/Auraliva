@@ -1,6 +1,5 @@
 import SwiftUI
 import UIKit
-import Observation
 
 /// Which pans may start pulling the player card down. Only a mostly
 /// downward pull closes the player; sideways drags belong to the artwork's
@@ -17,12 +16,8 @@ enum PlayerDismissPan {
 /// inside the accessory's content made the system replace the accessory on
 /// updates, and a tap landing during the swap was lost. Earlier systems have
 /// no accessory, so the inset mini marks itself with `PlayerZoomSource`.
-@MainActor @Observable final class PlayerZoomAnchor {
-    @ObservationIgnored weak var view: UIView?
-    @ObservationIgnored weak var largeCover: UIView?
-    @ObservationIgnored var miniLayout: MiniCoverLayout?
-    @ObservationIgnored var afterDismiss: (() -> Void)?
-    var artworkInFlight = false
+@MainActor final class PlayerZoomAnchor {
+    weak var view: UIView?
 
     func source(in window: UIWindow?) -> UIView? {
         if let view { return view }
@@ -35,34 +30,6 @@ enum PlayerDismissPan {
             stack += controller.children
         }
         return nil
-    }
-}
-
-/// SwiftUI measures the thumbnail without adding a UIKit subview to the system accessory.
-struct MiniCoverLayout: Equatable {
-    let rect: CGRect
-    let size: CGSize
-
-    func frame(in bounds: CGRect) -> CGRect? {
-        guard size.width > 0, size.height > 0, rect.width > 0, rect.height > 0 else { return nil }
-        let local = rect.offsetBy(dx: bounds.midX - size.width / 2, dy: bounds.midY - size.height / 2)
-        return bounds.insetBy(dx: -1, dy: -1).contains(local) ? local : nil
-    }
-}
-
-/// Only the expanded player receives a marker. It shares the real artwork's scale
-/// and transforms, including the smaller paused state and the split layout.
-struct PlayerCoverMarker: UIViewRepresentable {
-    let anchor: PlayerZoomAnchor
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView()
-        view.isUserInteractionEnabled = false
-        anchor.largeCover = view
-        return view
-    }
-    func updateUIView(_ view: UIView, context: Context) { anchor.largeCover = view }
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIView, context: Context) -> CGSize? {
-        proposal.replacingUnspecifiedDimensions()
     }
 }
 
@@ -90,8 +57,6 @@ struct PlayerZoomSource: UIViewRepresentable {
 struct PlayerPresentation<Player: View>: UIViewControllerRepresentable {
     @Binding var isPresented: Bool
     var anchor: PlayerZoomAnchor
-    var sharedArtwork: Bool
-    var cover: () -> UIImage?
     /// Called when the presentation has finished appearing.
     var onSettled: () -> Void
     @ViewBuilder var player: () -> Player
@@ -114,8 +79,6 @@ struct PlayerPresentation<Player: View>: UIViewControllerRepresentable {
         let coordinator = context.coordinator
         coordinator.presenter = presenter
         coordinator.anchor = anchor
-        coordinator.sharedArtwork = sharedArtwork
-        coordinator.cover = cover
         coordinator.isPresented = $isPresented
         coordinator.onSettled = onSettled
         coordinator.makePlayer = { AnyView(player().tint(MusicTheme.accent)) }
@@ -126,8 +89,6 @@ struct PlayerPresentation<Player: View>: UIViewControllerRepresentable {
     @MainActor final class Coordinator {
         weak var presenter: UIViewController?
         var anchor: PlayerZoomAnchor?
-        var sharedArtwork = false
-        var cover: () -> UIImage? = { nil }
         var isPresented: Binding<Bool> = .constant(false)
         var onSettled: () -> Void = {}
         var makePlayer: () -> AnyView = { AnyView(EmptyView()) }
@@ -157,17 +118,12 @@ struct PlayerPresentation<Player: View>: UIViewControllerRepresentable {
             host.onDismissed = { [weak self] in self?.didDismiss() }
             if #available(iOS 18, *) {
                 let transition = PlayerCardTransition()
-                if sharedArtwork {
-                    transition.anchor = anchor
-                    transition.cover = cover
-                }
                 transition.source = { [weak anchor = self.anchor, weak window] in anchor?.source(in: window) }
                 self.transition = transition
                 host.modalPresentationStyle = .custom
                 host.modalPresentationCapturesStatusBarAppearance = true
                 host.transitioningDelegate = transition
                 let drag = PlayerCardDrag(card: host.view)
-                drag.respectsScrollViews = sharedArtwork
                 // A pull closes like the system pull did: didDismiss reports it.
                 drag.attach { [weak host] in host?.dismiss(animated: true) }
                 self.drag = drag
@@ -177,8 +133,6 @@ struct PlayerPresentation<Player: View>: UIViewControllerRepresentable {
         }
 
         private func didDismiss() {
-            let afterDismiss = anchor?.afterDismiss
-            anchor?.afterDismiss = nil
             host = nil
             drag = nil
             transition = nil
@@ -192,7 +146,6 @@ struct PlayerPresentation<Player: View>: UIViewControllerRepresentable {
                 // The user pulled the player down.
                 isPresented.wrappedValue = false
             }
-            afterDismiss?()
         }
     }
 }

@@ -134,6 +134,43 @@ class IPAPackagingTests(unittest.TestCase):
 
 
 class ProjectTests(unittest.TestCase):
+    def test_frontam_owns_popup_motion_and_artwork(self):
+        spec = (ROOT / 'project.frontam.yml').read_text(encoding='utf8')
+        manifest = (ci.frontam.CONFIG / 'Package.swift').read_text(encoding='utf8')
+        self.assertIn('$(inherited) -ObjC', spec)
+        for product in ('FrontAMPlayer', 'FrontAMPopup'):
+            self.assertIn('product: ' + product, spec)
+            self.assertIn(f'.library(name: "{product}"', manifest)
+        for target in ('LNPopupController-ObjC', 'LNPopupController-SwiftPrivate', 'LNPopupController', 'LNPopupUI'):
+            self.assertIn(f'name: "{target}"', manifest)
+
+        tabs = (ROOT / 'App/LibraryView.swift').read_text(encoding='utf8')
+        popup = tabs.split('if usesFrontPlayer {', 1)[1].split('} else {', 1)[0]
+        self.assertIn('.tabBarMinimizeBehavior(.onScrollDown)', popup)
+        self.assertIn('FrontPlayerHost(', popup)
+        self.assertNotIn('tabViewBottomAccessory', popup)
+        self.assertRegex(tabs, r'if !usesFrontPlayer \{\s*PlayerPresentation\(')
+        host = (ROOT / 'App/FrontPlayback.swift').read_text(encoding='utf8')
+        for call in ('FrontAMPlayerPopup(', 'FullScreenPlayerView(', 'FrontAMPopupArtworkTransition()',
+                     r'.environment(\.scenePhase, phase)', 'isActive: active', '.environment(session.player)'):
+            self.assertIn(call, host)
+        for path in ('FrontPlayback', 'PlayerCardTransition', 'PlayerPresentation', 'LibraryView'):
+            source = (ROOT / f'App/{path}.swift').read_text(encoding='utf8')
+            self.assertNotRegex(source, 'PlayerMorph|FrontArtworkTarget|artworkInFlight|MiniCoverLayout')
+
+    def test_frontam_patch_is_limited_to_approved_local_behaviors(self):
+        diff = (ci.frontam.CONFIG / 'player.patch').read_text(encoding='utf8')
+        paths = {'Sources/FrontAMPlayer/' + file for file in (
+            'NowPlaying/NowPlayingAirPlayButton.swift', 'NowPlaying/NowPlayingLyricsPage.swift',
+            'NowPlaying/NowPlayingQueuePage.swift', 'Shared/PlayerContracts.swift')}
+        self.assertEqual(ci.frontam.LOCAL_ADAPTATIONS, paths)
+        for prefix in ('--- a/', '+++ b/'):
+            self.assertCountEqual([line[len(prefix):] for line in diff.splitlines() if line.startswith(prefix)], paths)
+        self.assertIn('-        bluetoothReader.identify(', diff)
+        self.assertIn('player.playLyric(trackID:', diff)
+        self.assertEqual(diff.count('action: player.toggleCrossfade'), 2)
+        self.assertEqual(diff.count('action: player.toggleAutomaticContinuation'), 2)
+
     def test_dev_player_settings_section_uses_valid_footer_overload(self):
         # A titled Section with an extra footer produced a type-check timeout
         # elsewhere in SourcesView. This simple toggle has no nested closures.

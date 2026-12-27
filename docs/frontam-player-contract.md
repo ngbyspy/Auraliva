@@ -37,7 +37,7 @@
 | `togglePlayback()` | 当前项有效时调用一次 `toggle()` | 当前项为空时不触发 Store 的“播放第一首”分支。一次点击只走一个入口 |
 | `seek(to:)`、`seekPresentedProgress(to:)` | 有限秒数交给 `seek(_:)`，没有混音目标时两条时间线相同 | 保持原暂停状态。点歌词另行处理，见下节 |
 | `next()`、`previous()` | `skip()`、`skip(backwards: true)` | 手动切歌保留播放或暂停。区分 3 秒整和大于 3 秒。单曲自然结束由已有 `onFinish` 处理 |
-| `skip(toQueueIndex:)` | 校验目标后按当前播放状态选曲。原封面滑动调用有方向的 `skip` | [FrontAM 滑动](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/Sources/FrontAMPlayer/NowPlaying/NowPlayingTrackSwipe.swift)只传目标下标。两首循环时前后目标相同，无法仅凭下标还原方向。需在手势层明确方向并保留上一首回零规则，或保留原滑动实现 |
+| `skip(toQueueIndex:)` | 校验目标后按当前播放状态选曲。原封面滑动调用有方向的 `skip` | [FrontAM 滑动](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/Sources/FrontAMPlayer/NowPlaying/NowPlayingTrackSwipe.swift)只传目标下标。两首循环时前后目标相同，无法仅凭下标还原方向。Dev 沿用上游的滑动目标下标，按键仍调用本地上一首回零规则。两个入口的行为可能不同 |
 | `playFromQueue(at:)` | 用绝对下标解析曲目，调用 `load(track)` | 点选队列行明确开始播放。与暂停时按下一首保持暂停的语义不同 |
 | `enqueue(_:next:)` | UUID 反查最新可用曲目，调用 `enqueue(_:next:)` | 插到下一首或末尾，去重与空队列行为由 Store 处理，不预先改动数组 |
 | `toggleShuffle()`、`cycleRepeatMode()` | `toggleShuffle()`、`cycleRepeat()` | 不直接重排界面数组，持久化和预加载失效仍由 Store 决定 |

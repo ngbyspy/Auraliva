@@ -6,6 +6,19 @@ struct AuralivaApp: App {
     @StateObject private var player: PlayerStore
     @Environment(\.scenePhase) private var scenePhase
 
+    #if canImport(FrontAMPopup)
+    @AppStorage("frontPlayerEnabled") private var frontPlayerEnabled = true
+    #endif
+
+    private var usesFrontPlayer: Bool {
+        #if canImport(FrontAMPopup)
+        if ScreenshotFixture.enabled { return ProcessInfo.processInfo.arguments.contains("-frontPlayer") }
+        return frontPlayerEnabled
+        #else
+        return false
+        #endif
+    }
+
     init() {
         if ScreenshotFixture.enabled { ScreenshotFixture.install() }
         let library = LibraryStore()
@@ -15,7 +28,7 @@ struct AuralivaApp: App {
 
     var body: some Scene {
         WindowGroup {
-            LibraryView(library: library, player: player)
+            LibraryView(library: library, player: player, usesFrontPlayer: usesFrontPlayer)
                 .tint(MusicTheme.accent)
                 .onAppear { library.startCatalogMigration(); library.startAlbumLookup() }
                 .onChange(of: library.tracks) { _, _ in player.reconcileLibrary() }

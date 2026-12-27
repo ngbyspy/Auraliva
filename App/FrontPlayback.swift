@@ -1,14 +1,15 @@
-#if AURALIVA_DIAGNOSTICS && !canImport(FrontAMPlayer)
-#error("Dev and simulator builds require project.frontam.yml and FrontAMPlayer")
+#if AURALIVA_DIAGNOSTICS && (!canImport(FrontAMPlayer) || !canImport(FrontAMPopup))
+#error("Dev and simulator builds require project.frontam.yml with FrontAMPlayer and FrontAMPopup")
 #endif
 #if canImport(FrontAMPlayer)
 import Combine
 import FrontAMPlayer
+import FrontAMPopup
 import Observation
 import SwiftUI
 import UIKit
 
-/// A read model for one presentation. Only PlayerStore owns playback, files and the queue.
+/// A window-scoped read model shared by the mini and expanded player. Only PlayerStore owns playback, files and the queue.
 @MainActor @Observable final class FrontPlayback: PlayerPlaybackSource {
     private let store: PlayerStore
     private let library: LibraryStore
@@ -204,13 +205,28 @@ import UIKit
     let player: PlayerState
     private let library: LibraryStore
     private let store: PlayerStore
-    private let navigate: (LibraryRoute) -> Void
-    @Published var adding: TrackBatch?
+    @Published private(set) var destination: Destination?
 
-    init(library: LibraryStore, store: PlayerStore, navigate: @escaping (LibraryRoute) -> Void) {
+    enum Destination: Identifiable {
+        case page(LibraryRoute)
+        case playlist(TrackBatch)
+        var id: String {
+            switch self {
+            case .page: return "page"
+            case .playlist(let batch): return batch.id.uuidString
+            }
+        }
+    }
+
+    func takeDestination() -> Destination? {
+        guard let pending = destination else { return nil }
+        destination = nil
+        return pending
+    }
+
+    init(library: LibraryStore, store: PlayerStore) {
         self.library = library
         self.store = store
-        self.navigate = navigate
         let source = FrontPlayback(store: store, library: library)
         self.source = source
         player = PlayerState(source: source)
@@ -227,17 +243,17 @@ import UIKit
             if let item = self?.track(id) { self?.library.toggleFavorite(item) }
         },
         addToPlaylist: { [weak self] id in
-            if let item = self?.track(id) { self?.adding = TrackBatch(tracks: [item]) }
+            if let item = self?.track(id) { self?.destination = .playlist(TrackBatch(tracks: [item])) }
         },
         openAlbum: { [weak self] id in
-            if let item = self?.track(id) { self?.navigate(.album(item.albumID)) }
+            if let item = self?.track(id) { self?.destination = .page(.album(item.albumID)) }
         },
         openArtist: { [weak self] id in
-            if let item = self?.track(id) { self?.navigate(.artist(item.primaryArtist)) }
+            if let item = self?.track(id) { self?.destination = .page(.artist(item.primaryArtist)) }
         },
         artistNames: { [weak self] id in self?.track(id)?.artistNames ?? [] },
         openNamedArtist: { [weak self] id, name in
-            if self?.track(id)?.artistNames.contains(name) == true { self?.navigate(.artist(name)) }
+            if self?.track(id)?.artistNames.contains(name) == true { self?.destination = .page(.artist(name)) }
         },
         audioQuality: { [weak self] id in
             guard let self, let item = self.track(id) else { return nil }
@@ -288,40 +304,67 @@ import UIKit
     lazy var services = PlayerServices(actions: actions, lyrics: lyricSource, artwork: Self.artwork())
 }
 
-struct FrontPlayerPage: View {
+/// Keep a single session under the window's TabView. FrontAM owns the bar,
+/// the interactive presentation, the matched image and the playback spring.
+struct FrontPlayerHost: ViewModifier {
     @StateObject private var session: FrontPlayerSession
-    let library: LibraryStore
-    let anchor: PlayerZoomAnchor
-    let close: () -> Void
+    @State private var isPresented = false
+    @State private var playlist: TrackBatch?
+    @Environment(\.scenePhase) private var phase
+    private let library: LibraryStore
+    private let open: (LibraryRoute) -> Void
 
-    init(library: LibraryStore, store: PlayerStore, anchor: PlayerZoomAnchor,
-         open: @escaping (LibraryRoute) -> Void, close: @escaping () -> Void) {
+    init(library: LibraryStore, store: PlayerStore, open: @escaping (LibraryRoute) -> Void) {
         self.library = library
-        self.anchor = anchor
-        self.close = close
-        _session = StateObject(wrappedValue: FrontPlayerSession(library: library, store: store, navigate: open))
+        self.open = open
+        _session = StateObject(wrappedValue: FrontPlayerSession(library: library, store: store))
     }
 
-    var body: some View {
-        FullScreenPlayerView(player: session.player, services: session.services,
-                             isActive: true, onDismiss: close,
-                             artworkTransition: FrontArtworkTarget(anchor: anchor))
-            .environment(\.colorScheme, .dark)
-            .sheet(item: $session.adding) { AddToPlaylistSheet(library: library, tracks: $0.tracks) }
-    }
-}
-
-private struct FrontArtworkTarget: ViewModifier {
-    let anchor: PlayerZoomAnchor
-    @Environment(\.playerArtworkTransitionTargetVisible) private var visible
     func body(content: Content) -> some View {
         content
-            .opacity(visible && anchor.artworkInFlight ? 0 : 1)
-            .background {
-                if visible {
-                    PlayerCoverMarker(anchor: anchor).allowsHitTesting(false).accessibilityHidden(true)
+            .modifier(FrontAMPlayerPopup(
+                isPresented: $isPresented,
+                artwork: session.services.artwork,
+                onClose: finishNavigation
+            ) {
+                Image(systemName: "music.note")
+                    .resizable().scaledToFit().padding(6)
+                    .foregroundStyle(.secondary)
+                    .background(.quaternary)
+            } expandedContent: { active, dismiss in
+                FullScreenPlayerView(
+                    player: session.player,
+                    services: session.services,
+                    isActive: active,
+                    onDismiss: dismiss,
+                    artworkTransition: FrontAMPopupArtworkTransition()
+                )
+                .environment(\.scenePhase, phase)
+            })
+            .environment(session.player)
+            .environment(session.services.actions)
+            #if AURALIVA_DIAGNOSTICS
+            .onChange(of: isPresented) { _, presented in
+                AnimationDiagnostics.shared.frontPresentationChanged(isPresented: presented)
+            }
+            #endif
+            .onChange(of: session.destination?.id) { _, id in
+                guard id != nil else { return }
+                if isPresented {
+                    isPresented = false
+                } else {
+                    finishNavigation()
                 }
             }
+            .sheet(item: $playlist) { AddToPlaylistSheet(library: library, tracks: $0.tracks) }
+    }
+
+    private func finishNavigation() {
+        switch session.takeDestination() {
+        case .page(let route): open(route)
+        case .playlist(let batch): playlist = batch
+        case nil: break
+        }
     }
 }
 #endif

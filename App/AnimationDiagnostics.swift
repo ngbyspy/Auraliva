@@ -89,8 +89,8 @@ final class AnimationDiagnostics: NSObject, ObservableObject {
     private var opens = Timings()
     private var closes = Timings()
     private var bodyUpdates = 0
-    private var matchedCovers = 0
-    private var unmatchedCovers = 0
+    private var frontOpens = 0
+    private var frontCloses = 0
 
     func start() {
         guard !recording else { return }
@@ -99,8 +99,8 @@ final class AnimationDiagnostics: NSObject, ObservableObject {
         opens = Timings()
         closes = Timings()
         bodyUpdates = 0
-        matchedCovers = 0
-        unmatchedCovers = 0
+        frontOpens = 0
+        frontCloses = 0
         memoryAtStart = Self.footprint()
         began = CACurrentMediaTime()
         DecodeTimings.begin(at: began)
@@ -120,13 +120,16 @@ final class AnimationDiagnostics: NSObject, ObservableObject {
         if recording { bodyUpdates += 1 }
     }
 
-    func completedTransition(opening: Bool, started: CFTimeInterval, matchedCover: Bool? = nil) {
+    // Presentation state changes are not animation completion callbacks.
+    func frontPresentationChanged(isPresented: Bool) {
+        guard recording else { return }
+        if isPresented { frontOpens += 1 } else { frontCloses += 1 }
+    }
+
+    func completedTransition(opening: Bool, started: CFTimeInterval) {
         guard recording, started >= began else { return }
         let duration = CACurrentMediaTime() - started
         if opening { opens.add(seconds: duration) } else { closes.add(seconds: duration) }
-        if let matchedCover {
-            if matchedCover { matchedCovers += 1 } else { unmatchedCovers += 1 }
-        }
     }
 
     func stop() {
@@ -143,13 +146,11 @@ final class AnimationDiagnostics: NSObject, ObservableObject {
         } else {
             lines.append("显示回调样本不足")
         }
-        lines.append("展开  \(opens.summary)")
-        lines.append("收起  \(closes.summary)")
+        lines.append("FrontAM 状态切换  展开 \(frontOpens) 次 · 收起 \(frontCloses) 次")
+        lines.append("旧版展开  \(opens.summary)")
+        lines.append("旧版收起  \(closes.summary)")
         lines.append("封面解码  \(decodes.summary)")
-        if matchedCovers + unmatchedCovers > 0 {
-            lines.append("新版封面衔接  \(matchedCovers) 次 · 未匹配 \(unmatchedCovers) 次")
-        }
-        lines.append("原版播放页 body 求值  \(bodyUpdates) 次")
+        lines.append("旧版播放页 body 求值  \(bodyUpdates) 次")
         if let memoryAtStart, let memoryAtEnd {
             lines.append(String(format: "内存  %.1f → %.1f MiB", memoryAtStart, memoryAtEnd))
         }
