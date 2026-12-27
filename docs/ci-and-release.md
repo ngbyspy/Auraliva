@@ -32,6 +32,8 @@ Auraliva 使用私有仓库 [ngbyspy/Auraliva](https://github.com/ngbyspy/Aurali
 
 ## 测试和验收
 
+[Minidisc 体验包](../.github/workflows/minidisc.yml)仅手动运行，固定检出公开仓库的 b5bc777 版本，沿用自己的 iPhone 设备族和 iOS 26.1 部署目标。该工作流不读取私有仓库源码。重签安装后，CarPlay 和 Siri 可能因缺少授权而不可用。
+
 [Auraliva CI](https://github.com/ngbyspy/Auraliva/actions/workflows/ci.yml) 单独手动运行 iOS 26 iPhone 模拟器测试。指定测试时取消 `full`，将目标、类或方法填到 `only`，多个选择器用空格分隔。未指定范围时默认全量。测试结果、日志及截图作为测试任务的产物保存。可用 [select_tests.py](../tools/select_tests.py) 根据变更路径获取选测建议。
 
 首包保留最低 iOS 17 和 iPhone、iPad 两种设备族。打包任务不运行 XCTest。iPadOS 27 真机布局、图标裁切和实际播放需要独立验收，见[真机检查](device-verification.md)和[适配计划](auraliva-phase-one.md)。

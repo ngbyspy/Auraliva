@@ -6,6 +6,8 @@ Auraliva 的 IPA 文件名现包含版本号和构建号，高风险版另带 De
 
 ### Auraliva 改进
 
+- 私有仓库提供单独的 Minidisc 体验包构建入口，仅用于比较交互，独立于 Auraliva 的应用构建。
+
 - 主屏幕与应用名称统一为 Auraliva。正式版和日常开发使用珊瑚渐变图标，高风险测试版右下角有大号斜体 dev 标记。两套图标均为不透明的 1024 × 1024 PNG。
 - 工程、模块、测试和后台队列更名。正式版标识为 `com.spy.auraliva`，原版应用数据不会自动迁移。
 - 手动打包默认使用正式版。高风险测试版使用独立标识 `com.spy.auraliva.dev`。GitHub Actions 将未签名的 Release IPA 与校验文件保存在私有仓库的任务产物中。

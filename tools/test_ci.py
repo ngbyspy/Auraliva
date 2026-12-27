@@ -235,15 +235,30 @@ class SelectorTests(unittest.TestCase):
 class WorkflowTests(unittest.TestCase):
     def test_only_manual_read_only_tasks(self):
         folder = ROOT / '.github/workflows'
-        self.assertEqual({p.name for p in folder.glob('*.y*ml')}, {'ci.yml', 'ipa.yml'})
+        self.assertEqual({p.name for p in folder.glob('*.y*ml')}, {'ci.yml', 'ipa.yml', 'minidisc.yml'})
         for path in folder.glob('*.yml'):
             text = path.read_text()
             self.assertIn('\non:\n  workflow_dispatch:\n', text)
             self.assertNotRegex(text, r'(?m)^  (?:push|schedule|pull_request|workflow_run):')
-            self.assertIn('\npermissions:\n  contents: read\n', text)
             self.assertNotIn(': write', text)
             self.assertIn('persist-credentials: false', text)
-            self.assertIn('uv run --locked tools/ci.py check', text)
+            if path.name == 'minidisc.yml':
+                self.assertIn('\npermissions: {}\n', text)
+            else:
+                self.assertIn('\npermissions:\n  contents: read\n', text)
+                self.assertIn('uv run --locked tools/ci.py check', text)
+
+    def test_reference_build_is_pinned_and_separate(self):
+        text = (ROOT / '.github/workflows/minidisc.yml').read_text()
+        self.assertEqual(text.count('uses: actions/checkout@'), 1)
+        self.assertIn('repository: Loriage/Minidisc', text)
+        self.assertIn('ref: b5bc7773a9e8703db2d1e9fde97ff49f6649bdc5', text)
+        self.assertNotIn('secrets.', text)
+        self.assertIn('-onlyUsePackageVersionsFromResolvedFile', text)
+        self.assertIn('-configuration Release', text)
+        self.assertIn('CODE_SIGNING_ALLOWED=NO', text)
+        self.assertIn('cp LICENSE COPYRIGHT NOTICE dist/', text)
+        self.assertIn('if-no-files-found: error', text)
 
     def test_only_ipa_task_packages_an_artifact(self):
         ipa = (ROOT / '.github/workflows/ipa.yml').read_text()

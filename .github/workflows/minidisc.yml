@@ -1,0 +1,52 @@
+name: Minidisc IPA
+run-name: 'Minidisc 26.12.1 · b5bc777 · Release'
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  reference:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - name: Check out only the public reference project
+        uses: actions/checkout@v7
+        with:
+          repository: Loriage/Minidisc
+          ref: b5bc7773a9e8703db2d1e9fde97ff49f6649bdc5
+          persist-credentials: false
+      - name: Build the upstream Release scheme without signing
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild build -project Minidisc.xcodeproj -scheme Minidisc \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" -onlyUsePackageVersionsFromResolvedFile \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY=
+      - name: Verify and package Minidisc
+        id: package
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/Minidisc.app"
+          plist="$app/Info.plist"
+          test "$(plutil -extract CFBundleIdentifier raw "$plist")" = com.nohitdev.minidisc
+          test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = 26.12.1
+          test ! -e "$app/_CodeSignature"
+          test ! -e "$app/embedded.mobileprovision"
+          lipo "$app/Minidisc" -verify_arch arm64
+          name="Minidisc-26.12.1-build${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}-unsigned"
+          mkdir -p "$RUNNER_TEMP/Payload" dist
+          ditto "$app" "$RUNNER_TEMP/Payload/Minidisc.app"
+          ditto -c -k --keepParent "$RUNNER_TEMP/Payload" "dist/$name.ipa"
+          unzip -tq "dist/$name.ipa"
+          cp LICENSE COPYRIGHT NOTICE dist/
+          cd dist
+          shasum -a 256 "$name.ipa" > SHA256SUMS.txt
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - name: Save private test package
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.package.outputs.name }}
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
