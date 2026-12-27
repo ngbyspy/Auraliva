@@ -13,6 +13,7 @@ struct LibraryView: View {
     @State private var playerSettled = false
     @State private var playerZoom = PlayerZoomAnchor()
     @State private var showSources = false
+    @State private var showSettings = false
     @State private var importKind: ImportKind = .files
     @State private var pickerPresented = false
     @State private var playlistName = ""
@@ -50,6 +51,10 @@ struct LibraryView: View {
             .onChange(of: showPlayer) { _, shown in if !shown { playerSettled = false } }
             .onChange(of: player.current?.id) { _, currentID in
                 if currentID == nil { showPlayer = false }
+            }
+            .sheet(isPresented: $showSettings) {
+                SettingsView(library: library)
+                    .presentationDragIndicator(.visible)
             }
             .sheet(isPresented: $showSources) {
                 SourcesView(library: library, player: player)
@@ -172,6 +177,7 @@ struct LibraryView: View {
             newPlaylist: { creatingPlaylist = true },
             importPlaylist: { importKind = .playlist; pickerPresented = true },
             showFolders: { showSources = true },
+            showSettings: { showSettings = true },
             folderPlaylists: { importKind = .folderPlaylists; pickerPresented = true }
         )
     }
@@ -263,7 +269,7 @@ private struct LibraryActions {
     var batchFill: () -> Void
 
     static let none = LibraryActions(open: { _ in }, imports: ImportCommands(addFolder: {}, addFiles: {}, newPlaylist: {},
-        importPlaylist: {}, showFolders: {}, folderPlaylists: {}), addToPlaylist: { _ in }, delete: { _ in },
+        importPlaylist: {}, showFolders: {}, showSettings: {}, folderPlaylists: {}), addToPlaylist: { _ in }, delete: { _ in },
         lyrics: { _ in }, identify: { _ in }, rename: { _ in }, export: { _, _ in }, addSongs: { _ in },
         createPlaylist: {}, batchFill: {})
 }
@@ -633,7 +639,6 @@ private struct LibraryBrowser: View {
                     libraryLink("最近播放", icon: "clock", route: .recent)
                 }
                 if library.importing { scanProgress }
-                if let summary = library.scanSummary { Text(summary).font(.footnote).foregroundStyle(.secondary) }
                 if library.tracks.isEmpty {
                     ContentUnavailableView("你的音乐，随身聆听", systemImage: "music.note.house",
                         description: Text("添加本地音乐文件夹，自动整理专辑、艺术家和歌曲。"))

@@ -7,7 +7,6 @@ struct SourcesView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var choosing = false
     @State private var removing: MusicFolder?
-    @AppStorage(LibraryStore.albumLookupKey) private var albumLookup = LibraryStore.defaultAlbumLookup
 
     private var scanProgress: some View {
         Section("正在扫描") {
@@ -49,21 +48,9 @@ struct SourcesView: View {
                 }
                 if let summary = library.scanSummary { Section { Text(summary).font(.caption).foregroundStyle(.secondary) } }
                 Section {
-                    Toggle("自动补全专辑与封面", isOn: $albumLookup)
-                        .onChange(of: albumLookup) { _, on in if on { library.startAlbumLookup() } }
-                } footer: {
-                    Text("缺少专辑名或封面时，将标题、艺术家、专辑和时长发送至 musicbrainz.org 查询，封面依次向 coverartarchive.org、Apple Music（itunes.apple.com）和网易云音乐（music.163.com）查询，发送艺术家、专辑或歌名。只补空白，不改标题、艺术家和音频文件；查不到时以歌名作专辑名。")
-                }
-                Section {
                     Text("离线文件夹需保留在原位置。iCloud 或其他文件提供器可能先下载文件，授权失效时请移除后重新添加。扫描只在 App 内执行，不会后台持续监视文件变化。")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                #if AURALIVA_DIAGNOSTICS
-                #if canImport(FrontAMPlayer)
-                PlayerSettingsSection()
-                #endif
-                AnimationDiagnosticsSection()
-                #endif
             }
             .navigationTitle("音乐文件夹").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
@@ -85,22 +72,6 @@ struct SourcesView: View {
         }.tint(MusicTheme.accent)
     }
 }
-
-#if AURALIVA_DIAGNOSTICS && canImport(FrontAMPlayer)
-private struct PlayerSettingsSection: View {
-    @AppStorage("frontPlayerEnabled") private var frontPlayerEnabled = true
-
-    var body: some View {
-        Section {
-            Toggle("使用新版播放器", isOn: $frontPlayerEnabled)
-        } header: {
-            Text("播放界面")
-        } footer: {
-            Text("切换迷你播放器和完整播放页。关闭后可对比原版。")
-        }
-    }
-}
-#endif
 
 struct MissingTracksView: View {
     @ObservedObject var library: LibraryStore

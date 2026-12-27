@@ -14,7 +14,7 @@ Auraliva 使用私有仓库 [ngbyspy/Auraliva](https://github.com/ngbyspy/Aurali
 | 正式和日常 | `com.spy.auraliva` | `AppIcon` | `Auraliva-0.5.0-build1.ipa` |
 | 高风险测试 | `com.spy.auraliva.dev` | `AppIconDev` | `Auraliva-Dev-0.5.0-build2.ipa` |
 
-两版使用同一个 `Auraliva` 工程和 Scheme，应用名称相同。版本号来自 [project.yml](../project.yml) 的 `MARKETING_VERSION`。构建号取 GitHub 工作流的运行序号，同一次任务的第二次尝试会追加 `.2`，便于区分下载文件。
+两版使用同一个 `Auraliva` 工程和 Scheme，应用名称相同。版本号来自 [project.yml](../project.yml) 的 `MARKETING_VERSION`。Dev 对照分支如 `build/auraliva-dev-8.1` 使用分支末尾的 `8.1` 作为构建号。其余构建号取 GitHub 工作流的运行序号，同一次任务的第二次尝试会追加 `.2`，便于区分下载文件。
 
 [IPA 工作流](../.github/workflows/ipa.yml) 先运行静态检查和工具测试，再通过 XcodeGen 生成工程，使用 Xcode 27 编译 Release 真机目标，禁用签名。打包脚本检查名称、标识、图标、版本、设备族、后台音频、arm64 和压缩包结构，将 [MIT 授权](../LICENSE) 随包保存。工作流只有仓库内容读取权限，不创建 Release、标签或安装源，不回写分支。GitHub 无需签名证书和 Apple ID。
 
@@ -40,7 +40,7 @@ Auraliva 从 0.5.0 开始要求 iOS / iPadOS 27.0，保留 iPhone、iPad 两种�
 
 ## Dev 版动画诊断
 
-在 Dev 版选择「资料库 → 更多（…）→ 管理文件夹 → 动画诊断」，点「开始 30 秒采样」。退出设置页，展开和收起播放页三次，切歌后再试一次。回到原处可提前停止，离开前台也会停止。报告只保留在内存，可长按选取文本。下次采样会清除上次结果。正式版 IPA 不编译诊断代码，模拟器测试会编入该模块。
+在 Dev 版选择「资料库 → 更多（…）→ 设置 → 动画诊断」，点「开始 30 秒采样」。退出设置页，展开和收起播放页三次，切歌后再试一次。回到原处可提前停止，离开前台也会停止。报告只保留在内存，可长按选取文本。下次采样会清除上次结果。正式版 IPA 不编译诊断代码，模拟器测试会编入该模块。
 
 比较两个版本时使用同一曲目、窗口宽度和系统显示设置。首次打开和封面缓存预热后的数值建议分开记录。
 

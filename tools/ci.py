@@ -88,12 +88,18 @@ def summary(text):
             target.write(text + '\n')
 
 
-def build_number():
+def build_number(channel=None):
     """Keep re-runs distinct without relying on tags or an installation feed."""
     run_number = os.environ.get('GITHUB_RUN_NUMBER', '')
     attempt = os.environ.get('GITHUB_RUN_ATTEMPT', '')
     if not all(re.fullmatch(r'[1-9][0-9]*', n) for n in (run_number, attempt)):
         raise Failure('缺少有效的 GitHub 构建号或重试次数')
+    # Comparison builds keep their baseline number as Actions increments its run counter.
+    if channel == 'dev':
+        comparison = re.fullmatch(r'build/auraliva-dev-([1-9][0-9]{0,3}\.[1-9][0-9]?)',
+                                  os.environ.get('GITHUB_REF_NAME', ''))
+        if comparison:
+            run_number = comparison.group(1)
     return run_number if attempt == '1' else f'{run_number}.{attempt}'
 
 
@@ -358,7 +364,7 @@ def cmd_test(args):
 
 
 def cmd_ipa(args):
-    build = build_number()
+    build = build_number(args.channel)
     prepare(simulator=False, dev=args.channel == 'dev')
     ipa, info = build_ipa(build, args.channel)
     with open(os.environ['GITHUB_OUTPUT'], 'a') as out:

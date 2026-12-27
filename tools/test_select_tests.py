@@ -16,6 +16,11 @@ FULL = ["-only-testing:AuralivaTests"]
 
 
 class SelectionTests(unittest.TestCase):
+    def test_settings_selects_diagnostics_and_ui(self):
+        result = select_tests(['App/SettingsView.swift'])
+        self.assertTrue(result['screenshots'])
+        self.assertIn('-only-testing:AuralivaTests/AnimationDiagnosticsTests', result['only_testing'])
+
     def test_front_player_selection(self):
         result = select_tests(["App/FrontPlayback.swift"])
         self.assertTrue(result["screenshots"])
@@ -31,7 +36,7 @@ class SelectionTests(unittest.TestCase):
             self.assertTrue(result['screenshots'])
 
     def test_automatic_lookup_guard_and_settings_keep_opt_in_coverage(self):
-        for path in ('App/LibraryStore.swift', 'App/SourcesView.swift'):
+        for path in ('App/LibraryStore.swift', 'App/SourcesView.swift', 'App/SettingsView.swift'):
             self.assertIn('-only-testing:AuralivaTests/MusicBrainzTests', select_tests([path])['only_testing'])
 
     def test_engine_keeps_playback_and_player_integration_without_screenshots(self):

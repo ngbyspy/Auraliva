@@ -30,6 +30,21 @@ class BuildNumberTests(unittest.TestCase):
         with github_env(GITHUB_RUN_NUMBER='42', GITHUB_RUN_ATTEMPT='2'):
             self.assertEqual(ci.build_number(), '42.2')
 
+    def test_dev_comparison_build_uses_explicit_branch_number(self):
+        for number in ('8.1', '9.1'):
+            with github_env(GITHUB_REF_NAME='build/auraliva-dev-' + number,
+                            GITHUB_RUN_NUMBER='10', GITHUB_RUN_ATTEMPT='1'):
+                self.assertEqual(ci.build_number('dev'), number)
+                self.assertEqual(ci.build_number('standard'), '10')
+                info = dict(CFBundleIdentifier='com.spy.auraliva.dev', CFBundleShortVersionString='0.5.0',
+                            CFBundleVersion=ci.build_number('dev'))
+                self.assertEqual(ci.ipa_filename(info), f'Auraliva-Dev-0.5.0-build{number}.ipa')
+            with github_env(GITHUB_REF_NAME='build/auraliva-dev-' + number,
+                            GITHUB_RUN_NUMBER='10', GITHUB_RUN_ATTEMPT='2'):
+                self.assertEqual(ci.build_number('dev'), number + '.2')
+        with github_env(GITHUB_REF_NAME='feat/auraliva-0.5.0', GITHUB_RUN_NUMBER='12', GITHUB_RUN_ATTEMPT='1'):
+            self.assertEqual(ci.build_number('dev'), '12')
+
     def test_invalid_numbers_rejected(self):
         for number, attempt in (('0', '1'), ('3', ''), ('', '1'), ('2', '1/a'), ('-1', '1')):
             with github_env(GITHUB_RUN_NUMBER=number, GITHUB_RUN_ATTEMPT=attempt):
@@ -173,8 +188,8 @@ class ProjectTests(unittest.TestCase):
 
     def test_dev_player_settings_section_uses_valid_footer_overload(self):
         # A titled Section with an extra footer produced a type-check timeout
-        # elsewhere in SourcesView. This simple toggle has no nested closures.
-        source = (ROOT / 'App/SourcesView.swift').read_text(encoding='utf-8')
+        # in the original SourcesView. This simple toggle has no nested closures.
+        source = (ROOT / 'App/SettingsView.swift').read_text(encoding='utf-8')
         self.assertIn('@AppStorage("frontPlayerEnabled")', source)
         self.assertNotRegex(source, r'Section\("[^"\n]+"\)\s*\{[^{}]*\}\s*footer\s*:')
 

@@ -47,8 +47,6 @@ struct PlaylistHome: View {
                     Text(library.progressText).font(.caption).foregroundStyle(.secondary)
                     Button("取消") { library.cancelScan() }.font(.caption)
                 }.padding(.horizontal, 22)
-            } else if let summary = library.scanSummary {
-                Text(summary).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 22)
             }
         }
         .softTopScrollEdge()
