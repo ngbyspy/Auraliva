@@ -72,6 +72,52 @@ final class MiniAccessoryStabilityTests: XCTestCase {
         XCTAssertTrue(provider.cached(mini) === thumbnail)
     }
 
+    /// Sample synchronous work separately from the audio envelope. Only the first
+    /// two queue entries are opened. Use the same data and calls for both builds.
+    func testQueueSwitchMainActorWork() throws {
+        let (root, _, samples) = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        var catalog = LibrarySnapshot()
+        for index in 0..<1000 {
+            var track = samples[index % samples.count]
+            track.id = UUID()
+            track.title = "Song \(index)"
+            track.artist = "Artist \(index / 10)"
+            track.album = "Album \(index / 5)"
+            track.lyrics = String(repeating: "A line of text\n", count: 40)
+            catalog.tracks.append(track)
+        }
+        try JSONEncoder().encode(catalog).write(to: root.appendingPathComponent("library.json"))
+        let library = LibraryStore(root: root)
+        let store = PlayerStore(library: library)
+        defer { store.pause() }
+        store.load(catalog.tracks[0], autoplay: false, context: catalog.tracks)
+        let source = FrontPlayback(store: store, library: library)
+        XCTAssertEqual(source.tracks.count, 1000)
+        var switches = [Double]()
+        var records = [Double]()
+        for round in 0...7 {
+            let target = (round + 1) % 2
+            let started = CACurrentMediaTime()
+            source.skip(toQueueIndex: target)
+            let selected = CACurrentMediaTime()
+            source.refresh()
+            XCTAssertEqual(source.currentQueueIndex, target)
+            XCTAssertEqual(store.current?.id, catalog.tracks[target].id)
+            let recording = CACurrentMediaTime()
+            library.recordPlay(id: catalog.tracks[target].id)
+            let recorded = CACurrentMediaTime()
+            source.refresh()
+            if round > 0 {
+                switches.append((selected - started) * 1000)
+                records.append((recorded - recording) * 1000)
+            }
+        }
+        XCTAssertEqual(library.track(catalog.tracks[1].id)?.playCount, 4)
+        XCTAssertEqual(library.track(catalog.tracks[0].id)?.playCount, 4)
+        print("AURALIVA_PERF tracks=1000 samples=7 pausedSkipMedianMS=\(switches.sorted()[3]) recordPlayMedianMS=\(records.sorted()[3])")
+    }
+
     func testFrontPlayerUsesUpcomingOffsetsAndRejectsStaleAbsoluteIndices() throws {
         let (root, library, tracks) = try fixture()
         defer { try? FileManager.default.removeItem(at: root) }
