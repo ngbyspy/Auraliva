@@ -2,13 +2,14 @@
 
 面向 iPadOS 27.0+ 的原生本地音乐播放器，读作 /ɔː.rəˈliː.və/。
 
-- [第一阶段技术摸底与下一步计划](docs/auraliva-phase-one.md)
+- [架构方向与接入计划](docs/auraliva-phase-one.md#架构方向与接入计划) · [第一阶段技术摸底](docs/auraliva-phase-one.md)
 - [构建环境、基线结果与上游测试记录](docs/auraliva-baseline.md)
 - [私有仓库手动打包](https://github.com/ngbyspy/Auraliva/actions/workflows/ipa.yml) · [云端构建与安装说明](docs/ci-and-release.md)
 
 ## 鸣谢
 
-感谢 Kerwin 和 [LosslessPlayer（Lossless）](https://github.com/iskerwin/LosslessPlayer) 的贡献者。Auraliva 基于该项目的 [1311b68](https://github.com/iskerwin/LosslessPlayer/commit/1311b68054bb8cbc7401b87cabce7fb8113bcb39) 二次开发，沿用了本地资料库、音频播放引擎和播放器界面。原项目的版权声明和 MIT 许可全文保留在 [LICENSE](LICENSE)。
+- **[LosslessPlayer（Lossless）](https://github.com/iskerwin/LosslessPlayer)**　感谢 Kerwin 和项目贡献者。Auraliva 从 [1311b68](https://github.com/iskerwin/LosslessPlayer/commit/1311b68054bb8cbc7401b87cabce7fb8113bcb39) 开始二次开发，沿用其本地资料库、播放队列、音频引擎和初版界面。原始版权声明和 MIT 许可全文见 [LICENSE](LICENSE)。
+- **[FrontAM](https://github.com/Fab1e2000/FrontAM)**　感谢 Elster Lee（Fab1e2000）和项目贡献者。FrontAM 的迷你播放器转场、逐字歌词与 iPad 分栏设计为 Auraliva 的界面改造提供了参考。我们计划按需接入这些效果，当前版本尚未集成 FrontAM。
 
 ## Auraliva 构建与安装
 

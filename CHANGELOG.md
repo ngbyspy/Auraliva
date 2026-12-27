@@ -1,5 +1,7 @@
 ## 0.5.0（开发中）
 
+已在 [README](README.md#鸣谢) 中鸣谢 LosslessPlayer 和 FrontAM，并记录[架构方向与接入计划](docs/auraliva-phase-one.md#架构方向与接入计划)。FrontAM 接入仍处于设计阶段。
+
 ### 新增
 
 - Dev 版可在「管理文件夹」启动一次动画采样，查看显示回调间隔、展开与收起耗时、封面解码、播放页更新和内存变化。报告保留在本机内存。

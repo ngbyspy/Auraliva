@@ -2,7 +2,7 @@
 
 2026-12-27 · /ɔː.rəˈliː.və/ · [原版构建基线](auraliva-baseline.md)
 
-**建议保留现有音频引擎和资料库，先验证 iPadOS 27 上的窗口、导航与迷你播放器。** 上游已经支持 iPad 设备族和部分自适应布局。主线的播放页仍以 iPhone 单列为主，侧边栏只出现在独立分支。以下是源码、仓库截图、Apple 文档和上游 CI 记录的核对结果。尚无本项目的 iPad 运行画面或性能数据。
+**Auraliva 将保留 LosslessPlayer 的资料库和播放架构，逐步接入 FrontAM 的界面效果。** 首包已在 iPad 上试用。即使窗口缩小到手机宽度，播放器的手势和转场仍有改进空间。以下保留第一阶段的源码及上游 CI 调研，后续工作见[架构方向与接入计划](#架构方向与接入计划)。
 
 ## 工作区与来源
 
@@ -81,13 +81,32 @@ AuralivaAbout/
 
 ## NeoMusic 与 FrontAM 对照入口
 
-[NeoMusic c5a6147](https://github.com/Fab1e2000/NeoMusic/tree/c5a6147) 的独立工程锁定 [FrontAM 0.4.10](https://github.com/Fab1e2000/FrontAM/tree/967500f61747bb9fd3527be5b793ec68f91830a2)。本地 NeoMusic 采用稀疏检出，仅排除带声音的演示视频及音频测试样本。两个仓库都只用作设计参考。
+[NeoMusic v0.3.4](https://github.com/Fab1e2000/NeoMusic/tree/v0.3.4) 的独立工程锁定 [FrontAM 0.4.10](https://github.com/Fab1e2000/FrontAM/tree/967500f61747bb9fd3527be5b793ec68f91830a2)。本地 NeoMusic 采用稀疏检出，仅排除带声音的演示视频及音频测试样本。NeoMusic 用于对照完整应用的体验，FrontAM 是计划接入的界面框架。0.4.10 是本次调研版本，实际接入版本待验证。
 
 - **iPad 侧边栏**　从 NeoMusic 的 `NeoMusic/App/LibraryAppTabs.swift` 看条目分组和选择状态，再看 FrontAM 的 `Sources/FrontAMNavigation/FrontAMTabs.swift`。比较同一张歌单在宽窗、窄窗之间是否能保留详情和滚动位置。
 - **歌词**　FrontAM 的 `Sources/FrontAMPlayer/Lyrics/TimedLyricsRenderer.swift` 管理高亮、抬升和长音强调。滚动和当前行对齐分别在 `NativeLyricsScrollInteraction.swift`、`NativeLyricsScrollAlignment.swift`。比较拖动、跳转、切歌时歌词跟随能否恢复。
 - **封面过渡**　查看 `Sources/FrontAMPopup/FrontAMPopupArtworkTransition.swift`。重点对照展开时小封面与大封面之间的移动，以及收起中途取消的表现。
 
-NeoMusic 使用 GPL-3.0。FrontAM 根目录为 MIT，部分歌词文件另有 GPL-3.0 来源标注，还有随附的第三方许可。先观察行为，独立实现，不直接引入参考项目的源文件或依赖。
+## 架构方向与接入计划
+
+Auraliva 保留一套播放会话和队列。界面切换、窗口缩放和转场取消都应维持当前曲目、播放位置与队列顺序。以下是拟议的分工，当前工程尚未添加 FrontAM 依赖。
+
+| 职责 | 由谁负责 | 接入时要验证的行为 |
+| --- | --- | --- |
+| 本地资料库与音频 | [LibraryStore](../App/LibraryStore.swift)、[PlayerStore](../App/PlayerStore.swift) 和 [EnginePlayer](../App/EnginePlayer.swift) | 保留文件授权、离线偏好、无缝切歌、后台播放和中断恢复。播放页关闭后音频继续 |
+| 界面与播放状态的衔接 | Auraliva 适配层对接 FrontAM 的 [PlayerPlaybackSource](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/Sources/FrontAMPlayer/Shared/PlayerContracts.swift) 和 [PlayerServices](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/Sources/FrontAMPlayer/Shared/PlayerServices.swift) | 将曲目、队列、播放时钟、封面和歌词提供给界面。暂停、跳转、切歌等操作交回现有播放器执行，每次操作只执行一次 |
+| 播放器与浏览界面 | 按功能评估 FrontAM 的播放页、迷你播放器、导航和资料库组件 | 拖动进度、歌词滚动时只刷新相关视图。窗口分别保存导航路径和展开状态，共享播放会话 |
+| 交互取舍 | Auraliva 在同一台 iPad 上对照 Apple Music、NeoMusic 和 Minidisc | 优先验证用户认可的交互。Minidisc 仅作局部设计参考，具体取舍结合实测反馈确定 |
+
+### 建议的首次验证
+
+1. 在 Dev 版用同一首本地歌曲对比现有转场和 FrontAM 方案。先在手机宽度的窗口内测试点开、慢拖、反向取消、快速收起和连续开合。检查封面是否跳动、按钮是否漏点、音频是否中断。
+2. 用[动画诊断](ci-and-release.md#dev-版动画诊断)记录两种方案。现有开合计时位于 [PlayerCardTransition](../App/PlayerCardTransition.swift)，新转场需接入对应的开始和完成事件，避免把缺失样本误读为耗时降低。分别比较首次打开与缓存预热后的结果。
+3. 再验证歌词和宽窗布局。普通 LRC 用行级时间，逐字效果用有逐字时间的数据验证。横竖屏切换和缩放后，检查当前歌词、队列、专辑详情与返回路径能否保留。
+
+### 鸣谢和许可
+
+[README](../README.md#鸣谢) 同时鸣谢 LosslessPlayer 与 FrontAM。保留 LosslessPlayer 的 [MIT 许可](../LICENSE)。按 FrontAM 0.4.10 的[许可说明](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/README.md#licenses)，Core、Navigation 和 Pages 使用 MIT，Player 包含 GPL-3.0 来源的代码，Popup 和完整包也会引入 Player。实际接入时按所选版本和依赖核对[第三方声明](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/THIRD_PARTY_NOTICES.md)及[播放器来源](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/Sources/FrontAMPlayer/Resources/PlayerSourceNotices.txt)，保留对应版权和许可文本。
 
 ## 已确定的应用名称与安装方式
 
@@ -104,12 +123,6 @@ NeoMusic 使用 GPL-3.0。FrontAM 根目录为 MIT，部分歌词文件另有 GP
 4. 两版 IPA 默认用 Release，示例为 `Auraliva-0.4.0-build191.ipa` 和 `Auraliva-Dev-0.4.0-build192.ipa`。排障先分析现有证据，再通过 Profile 分析优化构建，仍无法定位才考虑 Debug。Xcode 的 Profile 是性能分析操作，本项目未定义独立的 Profile 编译配置。Sideloadly 直接使用 IPA，无需维护安装源。
 5. [MusicBrainz 请求](../App/MusicBrainzClient.swift) 使用 Auraliva 的名称、版本和真实 GitHub 仓库地址。该地址会随请求发给服务方，访问仓库内容仍需授权。软件保留原 MIT 授权和版权声明。
 
-## 建议的下一阶段顺序
+## 回归与验收
 
-1. **首包体验**。先记录 Auraliva 首次云端编译和 iPadOS 27 真机现状，复查 UI 超时。使用同一台 iPad Pro M4、相同窗口尺寸、字体和封面，与 Apple Music 对照截图和操作录屏。重点记录侧栏展开、进入专辑、打开迷你条、歌词与队列切换。
-2. **建立测试边界**。用 Sideloadly 安装后验证两种标识能否并存，检查日常版升级、离线查询策略和书签恢复。保持原有音频引擎。
-3. **先做一个完整浏览流程**。从侧栏进入专辑、打开详情、播放、收起播放器、调整窗口再返回。可比较系统自适应标签与分栏导航，按实际 Apple Music 行为确定方案。保留窄窗、iPhone 和现有搜索回归。
-4. **再调整播放页和动画**。用真实宽度决定内容组合，先保证控件稳定和手势可取消。对同一组操作记录 [转场测试](../UITests/PlayerTransitionPerformanceTests.swift) 与真机 Instruments 的卡顿、CPU、内存和封面解码情况。模拟器分支仅重复开合，没有真机卡顿指标。高刷配置也不能证明持续 120 fps。
-5. **回归与验收**。覆盖横竖屏、连续缩放、多窗口、动态字体、VoiceOver、减少动态效果与透明度。音频覆盖同格式衔接、不同采样率换曲、拖动、连续中断、拔耳机、USB DAC、蓝牙、AirPlay、后台和锁屏遥控。保留失败证据，确认稳定后再讨论在线链接。
-
-首包保留原有播放与交互逻辑。后续根据 iPad 实测反馈讨论布局和双语切换。
+用 Sideloadly 安装后验证两种标识能否并存，检查日常版升级、离线查询策略和书签恢复。界面覆盖窄窗、宽窗、横竖屏、连续缩放、多窗口、动态字体、VoiceOver、减少动态效果与透明度。音频覆盖同格式衔接、不同采样率换曲、拖动、连续中断、拔耳机、USB DAC、蓝牙、AirPlay、后台和锁屏遥控。[转场测试](../UITests/PlayerTransitionPerformanceTests.swift) 的模拟器分支仅重复开合，真实卡顿情况仍需在设备上测量。
