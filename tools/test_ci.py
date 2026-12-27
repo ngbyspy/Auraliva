@@ -134,6 +134,13 @@ class IPAPackagingTests(unittest.TestCase):
 
 
 class ProjectTests(unittest.TestCase):
+    def test_dev_player_settings_section_uses_valid_footer_overload(self):
+        # A titled Section with an extra footer produced a type-check timeout
+        # elsewhere in SourcesView. This simple toggle has no nested closures.
+        source = (ROOT / 'App/SourcesView.swift').read_text(encoding='utf-8')
+        self.assertIn('@AppStorage("frontPlayerEnabled")', source)
+        self.assertNotRegex(source, r'Section\("[^"\n]+"\)\s*\{[^{}]*\}\s*footer\s*:')
+
     def test_primary_app_icons_are_opaque_rgb(self):
         icons = []
         for _, name in ci.CHANNELS.values():

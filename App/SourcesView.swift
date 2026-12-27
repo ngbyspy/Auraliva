@@ -6,11 +6,17 @@ struct SourcesView: View {
     @ObservedObject var player: PlayerStore
     @Environment(\.dismiss) private var dismiss
     @State private var choosing = false
-    #if canImport(FrontAMPlayer)
-    @AppStorage("frontPlayerEnabled") private var frontPlayerEnabled = true
-    #endif
     @State private var removing: MusicFolder?
     @AppStorage(LibraryStore.albumLookupKey) private var albumLookup = LibraryStore.defaultAlbumLookup
+
+    private var scanProgress: some View {
+        Section("正在扫描") {
+            ProgressView(value: library.progress)
+            Text(library.progressText).font(.caption)
+            Button("取消扫描", role: .cancel) { library.cancelScan() }
+        }
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -39,11 +45,7 @@ struct SourcesView: View {
                     }
                 }
                 if library.importing {
-                    Section("正在扫描") {
-                        ProgressView(value: library.progress)
-                        Text(library.progressText).font(.caption)
-                        Button("取消扫描", role: .cancel) { library.cancelScan() }
-                    }
+                    scanProgress
                 }
                 if let summary = library.scanSummary { Section { Text(summary).font(.caption).foregroundStyle(.secondary) } }
                 Section {
@@ -58,11 +60,7 @@ struct SourcesView: View {
                 }
                 #if AURALIVA_DIAGNOSTICS
                 #if canImport(FrontAMPlayer)
-                Section("播放界面") {
-                    Toggle("使用新版播放器", isOn: $frontPlayerEnabled)
-                } footer: {
-                    Text("下次展开迷你播放器时生效。关闭后可对比原版转场。")
-                }
+                PlayerSettingsSection()
                 #endif
                 AnimationDiagnosticsSection()
                 #endif
@@ -87,6 +85,22 @@ struct SourcesView: View {
         }.tint(MusicTheme.accent)
     }
 }
+
+#if AURALIVA_DIAGNOSTICS && canImport(FrontAMPlayer)
+private struct PlayerSettingsSection: View {
+    @AppStorage("frontPlayerEnabled") private var frontPlayerEnabled = true
+
+    var body: some View {
+        Section {
+            Toggle("使用新版播放器", isOn: $frontPlayerEnabled)
+        } header: {
+            Text("播放界面")
+        } footer: {
+            Text("下次展开迷你播放器时生效。关闭后可对比原版转场。")
+        }
+    }
+}
+#endif
 
 struct MissingTracksView: View {
     @ObservedObject var library: LibraryStore
