@@ -16,10 +16,7 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
         let play = controls.firstMatch
         let next = elements["mini.next"]
         let close = app.buttons["player.dismiss"].firstMatch
-        // LNPopup may expose the combined accessibility label instead of the SwiftUI title.
-        let title = elements.matching(NSPredicate(format:
-            "identifier == %@ OR (label CONTAINS %@ AND (label CONTAINS %@ OR label CONTAINS %@))",
-            "mini.trackTitle", "Apologize", "迷你播放器", "MiniPlayer")).firstMatch
+        let title = miniTitle(in: app)
         XCTAssertTrue(play.waitForExistence(timeout: 5))
         XCTAssertTrue(next.waitForExistence(timeout: 5))
         XCTAssertEqual(elements.matching(identifier: "mini-player").count, 0)
@@ -51,6 +48,77 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
             XCTAssertEqual(beforeTitle.midY, title.frame.midY, accuracy: 1)
             XCTAssertEqual(beforeTitle.height, title.frame.height, accuracy: 1)
         }
+    }
+
+    private func miniTitle(in app: XCUIApplication) -> XCUIElement {
+        // LNPopup may expose the combined accessibility label instead of the SwiftUI title.
+        return app.windows.descendants(matching: .any).matching(NSPredicate(format:
+            "identifier == %@ OR (label CONTAINS %@ AND (label CONTAINS %@ OR label CONTAINS %@))",
+            "mini.trackTitle", "Apologize", "迷你播放器", "MiniPlayer")).firstMatch
+    }
+
+    private func openFrontLyrics(in app: XCUIApplication) -> XCUIElement {
+        let title = miniTitle(in: app)
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        title.tap()
+        XCTAssertTrue(app.buttons["player.dismiss"].firstMatch.waitForExistence(timeout: 5))
+        let cover = app.buttons["player.header.artwork"].firstMatch
+        if !cover.exists { showLyrics(in: app) }
+        XCTAssertTrue(cover.waitForExistence(timeout: 5))
+        return cover
+    }
+
+    private func showLyrics(in app: XCUIApplication) {
+        let lyrics = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "歌词", "Lyrics")).firstMatch
+        XCTAssertTrue(lyrics.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        lyrics.tap()
+    }
+
+    func testFrontLyricsHeaderDismissesFromCoverTitleAndActions() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-screenshotMode", "-lyricsScreenshotLibrary", "-frontPlayer"]
+        app.launch()
+        let close = app.buttons["player.dismiss"].firstMatch
+        var prior: CGRect?
+        for column in 0..<3 {
+            let header = openFrontLyrics(in: app).frame
+            XCTAssertTrue(isValidMiniFrame(header))
+            if let prior {
+                XCTAssertEqual(header.height, prior.height, accuracy: 1)
+                XCTAssertEqual(header.midY, prior.midY, accuracy: 1)
+            }
+            prior = header
+            let x = [header.midX - app.frame.minX, app.frame.width * 0.5, app.frame.width * 0.9][column]
+            let start = app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: x, dy: header.midY - app.frame.minY))
+            start.press(forDuration: 0, thenDragTo: start.withOffset(CGVector(dx: 0, dy: app.frame.height * 0.55)),
+                        withVelocity: .fast, thenHoldForDuration: 0)
+            XCTAssertTrue(close.waitForNonExistence(timeout: 5), "Header column \(column)")
+            XCTAssertTrue(miniTitle(in: app).waitForExistence(timeout: 5))
+        }
+    }
+
+    func testFrontLyricsCoverAndArtistStillReceiveTaps() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-screenshotMode", "-lyricsScreenshotLibrary", "-frontPlayer"]
+        app.launch()
+        let cover = openFrontLyrics(in: app)
+        let before = cover.frame
+        cover.tap()
+        XCTAssertTrue(cover.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["player.dismiss"].firstMatch.exists)
+        showLyrics(in: app)
+        XCTAssertTrue(cover.waitForExistence(timeout: 5))
+        XCTAssertEqual(cover.frame.midY, before.midY, accuracy: 1)
+        XCTAssertEqual(cover.frame.height, before.height, accuracy: 1)
+        let artist = app.buttons["OneRepublic"].firstMatch
+        XCTAssertTrue(artist.isHittable)
+        artist.tap()
+        let album = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS %@", "前往专辑")).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 5))
     }
 
     func testSettledPresentationIncludesNativeControlsAfterReopening() throws {

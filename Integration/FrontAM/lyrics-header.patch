@@ -1,0 +1,82 @@
+--- a/Sources/FrontAMPlayer/NowPlaying/NowPlayingContent.swift
++++ b/Sources/FrontAMPlayer/NowPlaying/NowPlayingContent.swift
+@@ -4,0 +5,26 @@
++
++// Auraliva: the popup owns this per-window measurement. It never handles touches.
++@MainActor public final class PlayerLyricsHeaderRegion {
++    public var bottom: CGFloat = 0
++    public var enabled = false
++    public init() {}
++}
++
++extension EnvironmentValues {
++    @Entry public var playerLyricsHeaderRegion: PlayerLyricsHeaderRegion? = nil
++}
++
++private struct LyricsHeaderDismissRegion: ViewModifier {
++    @Environment(\.playerLyricsHeaderRegion) private var region
++    let enabled: Bool
++
++    func body(content: Content) -> some View {
++        content
++            .onGeometryChange(for: CGFloat.self) { geometry in
++                // The global space is the popup hosting root to which LN attaches the pan.
++                geometry.frame(in: .global).maxY
++            } action: { bottom in region?.bottom = bottom }
++            .onChange(of: enabled, initial: true) { _, visible in region?.enabled = visible }
++            .onDisappear { region?.enabled = false }
++    }
++}
+@@ -566,0 +593 @@
++                            .modifier(LyricsHeaderDismissRegion(enabled: isActive && page == .lyrics && isPortraitSubpage))
+@@ -944,0 +972 @@
++                            .modifier(LyricsHeaderDismissRegion(enabled: isActive && page == .lyrics && header.opacity > 0))
+@@ -1188,0 +1217 @@
++        .modifier(LyricsHeaderDismissRegion(enabled: isActive && page == .lyrics && showsSharedSongHeader))
+--- a/Sources/FrontAMPopup/FrontAMPlayerPopup.swift
++++ b/Sources/FrontAMPopup/FrontAMPlayerPopup.swift
+@@ -294,0 +295 @@
++        .environment(\.playerLyricsHeaderRegion, interactionDelegate.lyricsHeader)
+@@ -713,0 +715,2 @@
++    let lyricsHeader = PlayerLyricsHeaderRegion()
++    private var beganInLyricsHeader = false
+@@ -725 +728,8 @@
+-        shouldReceiveTouch(in: touch.view)
++        let y = touch.location(in: gestureRecognizer.view).y
++        if let popupContentView {
++            beganInLyricsHeader = lyricsHeader.enabled && y >= 0 && y < lyricsHeader.bottom
++                && touch.view?.isDescendant(of: popupContentView) == true
++        } else {
++            beganInLyricsHeader = false
++        }
++        return shouldReceiveTouch(in: touch.view)
+@@ -747,0 +758,6 @@
++        if beganInLyricsHeader {
++            let space = pan.view?.window ?? pan.view
++            let delta = pan.translation(in: space)
++            let direction = delta == .zero ? pan.velocity(in: space) : delta
++            return direction.y > 0 && direction.y >= abs(direction.x)
++        }
+@@ -749,0 +766,11 @@
++    }
++
++    // Resolve a drag on the actual header before the SwiftUI button / context menu.
++    // The pan fails naturally on taps. The existing horizontal recognizer gets first refusal.
++    func gestureRecognizer(
++        _ gestureRecognizer: UIGestureRecognizer,
++        shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
++    ) -> Bool {
++        guard beganInLyricsHeader, otherGestureRecognizer.name != PlayerInteraction.trackSwipeGestureName,
++              let root = gestureRecognizer.view, let other = otherGestureRecognizer.view else { return false }
++        return other === root || other.isDescendant(of: root)
+--- a/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/GestureRecognizers/LNPopupInteractionPanGestureRecognizer.m
++++ b/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/GestureRecognizers/LNPopupInteractionPanGestureRecognizer.m
+@@ -169,0 +170,8 @@
++	// Auraliva: respect an explicit priority from the lyrics header delegate.
++	// Requiring the opposite failure as well would block the existing dismiss pan.
++	if([self.forwardedDelegate respondsToSelector:@selector(gestureRecognizer:shouldBeRequiredToFailByGestureRecognizer:)] &&
++	   [self.forwardedDelegate gestureRecognizer:gestureRecognizer shouldBeRequiredToFailByGestureRecognizer:otherGestureRecognizer])
++	{
++		return NO;
++	}
++

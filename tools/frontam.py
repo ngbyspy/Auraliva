@@ -1,4 +1,5 @@
 """Stage FrontAM's player and popup, including its own LNPopup dependencies."""
+from math import exp
 from pathlib import Path
 import shutil
 import subprocess
@@ -13,6 +14,73 @@ LOCAL_ADAPTATIONS = {
     'Sources/FrontAMPlayer/NowPlaying/NowPlayingAirPlayButton.swift',
     'Sources/FrontAMPlayer/NowPlaying/NowPlayingQueuePage.swift',
 }
+
+
+PRIVATE = 'Vendor/LNPopupController/LNPopupController/LNPopupController/Private/'
+ANIMATORS = PRIVATE + 'TransitionAnimators/'
+PATCHES = {
+    'player.patch': LOCAL_ADAPTATIONS,
+    'lyrics-header.patch': {
+        'Sources/FrontAMPlayer/NowPlaying/NowPlayingContent.swift',
+        'Sources/FrontAMPopup/FrontAMPlayerPopup.swift',
+        PRIVATE + 'GestureRecognizers/LNPopupInteractionPanGestureRecognizer.m',
+    },
+    'artwork-close.patch': {
+        PRIVATE + 'LNPopupController.mm',
+        ANIMATORS + '_LNPopupTransitionCloseAnimator.h',
+        ANIMATORS + '_LNPopupTransitionCloseAnimator.m',
+        ANIMATORS + '_LNPopupTransitionPreferredCloseAnimator.mm',
+        ANIMATORS + '_LNPopupTransitionGenericCloseAnimator.m',
+    },
+}
+
+# Vertical residual after subtracting the straight path at each measured size.
+# 15 intervals over 0.5 s. See docs/artwork-close-tracks.csv, AM2a and AM2b.
+_DROP = (0.0, .76, 1.0, .97, .84, .666, .493, .341, .234, .152, .09, .046, .025, .014, .009, 0.0)
+
+
+# Higher release with a longer vertical trip in AM1a. These are ratios of
+# the measured horizontal / size progress and the peak vertical residual.
+_FAR_PROGRESS = (0, .063, .193, .44, .609, .744, .847, .906, .942, .964, .977, .982, .99, .995, .998, 1)
+_FAR_DROP = (0, .58, .8, .97, 1, .92, .75, .586, .435, .293, .197, .154, .084, .041, .023, 0)
+
+
+def _interpolate(values, i, u):
+    """Monotone Hermite interpolation keeps the turning point on the measured sample."""
+    def slope(j):
+        if j == 0:
+            return max(0, (3 * values[1] - values[2]) / 2)
+        if j == len(values) - 1:
+            return 0
+        a = values[j] - values[j - 1]
+        b = values[j + 1] - values[j]
+        return 2 * a * b / (a + b) if a * b > 0 else 0
+
+    blend = u * u * (3 - 2 * u)
+    return ((1 - blend) * values[i] + blend * values[i + 1]
+            + u * (1 - u) * ((1 - u) * slope(i) - u * slope(i + 1)))
+
+
+def close_samples():
+    """Prepare both paths once at build time. Core Animation interpolates on the device."""
+    def progress(time):
+        return 1 - (1 + 9.3 * time) * exp(-9.3 * time)
+
+    result = []
+    for i in range(len(_DROP) - 1):
+        for quarter in range(4):
+            u = quarter / 4
+            t = (i + u) / (len(_DROP) - 1)
+            result.append((progress(t) / progress(1), _interpolate(_DROP, i, u),
+                           _interpolate(_FAR_PROGRESS, i, u), _interpolate(_FAR_DROP, i, u)))
+    return result + [(1.0, 0.0, 1.0, 0.0)]
+
+
+def write_close_samples(path):
+    rows = ['    {' + ', '.join(f'{v:.9f}' for v in row) + '},' for row in close_samples()]
+    path.write_text('static const struct { CGFloat progress, drop, farProgress, farDrop; } '
+                    'AuralivaCloseSamples[] = {\n' + '\n'.join(rows) + '\n};\n',
+                    encoding='utf8', newline='\n')
 
 
 def stage(checkout, package):
@@ -31,16 +99,18 @@ def stage(checkout, package):
                      (CONFIG / 'README.md', 'Auraliva-FrontAM.txt')):
         shutil.copyfile(src, resources / dst)
     # The reference checkout on Windows may use CRLF. The pinned Git blobs use LF.
-    patch = (CONFIG / 'player.patch').read_text(encoding='utf8')
-    for prefix in ('--- a/', '+++ b/'):
-        paths = {line.removeprefix(prefix) for line in patch.splitlines() if line.startswith(prefix)}
-        if paths != LOCAL_ADAPTATIONS:
-            raise ValueError('Unexpected FrontAM patch scope')
-    for path in LOCAL_ADAPTATIONS:
-        source = package / path
-        source.write_bytes(source.read_bytes().replace(b'\r\n', b'\n'))
-    subprocess.run(['git', '-c', 'core.autocrlf=false', 'apply', '--no-index', '--unidiff-zero', '-'],
-                   cwd=package, input=patch.encode('utf8'), check=True)
+    for name, expected in PATCHES.items():
+        patch = (CONFIG / name).read_text(encoding='utf8')
+        for prefix in ('--- a/', '+++ b/'):
+            paths = [line.removeprefix(prefix) for line in patch.splitlines() if line.startswith(prefix)]
+            if sorted(paths) != sorted(expected):
+                raise ValueError(f'Unexpected FrontAM patch scope: {name}')
+        for path in expected:
+            source = package / path
+            source.write_bytes(source.read_bytes().replace(b'\r\n', b'\n'))
+        subprocess.run(['git', '-c', 'core.autocrlf=false', 'apply', '--no-index', '--unidiff-zero', '-'],
+                       cwd=package, input=patch.encode('utf8'), check=True)
+    write_close_samples(package / ANIMATORS / '_AuralivaCloseSamples.h')
 
 
 def prepare(root):

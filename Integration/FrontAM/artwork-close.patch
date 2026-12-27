@@ -1,0 +1,132 @@
+--- a/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/LNPopupController.mm
++++ b/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/LNPopupController.mm
+@@ -548 +548 @@
+-- (void)animateCloseTransitionIfNeededWithAnimator:(UIViewPropertyAnimator*)animator customTransitionView:(_LNPopupTransitionView*)userTransitionView userViewForTransition:(UIView*)userView otherAnimations:(void(^)(void))otherAnimations
++- (void)animateCloseTransitionIfNeededWithAnimator:(UIViewPropertyAnimator*)animator customTransitionView:(_LNPopupTransitionView*)userTransitionView userViewForTransition:(UIView*)userView otherAnimations:(void(^)(void))otherAnimations releaseVelocity:(CGFloat)releaseVelocity
+@@ -560,0 +561,2 @@
++	handler.artworkReleaseVelocity = releaseVelocity;
++	handler.artworkDuration = animator.duration;
+@@ -831 +833 @@
+-			[self animateCloseTransitionIfNeededWithAnimator:_runningPopupAnimation customTransitionView:transitionView userViewForTransition:userView otherAnimations:animationBlock];
++			[self animateCloseTransitionIfNeededWithAnimator:_runningPopupAnimation customTransitionView:transitionView userViewForTransition:userView otherAnimations:animationBlock releaseVelocity:(animated && triggeredByGesture ? velocity.y : 0)];
+@@ -1179,0 +1182 @@
++			CGPoint releaseVelocity = [pgr velocityInView:self.popupContentView.window];
+@@ -1188 +1191 @@
+-			[self closePopupAnimated:YES triggeredByGesture:YES velocity:[pgr velocityInView:pgr.view] allowFeedbackGeneration:YES forceFeedbackGenerationAtStart:YES completion:^ {
++			[self closePopupAnimated:YES triggeredByGesture:YES velocity:releaseVelocity allowFeedbackGeneration:YES forceFeedbackGenerationAtStart:YES completion:^ {
+@@ -1278 +1281 @@
+-			[self closePopupAnimated:YES triggeredByGesture:YES velocity:[pgr velocityInView:pgr.view] allowFeedbackGeneration:targetState != _stateBeforeDismissStarted forceFeedbackGenerationAtStart:resolvedStyle == LNPopupInteractionStyleSnap completion:^{
++			[self closePopupAnimated:YES triggeredByGesture:YES velocity:[pgr velocityInView:self.popupContentView.window] allowFeedbackGeneration:targetState != _stateBeforeDismissStarted forceFeedbackGenerationAtStart:resolvedStyle == LNPopupInteractionStyleSnap completion:^{
+--- a/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/TransitionAnimators/_LNPopupTransitionCloseAnimator.h
++++ b/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/TransitionAnimators/_LNPopupTransitionCloseAnimator.h
+@@ -16,0 +17,3 @@
++@property (nonatomic) CGFloat artworkReleaseVelocity;
++@property (nonatomic) NSTimeInterval artworkDuration;
++@property (nonatomic, readonly) CGFloat closingArtworkRadius;
+--- a/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/TransitionAnimators/_LNPopupTransitionCloseAnimator.m
++++ b/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/TransitionAnimators/_LNPopupTransitionCloseAnimator.m
+@@ -9,0 +10,3 @@
++#import <QuartzCore/QuartzCore.h>
++#import <math.h>
++#import "_AuralivaCloseSamples.h"
+@@ -14,0 +18 @@
++	BOOL _usesArtworkArc;
+@@ -118,0 +123,76 @@
++// Auraliva: animate LN's existing portal in window coordinates. Keep the source
++// bounds fixed, so the artwork and the built-in crossfade scale as a single unit.
++- (BOOL)animateReleasedArtworkTo:(CGRect)target
++{
++    _LNPopupTransitionView* artwork = self.transitionView;
++    CGRect source = artwork.frame;
++    UIWindow* window = artwork.window;
++    CGFloat height = CGRectGetHeight(window.bounds);
++    if(window == nil || self.artworkDuration <= 0 || UIAccessibilityIsReduceMotionEnabled() ||
++       !isfinite(self.artworkReleaseVelocity) || self.artworkReleaseVelocity <= 0 ||
++       height <= 0 || CGRectIsEmpty(source) || CGRectIsEmpty(target) ||
++       !CGAffineTransformIsIdentity(artwork.transform) ||
++       source.size.width <= target.size.width || source.size.height <= target.size.height)
++    {
++        return NO;
++    }
++
++    CGPoint from = CGPointMake(CGRectGetMidX(source), CGRectGetMidY(source));
++    CGPoint to = CGPointMake(CGRectGetMidX(target), CGRectGetMidY(target));
++    CGFloat dx = to.x - from.x, dy = to.y - from.y;
++    CGFloat speed = self.artworkReleaseVelocity / height;
++    // Limit the impulse on a slow release, a small header cover or a short trip.
++    CGFloat peak = MIN(0.116 * height, 0.4 * (source.size.width - target.size.width));
++    peak *= MIN(1.0, 1.44 * speed / (speed + 1.76));
++    // A higher release leaves more distance to fall before the two covers meet.
++    CGFloat travel = dy / (source.size.height - target.size.height);
++    CGFloat blend = MIN(1.0, MAX(0.0, (travel - 0.70) / 0.33));
++    blend = blend * blend * (3 - 2 * blend);
++    const NSUInteger count = sizeof(AuralivaCloseSamples) / sizeof(AuralivaCloseSamples[0]);
++    // Limit the entire arc once rather than clipping individual frames at the window edge.
++    for(NSUInteger i = 1; i < count; i++)
++    {
++        CGFloat p = (1 - blend) * AuralivaCloseSamples[i].progress + blend * AuralivaCloseSamples[i].farProgress;
++        CGFloat drop = (1 - blend) * AuralivaCloseSamples[i].drop + blend * AuralivaCloseSamples[i].farDrop;
++        CGFloat bottom = (1 - p) * CGRectGetMaxY(source) + p * CGRectGetMaxY(target);
++        if(drop > 0) { peak = MIN(peak, (CGRectGetMaxY(window.bounds) - bottom) / drop); }
++    }
++    if(!isfinite(peak) || peak <= 0 || dy <= 0) { return NO; }
++
++    CGFloat sx = target.size.width / source.size.width;
++    CGFloat sy = target.size.height / source.size.height;
++    NSMutableArray* centers = [NSMutableArray arrayWithCapacity:count];
++    NSMutableArray* scales = [NSMutableArray arrayWithCapacity:count];
++    for(NSUInteger i = 0; i < count; i++)
++    {
++        CGFloat p = (1 - blend) * AuralivaCloseSamples[i].progress + blend * AuralivaCloseSamples[i].farProgress;
++        CGPoint center = CGPointMake(from.x + p * dx, from.y + p * dy + peak * ((1 - blend) * AuralivaCloseSamples[i].drop + blend * AuralivaCloseSamples[i].farDrop));
++        [centers addObject:[NSValue valueWithCGPoint:center]];
++        [scales addObject:[NSValue valueWithCATransform3D:CATransform3DMakeScale(1 + p * (sx - 1), 1 + p * (sy - 1), 1)]];
++    }
++    CAKeyframeAnimation* position = [CAKeyframeAnimation animationWithKeyPath:@"position"];
++    position.values = centers;
++    position.duration = self.artworkDuration;
++    CAKeyframeAnimation* scale = [CAKeyframeAnimation animationWithKeyPath:@"transform"];
++    scale.values = scales;
++    scale.duration = self.artworkDuration;
++    CAAnimationGroup* flight = [CAAnimationGroup animation];
++    flight.animations = @[position, scale];
++    flight.duration = self.artworkDuration;
++    flight.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionLinear];
++    // Set the model endpoint before installing the sampled path. LN still owns
++    // cleanup, the card animation and the handoff to the real mini artwork.
++    [UIView performWithoutAnimation:^{
++        artwork.center = to;
++        artwork.transform = CGAffineTransformMakeScale(sx, sy);
++    }];
++    [artwork.layer addAnimation:flight forKey:@"Auraliva.artworkClose"];
++    return YES;
++}
++
++- (CGFloat)closingArtworkRadius
++{
++    return _usesArtworkArc ? self.popupBar.imageView.cornerRadius / self.transitionView.transform.a
++                           : self.popupBar.imageView.cornerRadius;
++}
++
+@@ -123,2 +203,7 @@
+-	[self.transitionView setTargetFrameUpdatingTransform:self.targetFrame];
+-	self.crossfadeView.cornerRadius = self.popupBar.imageView.cornerRadius;
++	CGRect target = self.targetFrame;
++	_usesArtworkArc = [self animateReleasedArtworkTo:target];
++	if(!_usesArtworkArc)
++	{
++		[self.transitionView setTargetFrameUpdatingTransform:target];
++	}
++	self.crossfadeView.cornerRadius = self.closingArtworkRadius;
+@@ -173,0 +259 @@
++	if(_usesArtworkArc) { [self.transitionView.layer removeAnimationForKey:@"Auraliva.artworkClose"]; }
+--- a/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/TransitionAnimators/_LNPopupTransitionPreferredCloseAnimator.mm
++++ b/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/TransitionAnimators/_LNPopupTransitionPreferredCloseAnimator.mm
+@@ -51 +51 @@
+-	self.crossfadeView.cornerRadius = self.popupBar.imageView.cornerRadius;
++	self.crossfadeView.cornerRadius = self.closingArtworkRadius;
+--- a/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/TransitionAnimators/_LNPopupTransitionGenericCloseAnimator.m
++++ b/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/TransitionAnimators/_LNPopupTransitionGenericCloseAnimator.m
+@@ -22 +22 @@
+-			self.transitionView.cornerRadius = self.popupBar.imageView.cornerRadius;
++			self.transitionView.cornerRadius = self.closingArtworkRadius;
