@@ -1,6 +1,6 @@
 ## 0.5.0（开发中）
 
-已在 [README](README.md#鸣谢) 中鸣谢 LosslessPlayer 和 FrontAM，并记录[架构方向与接入计划](docs/auraliva-phase-one.md#架构方向与接入计划)。FrontAM 接入仍处于设计阶段。
+已在 [README](README.md#鸣谢) 中鸣谢 LosslessPlayer 和 FrontAM，并记录[架构方向与接入计划](docs/auraliva-phase-one.md#架构方向与接入计划)。新增 [FrontAM 兼容性分析与窄窗转场验证方案](docs/auraliva-frontam-architecture.md)和[播放接口对照表](docs/frontam-player-contract.md)。当前尚未引入 FrontAM 依赖或更换播放界面。
 
 ### 新增
 

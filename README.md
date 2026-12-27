@@ -2,6 +2,7 @@
 
 面向 iPadOS 27.0+ 的原生本地音乐播放器，读作 /ɔː.rəˈliː.və/。
 
+- [播放界面架构与 FrontAM 兼容性](docs/auraliva-frontam-architecture.md) · [播放接口对照表](docs/frontam-player-contract.md)
 - [架构方向与接入计划](docs/auraliva-phase-one.md#架构方向与接入计划) · [第一阶段技术摸底](docs/auraliva-phase-one.md)
 - [构建环境、基线结果与上游测试记录](docs/auraliva-baseline.md)
 - [私有仓库手动打包](https://github.com/ngbyspy/Auraliva/actions/workflows/ipa.yml) · [云端构建与安装说明](docs/ci-and-release.md)

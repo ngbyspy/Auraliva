@@ -89,6 +89,8 @@ AuralivaAbout/
 
 ## 架构方向与接入计划
 
+详细设计见[播放界面架构与 FrontAM 兼容性](auraliva-frontam-architecture.md)和[播放接口对照表](frontam-player-contract.md)。首次验证聚焦手机宽度窗口的迷你播放器转场。
+
 Auraliva 保留一套播放会话和队列。界面切换、窗口缩放和转场取消都应维持当前曲目、播放位置与队列顺序。以下是拟议的分工，当前工程尚未添加 FrontAM 依赖。
 
 | 职责 | 由谁负责 | 接入时要验证的行为 |
@@ -106,7 +108,7 @@ Auraliva 保留一套播放会话和队列。界面切换、窗口缩放和转�
 
 ### 鸣谢和许可
 
-[README](../README.md#鸣谢) 同时鸣谢 LosslessPlayer 与 FrontAM。保留 LosslessPlayer 的 [MIT 许可](../LICENSE)。按 FrontAM 0.4.10 的[许可说明](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/README.md#licenses)，Core、Navigation 和 Pages 使用 MIT，Player 包含 GPL-3.0 来源的代码，Popup 和完整包也会引入 Player。实际接入时按所选版本和依赖核对[第三方声明](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/THIRD_PARTY_NOTICES.md)及[播放器来源](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/Sources/FrontAMPlayer/Resources/PlayerSourceNotices.txt)，保留对应版权和许可文本。
+[README](../README.md#鸣谢) 同时鸣谢 LosslessPlayer 与 FrontAM。保留 LosslessPlayer 的 [MIT 许可](../LICENSE)。按 FrontAM 0.4.10 的[许可说明](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/README.md#licenses)，Core、Navigation 和 Pages 使用 MIT。Player 包含 GPL-3.0 来源的代码，Player 与 Popup 都链接 AGPL-3.0-only 的 MelismaControls，完整包也包含这些依赖。实际接入时按所选版本和依赖核对[第三方声明](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/THIRD_PARTY_NOTICES.md)及[播放器来源](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/Sources/FrontAMPlayer/Resources/PlayerSourceNotices.txt)，保留对应版权和许可文本。
 
 ## 已确定的应用名称与安装方式
 
