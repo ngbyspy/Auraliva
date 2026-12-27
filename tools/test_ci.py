@@ -69,7 +69,7 @@ class IPAPackagingTests(unittest.TestCase):
             info = dict(CFBundleIdentifier=identifier, CFBundleSupportedPlatforms=['iPhoneOS'],
                         UIBackgroundModes=['audio'], UIDeviceFamily=[1, 2],
                         CFBundleIcons={'CFBundlePrimaryIcon': {'CFBundleIconName': icon}},
-                        DTSDKName='iphoneos26.6', DTXcode='2660', MinimumOSVersion='17.0',
+                        DTSDKName='iphoneos27.1', DTXcode='2710', MinimumOSVersion='27.0',
                         CFBundleShortVersionString='0.4.0', CFBundleVersion='180.1',
                         CFBundleExecutable='Auraliva', CFBundleDisplayName='Auraliva',
                         CADisableMinimumFrameDurationOnPhone=True)
@@ -115,7 +115,8 @@ class IPAPackagingTests(unittest.TestCase):
     def test_reject_wrong_product_metadata(self):
         for change in [dict(CFBundleIdentifier='com.spy.auraliva.dev'), dict(CFBundleDisplayName='Other'),
                        dict(CFBundleIcons={'CFBundlePrimaryIcon': {'CFBundleIconName': 'AppIconDev'}}),
-                       dict(UIDeviceFamily=[1]), dict(CFBundleVersion='1'), dict(CFBundleShortVersionString='0.1.0')]:
+                       dict(UIDeviceFamily=[1]), dict(MinimumOSVersion='17.0'), dict(DTSDKName='iphoneos26.5'),
+                       dict(DTXcode='2660'), dict(CFBundleVersion='1'), dict(CFBundleShortVersionString='0.1.0')]:
             with self.subTest(change=change), self.assertRaises(ci.Failure):
                 self.package('standard', 'com.spy.auraliva', 'AppIcon', 'Auraliva', **change)
 
@@ -142,6 +143,7 @@ class ProjectTests(unittest.TestCase):
     def test_default_identity_and_localized_name(self):
         project = (ROOT / 'project.yml').read_text()
         self.assertTrue(project.startswith('name: Auraliva\n'))
+        self.assertIn("iOS: '27.0'", project)
         for value in ['PRODUCT_BUNDLE_IDENTIFIER: com.spy.auraliva', 'ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon',
                       'INFOPLIST_KEY_CFBundleDisplayName: Auraliva', 'CFBundleDisplayName: Auraliva',
                       'CFBundleVersion: $(CURRENT_PROJECT_VERSION)', 'CFBundleShortVersionString: $(MARKETING_VERSION)']:
@@ -242,6 +244,7 @@ class WorkflowTests(unittest.TestCase):
             self.assertNotRegex(text, r'(?m)^  (?:push|schedule|pull_request|workflow_run):')
             self.assertNotIn(': write', text)
             self.assertIn('persist-credentials: false', text)
+            self.assertIn('runs-on: xcode-27', text)
             if path.name == 'minidisc.yml':
                 self.assertIn('\npermissions: {}\n', text)
             else:

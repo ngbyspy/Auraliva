@@ -1,4 +1,10 @@
-## 0.4.0（开发中）
+## 0.5.0（开发中）
+
+### 改进
+
+- Auraliva 最低系统版本调整为 iOS / iPadOS 27.0。0.4.0 的首包体验基线保留在 `auraliva-v0.4.0`（9dd558e）。
+
+## 0.4.0（首包基线）
 
 2026-12-27 · Auraliva 初始化。记录[技术摸底](docs/auraliva-phase-one.md)和[构建基线](docs/auraliva-baseline.md)，确定中英文、快速启动、Release 未签名 IPA 和 Sideloadly 安装方案，保存用户提供的[日常版](docs/assets/Auraliva.png)与[测试版](docs/assets/Auraliva-Dev.png)图标。README 中鸣谢 LosslessPlayer。
 

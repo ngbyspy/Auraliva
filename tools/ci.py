@@ -124,23 +124,21 @@ def describe(plan, title):
 # ---- simulator tests ------------------------------------------------------
 
 def prepare(simulator=True):
-    """Pin the newest Xcode 26, generate the project and (for tests) boot one iPhone simulator."""
-    apps = sorted(Path('/Applications').glob('Xcode_26*.app'), key=lambda p: [
-        int(n) for n in re.findall(r'\d+', p.name)])
-    if not apps:
-        raise Failure('执行机上没有 Xcode 26')
-    run(['sudo', 'xcode-select', '-s', str(apps[-1])])
-    run(['xcodebuild', '-version'])
+    """Use the stable default of GitHub's xcode-27 image, including its simulator runtimes."""
+    version = subprocess.check_output(['xcodebuild', '-version'], text=True)
+    print(version, flush=True)
+    if not re.match(r'Xcode 27(?:\.|\s)', version):
+        raise Failure('请在 xcode-27 执行机上选择 Xcode 27')
     if not shutil.which('xcodegen'):
         run(['brew', 'install', 'xcodegen'], env=dict(os.environ, HOMEBREW_NO_AUTO_UPDATE='1'))
     run(['xcodegen', 'generate'])
     if not simulator:
         return None
     data = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', 'devices', 'available', '--json']))
-    devices = [d for runtime, items in data['devices'].items() if 'iOS-26' in runtime
+    devices = [d for runtime, items in data['devices'].items() if 'iOS-27' in runtime
                for d in items if 'iPhone' in d['name']]
     if not devices:
-        raise Failure('没有可用的 iOS 26 iPhone 模拟器')
+        raise Failure('没有可用的 iOS 27 iPhone 模拟器')
     udid = sorted(devices, key=lambda d: d['name'])[0]['udid']
     subprocess.run(['xcrun', 'simctl', 'boot', udid], capture_output=True)
     run(['xcrun', 'simctl', 'bootstatus', udid, '-b'], timeout=8 * 60)
@@ -259,9 +257,9 @@ def build_ipa(build, channel):
         'iPhoneOS': 'iPhoneOS' in info['CFBundleSupportedPlatforms'],
         'audio background': 'audio' in info.get('UIBackgroundModes', []),
         'icon': info['CFBundleIcons']['CFBundlePrimaryIcon']['CFBundleIconName'] == icon,
-        'SDK 26': str(info['DTSDKName']).startswith('iphoneos26'),
-        'Xcode 26': str(info['DTXcode']).startswith('26'),
-        'iOS 17': info['MinimumOSVersion'] == '17.0',
+        'SDK 27': str(info['DTSDKName']).startswith('iphoneos27.'),
+        'Xcode 27': str(info['DTXcode']).startswith('27'),
+        'iOS 27': info['MinimumOSVersion'] == '27.0',
         'build': str(info['CFBundleVersion']) == str(build),
         'ProMotion enabled': info.get('CADisableMinimumFrameDurationOnPhone') is True,
     }
