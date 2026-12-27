@@ -49,7 +49,7 @@ MAPPING = {
     "App/GaplessPlayback.swift": (PLAYBACK | PLAYER_INTEGRATION, False),
     "App/AudioPath.swift": (PLAYBACK | PLAYER_INTEGRATION, False),
     "App/PlayerStore.swift": (PLAYBACK | PLAYER_INTEGRATION, False),
-    "App/LibraryStore.swift": (LIBRARY, False),
+    "App/LibraryStore.swift": (LIBRARY | {"MusicBrainzTests"}, False),
     # AudioScanner also owns relativePath (PlaybackQueueTests), tags and covers.
     "App/AudioScanner.swift": (LIBRARY | {"PlaybackQueueTests", "ArtistTagTests"}, False),
     "App/FLACComments.swift": (LIBRARY | {"ArtistTagTests"}, False),
@@ -81,7 +81,7 @@ MAPPING = {
     # These views delegate model behavior; retain the relevant model coverage.
     "App/CollectionPage.swift": (LIBRARY | {"PlaybackQueueTests", "SearchResultsTests"}, True),
     "App/PlaylistArtworkEditor.swift": ({"PlaylistManagementTests", "FolderPlaylistTests"}, True),
-    "App/SourcesView.swift": ({"FolderScanTests", "FolderPlaylistTests"}, True),
+    "App/SourcesView.swift": ({"FolderScanTests", "FolderPlaylistTests", "MusicBrainzTests"}, True),
     "App/SearchTabReselect.swift": ({"SearchResultsTests"}, True),
     "App/ScreenshotFixture.swift": (LIBRARY | PLAYBACK, True),
     "App/AuralivaApp.swift": (LIBRARY | PLAYBACK, True),

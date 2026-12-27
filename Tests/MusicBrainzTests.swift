@@ -466,11 +466,21 @@ final class MusicBrainzTests: XCTestCase {
     }
 
     @MainActor
-    private func makeLibrary(tracks: [Track], root: URL) throws -> LibraryStore {
+    private func lookupPreferences(_ choice: Bool?) throws -> UserDefaults {
+        let suite = "auraliva.tests.lookup." + UUID().uuidString
+        let preferences = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        if let choice { preferences.set(choice, forKey: LibraryStore.albumLookupKey) }
+        return preferences
+    }
+
+    @MainActor
+    private func makeLibrary(tracks: [Track], root: URL, defaults: UserDefaults? = nil) throws -> LibraryStore {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         var snapshot = LibrarySnapshot(); snapshot.tracks = tracks
         try JSONEncoder().encode(snapshot).write(to: root.appendingPathComponent("library.json"))
-        return LibraryStore(root: root)
+        let preferences = try defaults ?? lookupPreferences(true)
+        return LibraryStore(root: root, defaults: preferences)
     }
 
     func testAutomaticAlbumPrefersOfficialStudioAlbumAndNeverGuesses() throws {
@@ -589,15 +599,30 @@ final class MusicBrainzTests: XCTestCase {
     }
 
     @MainActor
+    func testFreshInstallOnlyQueriesAfterOptIn() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let defaults = try lookupPreferences(nil)
+        var track = localTrack(); track.album = "未知专辑"
+        let library = try makeLibrary(tracks: [track], root: root, defaults: defaults)
+        MusicBrainzProtocol.configure { _ in .init(error: URLError(.notConnectedToInternet)) }
+        XCTAssertFalse(LibraryStore.defaultAlbumLookup)
+        library.startAlbumLookup(client: client)
+        XCTAssertNil(library.albumLookupJob)
+        await library.lookUpAlbums(client: client)
+        XCTAssertTrue(MusicBrainzProtocol.requests.isEmpty)
+        defaults.set(true, forKey: LibraryStore.albumLookupKey)
+        library.startAlbumLookup(client: client)
+        await library.albumLookupJob?.value
+        XCTAssertFalse(MusicBrainzProtocol.requests.isEmpty)
+    }
+
+    @MainActor
     func testSwitchedOffLookupSendsNothing() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer {
-            try? FileManager.default.removeItem(at: root)
-            UserDefaults.standard.removeObject(forKey: LibraryStore.albumLookupKey)
-        }
+        defer { try? FileManager.default.removeItem(at: root) }
         var track = localTrack(); track.album = "未知专辑"
-        let library = try makeLibrary(tracks: [track], root: root)
-        UserDefaults.standard.set(false, forKey: LibraryStore.albumLookupKey)
+        let library = try makeLibrary(tracks: [track], root: root, defaults: lookupPreferences(false))
         await library.lookUpAlbums(client: client)
         XCTAssertTrue(MusicBrainzProtocol.requests.isEmpty)
         XCTAssertNil(library.tracks.first?.albumLookedUp, "Turning it back on still looks the song up")
@@ -729,7 +754,7 @@ final class MusicBrainzTests: XCTestCase {
             default: return .init(data: search)
             }
         }
-        let library = LibraryStore(root: root)
+        let library = LibraryStore(root: root, defaults: try lookupPreferences(true))
         // Launch order: the lookup finds nothing to ask before the migration re-reads the file.
         library.startAlbumLookup(client: client)
         await library.albumLookupJob?.value

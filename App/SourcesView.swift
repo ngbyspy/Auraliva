@@ -7,7 +7,7 @@ struct SourcesView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var choosing = false
     @State private var removing: MusicFolder?
-    @AppStorage(LibraryStore.albumLookupKey) private var albumLookup = true
+    @AppStorage(LibraryStore.albumLookupKey) private var albumLookup = LibraryStore.defaultAlbumLookup
     var body: some View {
         NavigationStack {
             List {

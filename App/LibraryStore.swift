@@ -105,7 +105,8 @@ final class LibraryStore: ObservableObject {
             .sorted { ($0.lastPlayed ?? .distantPast) > ($1.lastPlayed ?? .distantPast) }
     }
 
-    init(root: URL? = nil) {
+    init(root: URL? = nil, defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         self.root = root ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Music", isDirectory: true)
         self.scanner = AudioScanner(root: self.root)
@@ -263,13 +264,15 @@ final class LibraryStore: ObservableObject {
         return true
     }
 
-    /// The 自动补全专辑与封面 switch in 音乐文件夹. On unless the user turned it off.
+    /// Only an explicit preference enables automatic metadata requests.
+    private let defaults: UserDefaults
     static let albumLookupKey = "autoAlbumLookup"
+    static let defaultAlbumLookup = false
     /// Bumped when matching improves, so songs looked up under older rules are asked once more.
     /// 2: traditional and simplified Chinese match. 3: covers from Apple's catalog.
     static let albumLookupRules = 3
     private var albumLookupEnabled: Bool {
-        UserDefaults.standard.object(forKey: Self.albumLookupKey) as? Bool ?? true
+        defaults.object(forKey: Self.albumLookupKey) as? Bool ?? Self.defaultAlbumLookup
     }
 
     /// Starts the background lookup unless one is already running; a running
@@ -310,7 +313,9 @@ final class LibraryStore: ObservableObject {
             while importing {
                 do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
             }
-            guard let track = nextAlbumLookup(skipping: skipped) else { return }
+            // An import can outlast the user's choice to turn lookup off.
+            guard !Task.isCancelled, albumLookupEnabled,
+                  let track = nextAlbumLookup(skipping: skipped) else { return }
             let lookup = await lookUp(track, client: client, skipping: skipped)
             if lookup.offline { return }
             if !lookup.complete { skipped.formUnion([track.id.uuidString, lookup.updated.albumID]) }

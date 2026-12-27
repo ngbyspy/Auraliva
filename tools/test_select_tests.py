@@ -16,6 +16,10 @@ FULL = ["-only-testing:AuralivaTests"]
 
 
 class SelectionTests(unittest.TestCase):
+    def test_automatic_lookup_guard_and_settings_keep_opt_in_coverage(self):
+        for path in ('App/LibraryStore.swift', 'App/SourcesView.swift'):
+            self.assertIn('-only-testing:AuralivaTests/MusicBrainzTests', select_tests([path])['only_testing'])
+
     def test_engine_keeps_playback_and_player_integration_without_screenshots(self):
         result = select_tests(["App/EnginePlayer.swift"])
         self.assertFalse(result["full"])
