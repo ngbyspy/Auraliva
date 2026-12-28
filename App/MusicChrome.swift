@@ -12,8 +12,8 @@ enum CollectionTransport: String, CaseIterable, Hashable {
 
     var title: String {
         switch self {
-        case .playFromStart: return "播放"
-        case .shufflePlay: return "随机播放"
+        case .playFromStart: return appText("播放")
+        case .shufflePlay: return appText("随机播放")
         }
     }
 
@@ -33,14 +33,14 @@ struct SongMenuModel: Equatable {
     var hasLyrics: Bool
     var inPlaylist = false
 
-    var favoriteTitle: String { favorite ? "取消收藏" : "收藏" }
+    var favoriteTitle: String { favorite ? appText("取消收藏") : appText("设为收藏") }
     var includesLyrics: Bool { hasLyrics }
     var includesPlaylistExtras: Bool { inPlaylist }
 
-    static let baseTitles = [
-        "收藏", "添加到歌单", "下一首播放", "稍后播放",
-        "前往专辑", "前往艺术家", "查看完整歌词", "从资料库中删除"
-    ]
+    static var baseTitles: [String] { [
+        appText("设为收藏"), appText("添加到歌单"), appText("下一首播放"), appText("稍后播放"),
+        appText("前往专辑"), appText("前往艺术家"), appText("查看完整歌词"), appText("从资料库中删除")
+    ] }
 }
 
 struct MenuAction: Identifiable {
@@ -73,44 +73,44 @@ enum SongMenuCatalog {
             inPlaylist: handlers.removeFromPlaylist != nil || handlers.setCover != nil
         )
         var navigation = [
-            MenuAction(id: "album", title: "前往专辑", symbol: "music.note") { handlers.album(track) },
-            MenuAction(id: "artist", title: "前往艺术家", symbol: "music.mic") { handlers.artist(track) }
+            MenuAction(id: "album", title: appText("前往专辑"), symbol: "music.note") { handlers.album(track) },
+            MenuAction(id: "artist", title: appText("前往艺术家"), symbol: "music.mic") { handlers.artist(track) }
         ]
         if let identify = handlers.identify {
-            navigation.append(MenuAction(id: "identify", title: "识别专辑信息", symbol: "magnifyingglass") { identify(track) })
+            navigation.append(MenuAction(id: "identify", title: appText("识别专辑信息"), symbol: "magnifyingglass") { identify(track) })
         }
         // Only a song still showing the placeholder, so a right cover is never replaced.
         if let updateCover = handlers.updateCover, track.artworkFilename == nil {
-            navigation.append(MenuAction(id: "update-cover", title: "更新封面", symbol: "photo.badge.arrow.down") { updateCover(track) })
+            navigation.append(MenuAction(id: "update-cover", title: appText("更新封面"), symbol: "photo.badge.arrow.down") { updateCover(track) })
         }
         if model.includesLyrics {
-            navigation.append(MenuAction(id: "lyrics", title: "查看完整歌词", symbol: "quote.bubble") { handlers.lyrics(track) })
+            navigation.append(MenuAction(id: "lyrics", title: appText("查看完整歌词"), symbol: "quote.bubble") { handlers.lyrics(track) })
         }
         var groups = [
             MenuGroup(id: "favorite", entries: [
                 MenuAction(id: "favorite", title: model.favoriteTitle, symbol: track.favorite ? "star.fill" : "star") { handlers.favorite(track) }
             ]),
             MenuGroup(id: "playlist", entries: [
-                MenuAction(id: "add-playlist", title: "添加到歌单", symbol: "text.badge.plus") { handlers.playlist(track) }
+                MenuAction(id: "add-playlist", title: appText("添加到歌单"), symbol: "text.badge.plus") { handlers.playlist(track) }
             ]),
             MenuGroup(id: "queue", entries: [
-                MenuAction(id: "next", title: "下一首播放", symbol: "text.insert") { handlers.playNext(track) },
-                MenuAction(id: "later", title: "稍后播放", symbol: "text.append") { handlers.addToQueue(track) }
+                MenuAction(id: "next", title: appText("下一首播放"), symbol: "text.insert") { handlers.playNext(track) },
+                MenuAction(id: "later", title: appText("稍后播放"), symbol: "text.append") { handlers.addToQueue(track) }
             ]),
             MenuGroup(id: "go", entries: navigation)
         ]
         if model.includesPlaylistExtras {
             var extras: [MenuAction] = []
             if let setCover = handlers.setCover {
-                extras.append(MenuAction(id: "cover", title: "设为歌单封面", symbol: "photo") { setCover(track) })
+                extras.append(MenuAction(id: "cover", title: appText("设为歌单封面"), symbol: "photo") { setCover(track) })
             }
             if let remove = handlers.removeFromPlaylist {
-                extras.append(MenuAction(id: "remove", title: "从歌单中移除", symbol: "minus.circle") { remove(track) })
+                extras.append(MenuAction(id: "remove", title: appText("从歌单中移除"), symbol: "minus.circle") { remove(track) })
             }
             groups.append(MenuGroup(id: "membership", entries: extras))
         }
         groups.append(MenuGroup(id: "delete", entries: [
-            MenuAction(id: "delete", title: "从资料库中删除", symbol: "trash", role: .destructive) { handlers.delete(track) }
+            MenuAction(id: "delete", title: appText("从资料库中删除"), symbol: "trash", role: .destructive) { handlers.delete(track) }
         ]))
         return groups
     }
@@ -169,6 +169,7 @@ struct ImportCommands {
     var newPlaylist: () -> Void
     var importPlaylist: () -> Void
     var showFolders: () -> Void
+    var showSettings: () -> Void
     var folderPlaylists: (() -> Void)? = nil
 }
 
@@ -341,7 +342,7 @@ struct SongRow: View, Equatable {
                     .lineLimit(1)
                     .foregroundStyle(current ? emphasis : Color.primary)
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: current)
-                Text(track.available ? track.artist : "文件已失效 · 请重新扫描")
+                Text(track.available ? displayedArtist(track.artist) : appText("文件已失效 · 请重新扫描"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -371,8 +372,9 @@ struct SongRow: View, Equatable {
         .contentShape(Rectangle())
         .opacity(track.available ? 1 : 0.5)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(current ? "\(track.title)，\(track.artist)，正在播放" : "\(track.title)，\(track.artist)")
-        .accessibilityValue(track.hasLyrics ? "有歌词" : "")
+        .accessibilityLabel(current ? appText("%@，%@，正在播放", track.title, displayedArtist(track.artist))
+                            : appText("%@，%@", track.title, displayedArtist(track.artist)))
+        .accessibilityValue(track.hasLyrics ? appText("有歌词") : "")
     }
 
     static func separatorInset(showsIndex: Bool) -> CGFloat {
@@ -389,7 +391,7 @@ struct SongMenuPreview: View {
             ArtworkView(track: track, root: root, size: 72)
             VStack(alignment: .leading, spacing: 3) {
                 Text(track.title).font(.headline).foregroundStyle(.primary).lineLimit(2)
-                Text(track.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                Text(displayedArtist(track.artist)).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 HStack(spacing: 2) {
                     Text(track.albumTitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                     Image(systemName: "chevron.right")
@@ -483,14 +485,15 @@ struct MediaPreview: View {
 
 func importMenuGroup(_ commands: ImportCommands) -> MenuGroup {
     var entries = [
-        MenuAction(id: "folder", title: "添加音乐文件夹", symbol: "folder.badge.plus", action: commands.addFolder),
-        MenuAction(id: "files", title: "导入音乐文件", symbol: "square.and.arrow.down", action: commands.addFiles),
-        MenuAction(id: "new", title: "新建歌单", symbol: "music.note.list", action: commands.newPlaylist),
-        MenuAction(id: "playlist", title: "导入播放列表", symbol: "list.bullet.rectangle", action: commands.importPlaylist),
-        MenuAction(id: "manage", title: "管理文件夹", symbol: "folder", action: commands.showFolders)
+        MenuAction(id: "folder", title: appText("添加音乐文件夹"), symbol: "folder.badge.plus", action: commands.addFolder),
+        MenuAction(id: "files", title: appText("导入音乐文件"), symbol: "square.and.arrow.down", action: commands.addFiles),
+        MenuAction(id: "new", title: appText("新建歌单"), symbol: "music.note.list", action: commands.newPlaylist),
+        MenuAction(id: "playlist", title: appText("导入播放列表"), symbol: "list.bullet.rectangle", action: commands.importPlaylist),
+        MenuAction(id: "manage", title: appText("管理文件夹"), symbol: "folder", action: commands.showFolders),
+        MenuAction(id: "settings", title: appText("设置"), symbol: "gearshape", action: commands.showSettings)
     ]
     if let action = commands.folderPlaylists {
-        entries.insert(MenuAction(id: "folder-playlists", title: "从文件夹创建歌单", symbol: "folder.badge.plus", action: action), at: 1)
+        entries.insert(MenuAction(id: "folder-playlists", title: appText("从文件夹创建歌单"), symbol: "folder.badge.plus", action: action), at: 1)
     }
     return MenuGroup(id: "import", entries: entries)
 }

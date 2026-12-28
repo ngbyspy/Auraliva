@@ -1,0 +1,60 @@
+--- a/Sources/FrontAMPlayer/Shared/PlayerContracts.swift
++++ b/Sources/FrontAMPlayer/Shared/PlayerContracts.swift
+@@ -287,0 +288 @@
++    func playLyric(trackID: String, generation: UInt64, at seconds: Double)
+@@ -408,0 +410,3 @@
++    func playLyric(trackID: String, generation: UInt64, at seconds: Double) {
++        source.playLyric(trackID: trackID, generation: generation, at: seconds)
++    }
+--- a/Sources/FrontAMPlayer/NowPlaying/NowPlayingLyricsPage.swift
++++ b/Sources/FrontAMPlayer/NowPlaying/NowPlayingLyricsPage.swift
+@@ -159 +159,3 @@
+-                        onSeek: { player.seekPresentedProgress(to: $0) },
++                        onSeek: { [id = player.currentTrack?.id, generation = player.playbackGeneration] seconds in
++                            if let id { player.playLyric(trackID: id, generation: generation, at: seconds) }
++                        },
+--- a/Sources/FrontAMPlayer/NowPlaying/NowPlayingAirPlayButton.swift
++++ b/Sources/FrontAMPlayer/NowPlaying/NowPlayingAirPlayButton.swift
+@@ -178,3 +178 @@
+-        let bluetoothName = bluetooth ? outputs[0].name : nil
+-        guard let bluetoothName, !identifiedRoute else { return }
+-        bluetoothReader.identify(routeID: newID, bluetoothName: bluetoothName)
++        // Auraliva uses system route metadata only.
+--- a/Sources/FrontAMPlayer/NowPlaying/NowPlayingQueuePage.swift
++++ b/Sources/FrontAMPlayer/NowPlaying/NowPlayingQueuePage.swift
+@@ -123,16 +122,0 @@
+-            modeButton(
+-                systemImage: "infinity",
+-                isSelected: player.isAutomaticContinuationEnabled && player.canAutomaticallyContinue,
+-                isEnabled: player.canAutomaticallyContinue,
+-                accessibilityLabel: player.isAutomaticContinuationEnabled ? "关闭心动模式" : "心动模式",
+-                action: player.toggleAutomaticContinuation
+-            )
+-
+-            modeButton(
+-                systemImage: "circle.lefthalf.filled.righthalf.striped.horizontal",
+-                isSelected: player.isCrossfadeEnabled,
+-                isEnabled: true,
+-                accessibilityLabel: "AutoMix 智能衔接",
+-                action: player.toggleCrossfade
+-            )
+-
+@@ -216,17 +200 @@
+-        HStack(spacing: 10) {
+-            pillButton(
+-                systemImage: "infinity",
+-                isSelected: player.isAutomaticContinuationEnabled && player.canAutomaticallyContinue,
+-                isEnabled: player.canAutomaticallyContinue,
+-                accessibilityLabel: player.isAutomaticContinuationEnabled ? "关闭心动模式" : "心动模式",
+-                action: player.toggleAutomaticContinuation
+-            )
+-
+-            pillButton(
+-                systemImage: "circle.lefthalf.filled.righthalf.striped.horizontal",
+-                isSelected: player.isCrossfadeEnabled,
+-                isEnabled: true,
+-                accessibilityLabel: "AutoMix 智能衔接",
+-                action: player.toggleCrossfade
+-            )
+-        }
++        EmptyView()

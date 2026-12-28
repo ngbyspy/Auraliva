@@ -1,12 +1,117 @@
 import XCTest
 import UIKit
 
+extension XCUIApplication {
+    func launchInChinese() {
+        launchArguments += ["-auralivaLanguage", "zh-Hans"]
+        launch()
+    }
+
+    var librarySearchTab: XCUIElement {
+        buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "搜索", "Search")).firstMatch
+    }
+
+    /// Tap a tab at its recorded frame center. On the iOS 27 simulator the
+    /// tab's accessibility activation point selects the neighbouring tab
+    /// (run 52265515136: tapping 收藏 opened 歌单, tapping 搜索 opened 收藏).
+    /// The recorded frame still matches the visible tab. A minimized tab bar
+    /// exposes only the selected tab and Search; tap the collapsed selected
+    /// tab once to expand it before looking for the requested tab.
+    func tapTab(_ button: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        if !button.exists {
+            let collapsed = tabBars.buttons.matching(NSPredicate(format: "value == %@", "Collapsed")).firstMatch
+            if collapsed.exists {
+                tapFrameCenter(collapsed, file: file, line: line)
+            }
+        }
+        XCTAssertTrue(button.exists, "Tab must exist", file: file, line: line)
+        tapFrameCenter(button, file: file, line: line)
+        XCTAssertTrue(button.isSelected, "Tapped the wrong tab: \(button.label)", file: file, line: line)
+    }
+
+    private func tapFrameCenter(_ element: XCUIElement, file: StaticString, line: UInt) {
+        let frame = element.frame
+        XCTAssertTrue(frame.origin.x.isFinite && frame.origin.y.isFinite
+                      && frame.width.isFinite && frame.height.isFinite
+                      && frame.width > 0 && frame.height > 0,
+                      "Element must have a finite, nonempty frame", file: file, line: line)
+        coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
+    }
+
+    /// Keep the original eight-second hit test. The subsequent single tap and
+    /// filtering both have to work; a nonempty accessibility frame is insufficient.
+    func tapSearchField(_ field: XCUIElement, _ message: String = "",
+                        file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(field.wait(for: \.isHittable, toEqual: true, timeout: 8),
+                      "\(message) \(field.debugDescription)", file: file, line: line)
+        tapFrameCenter(field, file: file, line: line)
+    }
+}
+
 final class GlassScreenshots: XCTestCase {
+    func testLanguageChangesAndPersistsFromSettings() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-screenshotMode", "-resetLanguageFixture"]
+        app.launch()
+        func chooseLanguage(more: String, settings: String, choice: String, done: String) {
+            let menu = app.buttons[more].firstMatch
+            XCTAssertTrue(menu.waitForExistence(timeout: 10))
+            menu.tap()
+            let entry = app.buttons[settings].firstMatch
+            XCTAssertTrue(entry.waitForExistence(timeout: 5))
+            entry.tap()
+            let picker = app.descendants(matching: .any)["settings.language"].firstMatch
+            XCTAssertTrue(picker.waitForExistence(timeout: 5))
+            picker.tap()
+            app.buttons[choice].firstMatch.tap()
+            let close = app.buttons[done].firstMatch
+            XCTAssertTrue(close.waitForExistence(timeout: 5))
+            close.tap()
+        }
+        XCTAssertTrue(app.buttons["Songs"].waitForExistence(timeout: 20))
+        chooseLanguage(more: "More", settings: "Settings", choice: "简体中文", done: "完成")
+        XCTAssertTrue(app.buttons["歌曲"].waitForExistence(timeout: 5))
+        app.terminate()
+        app.launchArguments = ["-screenshotMode"]
+        app.launch()
+        XCTAssertTrue(app.buttons["歌曲"].waitForExistence(timeout: 20))
+        chooseLanguage(more: "更多", settings: "设置", choice: "English", done: "Done")
+        XCTAssertTrue(app.buttons["Songs"].waitForExistence(timeout: 5))
+    }
+
+    func testSearchBarSwitchKeepsSettingsRowInPlace() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-screenshotMode"]
+        app.launchInChinese()
+        let menu = app.buttons["更多"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 20))
+        menu.tap()
+        let settings = app.buttons["设置"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        settings.tap()
+        let toggle = app.switches["settings.newSearchBar"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        if !toggle.isHittable { app.swipeUp() }
+        XCTAssertTrue(toggle.isHittable)
+        let before = toggle.frame
+        let initial = try XCTUnwrap(toggle.value as? String)
+        XCTAssertTrue(initial == "0" || initial == "1")
+        for value in [initial == "0" ? "1" : "0", initial] {
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+            XCTAssertEqual(toggle.value as? String, value)
+            XCTAssertEqual(toggle.frame.minY, before.minY, accuracy: 1)
+            XCTAssertEqual(toggle.frame.height, before.height, accuracy: 1)
+        }
+    }
+
     func testSongsSearchFiltersPlaybackAndClears() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode", "-searchScreenshotLibrary"]
-        app.launch()
+        app.launchInChinese()
         let songs = app.buttons["歌曲"]
         XCTAssertTrue(songs.waitForExistence(timeout: 20))
         songs.tap()
@@ -17,8 +122,7 @@ final class GlassScreenshots: XCTestCase {
         save("songs-search-pulled-down")
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 8))
-        assertHittable(search, "Pulling down must reveal the songs search field")
-        search.tap()
+        app.tapSearchField(search, "Pulling down must reveal the songs search field")
         let query = "stare  ONErepublic"
         search.typeText(query)
         XCTAssertTrue(list.staticTexts["Stop and Stare"].waitForExistence(timeout: 5))
@@ -42,12 +146,21 @@ final class GlassScreenshots: XCTestCase {
     }
 
     func testGlobalSearchOpensPlaylistAndSearchesItsMembers() throws {
+        try checkPlaylistSearchFromGlobalTab(newSearch: false)
+    }
+
+    func testGlobalSearchOpensPlaylistWithFrontAMSearch() throws {
+        try checkPlaylistSearchFromGlobalTab(newSearch: true)
+    }
+
+    private func checkPlaylistSearchFromGlobalTab(newSearch: Bool) throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-screenshotMode", "-searchScreenshotLibrary"]
-        app.launch()
-        XCTAssertTrue(app.tabBars.buttons["搜索"].waitForExistence(timeout: 20))
-        app.tabBars.buttons["搜索"].tap()
+        app.launchArguments = ["-screenshotMode", "-searchScreenshotLibrary",
+                               "-frontSearchBarEnabled", newSearch ? "YES" : "NO"]
+        app.launchInChinese()
+        XCTAssertTrue(app.librarySearchTab.waitForExistence(timeout: 20))
+        app.tapTab(app.librarySearchTab)
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 8))
         search.tap()
@@ -57,12 +170,13 @@ final class GlassScreenshots: XCTestCase {
         playlist.tap()
         let detail = app.descendants(matching: .any)["playlist-detail"]
         XCTAssertTrue(detail.waitForExistence(timeout: 8))
-        save("playlist-search-at-rest")
+        let prefix = newSearch ? "front-" : ""
+        save(prefix + "playlist-search-at-rest")
         detail.swipeDown()
-        save("playlist-search-pulled-down")
+        save(prefix + "playlist-search-pulled-down")
         let pageSearch = app.searchFields.firstMatch
-        assertHittable(pageSearch, "Pulling down must reveal the playlist search field")
-        pageSearch.tap()
+        app.tapSearchField(pageSearch, "Pulling down must reveal the playlist search field")
+        XCTAssertEqual(app.searchFields.count, 1)
         pageSearch.typeText("Mercy")
         XCTAssertTrue(detail.staticTexts["Mercy"].waitForExistence(timeout: 5))
         XCTAssertFalse(detail.staticTexts["Apologize"].exists)
@@ -75,17 +189,16 @@ final class GlassScreenshots: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode", "-searchScreenshotLibrary"]
-        app.launch()
+        app.launchInChinese()
         XCTAssertTrue(app.tabBars.buttons["收藏"].waitForExistence(timeout: 20))
-        app.tabBars.buttons["收藏"].tap()
+        app.tapTab(app.tabBars.buttons["收藏"])
         let list = app.descendants(matching: .any)["collection-list"]
         XCTAssertTrue(list.staticTexts["Apologize"].waitForExistence(timeout: 8))
         save("favorites-search-at-rest")
         list.swipeDown()
         save("favorites-search-pulled-down")
         let search = app.searchFields.firstMatch
-        assertHittable(search, "Pulling down must reveal the favorites search field")
-        search.tap()
+        app.tapSearchField(search, "Pulling down must reveal the favorites search field")
         search.typeText("Stop")
         XCTAssertTrue(list.descendants(matching: .any)["collection-search-empty"].waitForExistence(timeout: 5))
         XCTAssertFalse(list.staticTexts["Stop and Stare"].exists)
@@ -98,7 +211,7 @@ final class GlassScreenshots: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode", "-lyricsScreenshotLibrary"]
-        app.launch()
+        app.launchInChinese()
         let songs = app.buttons["歌曲"]
         XCTAssertTrue(songs.waitForExistence(timeout: 20))
         songs.tap()
@@ -117,7 +230,7 @@ final class GlassScreenshots: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode", "-lyricsScreenshotLibrary"]
-        app.launch()
+        app.launchInChinese()
         try tapMini(in: app)
         let player = app.descendants(matching: .any)["now-playing"]
         XCTAssertTrue(player.waitForExistence(timeout: 8))
@@ -146,7 +259,7 @@ final class GlassScreenshots: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode"]
-        app.launch()
+        app.launchInChinese()
         try swipeMiniOpen(in: app)
         app.buttons["收起播放器"].tap()
         // Exercise the same gesture again after ownership returns to the host.
@@ -157,7 +270,7 @@ final class GlassScreenshots: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode", "-scrollableScreenshotLibrary"]
-        app.launch()
+        app.launchInChinese()
         let songs = app.buttons["歌曲"]
         XCTAssertTrue(songs.waitForExistence(timeout: 20))
         songs.tap()
@@ -177,7 +290,7 @@ final class GlassScreenshots: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode"]
-        app.launch()
+        app.launchInChinese()
         let mini = try readyMini(in: app)
         let player = app.descendants(matching: .any)["now-playing"]
         XCTAssertTrue(mini.staticTexts["Apologize"].exists)
@@ -196,7 +309,7 @@ final class GlassScreenshots: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode"]
-        app.launch()
+        app.launchInChinese()
         try tapMini(in: app)
         let player = app.descendants(matching: .any)["now-playing"]
         XCTAssertTrue(player.waitForExistence(timeout: 8))
@@ -237,7 +350,7 @@ final class GlassScreenshots: XCTestCase {
     func testCaptureGlassScreens() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode"]
-        app.launch()
+        app.launchInChinese()
 
         XCTAssertTrue(app.descendants(matching: .any)["library-home"].waitForExistence(timeout: 20))
         // The fixture is six songs on one album: the Recently Added count
@@ -259,7 +372,7 @@ final class GlassScreenshots: XCTestCase {
         XCTAssertTrue(back.waitForExistence(timeout: 5))
         back.tap()
 
-        app.tabBars.buttons["歌单"].tap()
+        app.tapTab(app.tabBars.buttons["歌单"])
         let playlist = app.descendants(matching: .any)["playlist-深夜"]
         if !playlist.waitForExistence(timeout: 8) {
             app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "深夜")).firstMatch.tap()
@@ -287,7 +400,7 @@ final class GlassScreenshots: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode"]
-        app.launch()
+        app.launchInChinese()
         try tapMini(in: app)
         XCTAssertTrue(app.descendants(matching: .any)["now-playing"].waitForExistence(timeout: 8))
         let progress = app.descendants(matching: .any)["playback-progress"]
@@ -356,7 +469,7 @@ final class GlassScreenshots: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode"]
-        app.launch()
+        app.launchInChinese()
         let mini = app.descendants(matching: .any)["mini-player"]
         XCTAssertTrue(mini.waitForExistence(timeout: 20))
         // Cover coordinates target the actual image, not just the page margin.
@@ -406,7 +519,7 @@ final class GlassScreenshots: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode"]
-        app.launch()
+        app.launchInChinese()
         try tapMini(in: app)
         let player = app.descendants(matching: .any)["now-playing"]
         XCTAssertTrue(player.waitForExistence(timeout: 8))
@@ -428,7 +541,7 @@ final class GlassScreenshots: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode"]
-        app.launch()
+        app.launchInChinese()
         let lastClose = app.descendants(matching: .any)["player-last-close"]
         for (place, start) in [("artwork", CGVector(dx: 0.5, dy: 0.3)), ("grabber", nil)] {
             try tapMini(in: app)
@@ -442,6 +555,8 @@ final class GlassScreenshots: XCTestCase {
                        withVelocity: 1500, thenHoldForDuration: 0.3)
             _ = try readyMini(in: app)
             XCTAssertEqual(lastClose.value as? String, "跟手", "quick pull on the \(place)")
+            XCTAssertEqual(lastClose.frame.size, CGSize(width: 1, height: 1),
+                           "The close marker must not cover other accessibility targets")
         }
     }
 
@@ -450,7 +565,7 @@ final class GlassScreenshots: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode"]
-        app.launch()
+        app.launchInChinese()
         try tapMini(in: app)
         let player = app.descendants(matching: .any)["now-playing"]
         let settled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "已展开"),
@@ -473,7 +588,7 @@ final class GlassScreenshots: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode"]
-        app.launch()
+        app.launchInChinese()
         for (place, start) in [("artwork", CGVector(dx: 0.5, dy: 0.3)), ("grabber", nil)] {
             try tapMini(in: app)
             let handle = app.buttons["收起播放器"]
@@ -499,7 +614,7 @@ final class GlassScreenshots: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode"]
-        app.launch()
+        app.launchInChinese()
         try tapMini(in: app)
         let player = app.descendants(matching: .any)["now-playing"]
         XCTAssertTrue(player.waitForExistence(timeout: 8))
@@ -515,7 +630,7 @@ final class GlassScreenshots: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode"]
-        app.launch()
+        app.launchInChinese()
         try tapMini(in: app)
         let player = app.descendants(matching: .any)["now-playing"]
         XCTAssertTrue(player.waitForExistence(timeout: 8))
@@ -547,14 +662,14 @@ final class GlassScreenshots: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode"]
-        app.launch()
+        app.launchInChinese()
         let albums = app.buttons["专辑"]
         XCTAssertTrue(albums.waitForExistence(timeout: 20))
         albums.tap()
         let album = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "album-card-")).firstMatch
         XCTAssertTrue(album.waitForExistence(timeout: 8))
         try checkRepeatedCardReturn(app, cell: album, backTitle: "专辑")
-        app.tabBars.buttons["歌单"].tap()
+        app.tapTab(app.tabBars.buttons["歌单"])
         let playlist = app.buttons["playlist-深夜"]
         XCTAssertTrue(playlist.waitForExistence(timeout: 8))
         try checkRepeatedCardReturn(app, cell: playlist, backTitle: "歌单")
@@ -566,8 +681,7 @@ final class GlassScreenshots: XCTestCase {
             cell.tap()
             let back = app.navigationBars.buttons[backTitle]
             XCTAssertTrue(back.waitForExistence(timeout: 8))
-            let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: back)
-            wait(for: [hittable], timeout: 8)
+            XCTAssertTrue(back.wait(for: \.isHittable, toEqual: true, timeout: 8), back.debugDescription)
             assertHittable(app.tabBars.buttons["歌单"], "Playlist tab must be hittable after card return")
             let mini = try readyMiniFrame(in: app)
             XCTAssertTrue(mini.element.exists)
@@ -598,7 +712,7 @@ final class GlassScreenshots: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode"]
-        app.launch()
+        app.launchInChinese()
         let albums = app.buttons["专辑"]
         XCTAssertTrue(albums.waitForExistence(timeout: 20))
         albums.tap()
@@ -614,7 +728,7 @@ final class GlassScreenshots: XCTestCase {
         save("album-scrolled-continuity")
         try assertCollectionBackground(albumList)
         app.navigationBars.buttons["专辑"].tap()
-        app.tabBars.buttons["歌单"].tap()
+        app.tapTab(app.tabBars.buttons["歌单"])
         let playlist = app.descendants(matching: .any)["playlist-深夜"]
         XCTAssertTrue(playlist.waitForExistence(timeout: 8))
         playlist.tap()
@@ -629,10 +743,11 @@ final class GlassScreenshots: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode"]
-        app.launch()
+        app.launchInChinese()
         _ = try readyMini(in: app)
         for (tab, name) in [("收藏", "favorites-glass"), ("搜索", "search-glass")] {
-            app.tabBars.buttons[tab].tap()
+            let button = tab == "搜索" ? app.librarySearchTab : app.tabBars.buttons[tab]
+            app.tapTab(button)
             let mini = try readyMini(in: app)
             let freshMini = try readySettledMini(in: app)
             assertMiniIsHittable(freshMini)
@@ -652,7 +767,7 @@ final class GlassScreenshots: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode", "-scrollableScreenshotLibrary", "-AppleInterfaceStyle", appearance]
-        app.launch()
+        app.launchInChinese()
         defer { app.terminate() }
         let songs = app.buttons["歌曲"]
         XCTAssertTrue(songs.waitForExistence(timeout: 20))
@@ -724,9 +839,7 @@ final class GlassScreenshots: XCTestCase {
         // cannot reveal material transmission; device checks use varied content.
     }
 
-    /// "Hittable within the file's existing 8 s budget" for ordinary
-    /// elements. A predicate wait does not shield an invalidated AX node
-    /// from being recorded as a failure; the mini uses assertMiniIsHittable.
+    /// Hittable within the original eight-second budget.
     private func assertHittable(_ element: XCUIElement, _ message: String = "",
                                 file: StaticString = #filePath, line: UInt = #line) {
         let hittable = XCTNSPredicateExpectation(
@@ -735,39 +848,14 @@ final class GlassScreenshots: XCTestCase {
                        message, file: file, line: line)
     }
 
-    /// True while `assertMiniIsHittable` probes; see `record(_:)`.
-    private var probingMini = false
-    private var miniProbeFaulted = false
-
-    /// While the bottom accessory re-hosts the mini (after a detail card's
-    /// back navigation it flips between 48 and 56 pt), its AX node is
-    /// invalidated: the frame read fails with kAXErrorInvalidUIElement and
-    /// comes back {inf, inf}. XCTest records that as "Failed to determine
-    /// hittability", even inside a predicate wait, 1.5 s after a settled
-    /// frame (run 41137504605). During a probe that issue means "not yet";
-    /// every other issue is recorded as usual.
-    override func record(_ issue: XCTIssue) {
-        if probingMini, issue.compactDescription.contains("Failed to determine hittability of \"mini-player\"") {
-            miniProbeFaulted = true
-            return
-        }
-        super.record(issue)
-    }
-
-    /// Hittable within 8 s, as before; a probe that hits an invalidated
-    /// node is retried instead of failing the test.
+    /// "mini-player" is an accessibility container (.contain). Its child,
+    /// not the grouping node, owns the action that presents the player.
     private func assertMiniIsHittable(_ mini: XCUIElement, _ message: String = "",
                                       file: StaticString = #filePath, line: UInt = #line) {
-        let deadline = ProcessInfo.processInfo.systemUptime + 8
-        repeat {
-            probingMini = true
-            miniProbeFaulted = false
-            let hittable = mini.isHittable
-            probingMini = false
-            if hittable && !miniProbeFaulted { return }
-            Thread.sleep(forTimeInterval: 0.25)
-        } while ProcessInfo.processInfo.systemUptime < deadline
-        XCTFail(message.isEmpty ? "Mini player must be hittable" : message, file: file, line: line)
+        let open = mini.buttons["mini-player-open"]
+        XCTAssertTrue(open.wait(for: \.isHittable, toEqual: true, timeout: 8),
+                      "\(message) \(mini.debugDescription)", file: file, line: line)
+        XCTAssertTrue(mini.frame.intersects(open.frame), file: file, line: line)
     }
 
     /// The native accessory can exist before XCTest exports its screen frame.

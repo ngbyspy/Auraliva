@@ -7,7 +7,14 @@ struct SourcesView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var choosing = false
     @State private var removing: MusicFolder?
-    @AppStorage(LibraryStore.albumLookupKey) private var albumLookup = true
+    private var scanProgress: some View {
+        Section("正在扫描") {
+            ProgressView(value: library.progress)
+            Text(library.progressText).font(.caption)
+            Button("取消扫描", role: .cancel) { library.cancelScan() }
+        }
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -19,7 +26,7 @@ struct SourcesView: View {
                         Label(folder.name, systemImage: "folder.fill").font(.headline)
                         let songs = library.tracks.filter { $0.folderID == folder.id }
                         let missing = songs.filter { !$0.available }
-                        Text("\(songs.count) 首歌曲 · \(missing.count) 首失效").font(.caption).foregroundStyle(.secondary)
+                        Text(appText("%@ 首歌曲 · %@ 首失效", "\(songs.count)", "\(missing.count)")).font(.caption).foregroundStyle(.secondary)
                         if !missing.isEmpty {
                             NavigationLink {
                                 MissingTracksView(library: library, player: player, folderID: folder.id)
@@ -28,7 +35,7 @@ struct SourcesView: View {
                             }
                             .accessibilityIdentifier("missing-tracks-\(folder.id)")
                         }
-                        if let date = folder.lastScan { Text("上次扫描 \(date.formatted(date: .abbreviated, time: .shortened))").font(.caption).foregroundStyle(.secondary) }
+                        if let date = folder.lastScan { Text(appText("上次扫描 %@", "\(date.formatted(date: .abbreviated, time: .shortened))")).font(.caption).foregroundStyle(.secondary) }
                         if let error = folder.scanError { Text(error).font(.caption).foregroundStyle(.red) }
                         Button("按文件夹创建歌单", systemImage: "music.note.list") { library.createPlaylistsFromFolder(folder) }.disabled(library.importing)
                         Button("重新扫描", systemImage: "arrow.clockwise") { library.startScan(folder.id) }.disabled(library.importing)
@@ -36,19 +43,9 @@ struct SourcesView: View {
                     }
                 }
                 if library.importing {
-                    Section("正在扫描") {
-                        ProgressView(value: library.progress)
-                        Text(library.progressText).font(.caption)
-                        Button("取消扫描", role: .cancel) { library.cancelScan() }
-                    }
+                    scanProgress
                 }
                 if let summary = library.scanSummary { Section { Text(summary).font(.caption).foregroundStyle(.secondary) } }
-                Section {
-                    Toggle("自动补全专辑与封面", isOn: $albumLookup)
-                        .onChange(of: albumLookup) { _, on in if on { library.startAlbumLookup() } }
-                } footer: {
-                    Text("缺少专辑名或封面时，将标题、艺术家、专辑和时长发送至 musicbrainz.org 查询，封面依次向 coverartarchive.org、Apple Music（itunes.apple.com）和网易云音乐（music.163.com）查询，发送艺术家、专辑或歌名。只补空白，不改标题、艺术家和音频文件；查不到时以歌名作专辑名。")
-                }
                 Section {
                     Text("离线文件夹需保留在原位置。iCloud 或其他文件提供器可能先下载文件，授权失效时请移除后重新添加。扫描只在 App 内执行，不会后台持续监视文件变化。")
                         .font(.caption).foregroundStyle(.secondary)
@@ -113,7 +110,7 @@ struct MissingTracksView: View {
                 }
             }
         }
-        .confirmationDialog("移除这 \(tracks.count) 首失效歌曲？", isPresented: $confirming, titleVisibility: .visible) {
+        .confirmationDialog(appText("移除这 %@ 首失效歌曲？", "\(tracks.count)"), isPresented: $confirming, titleVisibility: .visible) {
             Button("移除", role: .destructive) { remove(tracks) }
             Button("取消", role: .cancel) {}
         } message: {

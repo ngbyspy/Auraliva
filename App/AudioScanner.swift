@@ -78,7 +78,7 @@ actor AudioScanner {
         for (index, file) in candidates.sorted(by: { $0.path < $1.path }).enumerated() {
             try Task.checkCancellation()
             guard let relative = Self.relativePath(for: file, in: scanRoot) else {
-                result.failures.append("\(file.lastPathComponent)：无法定位相对路径")
+                result.failures.append(appText("%@：无法定位相对路径", "\(file.lastPathComponent)"))
                 continue
             }
             result.seen.insert(relative)

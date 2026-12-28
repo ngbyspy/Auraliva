@@ -35,7 +35,7 @@ struct PlaylistArtworkEditor: View {
                     defer { loading = false }
                     do {
                         if let data = try await item.loadTransferable(type: Data.self), library.setPlaylistArtwork(data, for: playlist) { dismiss() }
-                    } catch { library.errorMessage = "图片读取失败：\(error.localizedDescription)" }
+                    } catch { library.errorMessage = appText("图片读取失败：%@", "\(error.localizedDescription)") }
                 }
             }
             .fileImporter(isPresented: $files, allowedContentTypes: [.image]) { result in
@@ -44,9 +44,9 @@ struct PlaylistArtworkEditor: View {
                     let scope = url.startAccessingSecurityScopedResource()
                     defer { if scope { url.stopAccessingSecurityScopedResource() } }
                     let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-                    guard size <= 20_000_000 else { library.errorMessage = "请选择 20MB 以内的图片。"; return }
+                    guard size <= 20_000_000 else { library.errorMessage = appText("请选择 20MB 以内的图片。"); return }
                     if library.setPlaylistArtwork(try Data(contentsOf: url), for: playlist) { dismiss() }
-                } catch { library.errorMessage = "图片读取失败：\(error.localizedDescription)" }
+                } catch { library.errorMessage = appText("图片读取失败：%@", "\(error.localizedDescription)") }
             }
         }
         .tint(MusicTheme.accent)

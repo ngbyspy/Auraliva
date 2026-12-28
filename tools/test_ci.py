@@ -30,6 +30,21 @@ class BuildNumberTests(unittest.TestCase):
         with github_env(GITHUB_RUN_NUMBER='42', GITHUB_RUN_ATTEMPT='2'):
             self.assertEqual(ci.build_number(), '42.2')
 
+    def test_dev_comparison_build_uses_explicit_branch_number(self):
+        for number in ('8.1', '9.1', '9.3', '10'):
+            with github_env(GITHUB_REF_NAME='build/auraliva-dev-' + number,
+                            GITHUB_RUN_NUMBER='17', GITHUB_RUN_ATTEMPT='1'):
+                self.assertEqual(ci.build_number('dev'), number)
+                self.assertEqual(ci.build_number('standard'), '17')
+                info = dict(CFBundleIdentifier='com.spy.auraliva.dev', CFBundleShortVersionString='0.5.0',
+                            CFBundleVersion=ci.build_number('dev'))
+                self.assertEqual(ci.ipa_filename(info), f'Auraliva-Dev-0.5.0-build{number}.ipa')
+            with github_env(GITHUB_REF_NAME='build/auraliva-dev-' + number,
+                            GITHUB_RUN_NUMBER='17', GITHUB_RUN_ATTEMPT='2'):
+                self.assertEqual(ci.build_number('dev'), number + '.2')
+        with github_env(GITHUB_REF_NAME='feat/auraliva-0.5.0', GITHUB_RUN_NUMBER='12', GITHUB_RUN_ATTEMPT='1'):
+            self.assertEqual(ci.build_number('dev'), '12')
+
     def test_invalid_numbers_rejected(self):
         for number, attempt in (('0', '1'), ('3', ''), ('', '1'), ('2', '1/a'), ('-1', '1')):
             with github_env(GITHUB_RUN_NUMBER=number, GITHUB_RUN_ATTEMPT=attempt):
@@ -59,7 +74,7 @@ class IPAPackagingTests(unittest.TestCase):
             ci.ipa_filename(dict(CFBundleIdentifier='example.app', CFBundleShortVersionString='0.4.0',
                                 CFBundleVersion='1'))
 
-    def package(self, channel, identifier, icon, prefix, **overrides):
+    def package(self, channel, identifier, icon, prefix, *, player_resources=None, **overrides):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / 'LICENSE').write_text('original license')
@@ -69,13 +84,18 @@ class IPAPackagingTests(unittest.TestCase):
             info = dict(CFBundleIdentifier=identifier, CFBundleSupportedPlatforms=['iPhoneOS'],
                         UIBackgroundModes=['audio'], UIDeviceFamily=[1, 2],
                         CFBundleIcons={'CFBundlePrimaryIcon': {'CFBundleIconName': icon}},
-                        DTSDKName='iphoneos26.6', DTXcode='2660', MinimumOSVersion='17.0',
+                        DTSDKName='iphoneos27.1', DTXcode='2710', MinimumOSVersion='27.0',
                         CFBundleShortVersionString='0.4.0', CFBundleVersion='180.1',
                         CFBundleExecutable='Auraliva', CFBundleDisplayName='Auraliva',
                         CADisableMinimumFrameDurationOnPhone=True)
             info.update(overrides)
             (product / 'Info.plist').write_bytes(plistlib.dumps(info))
             (product / 'Auraliva').write_bytes(b'fixture executable')
+            if player_resources is None:
+                player_resources = True
+            if player_resources:
+                for notice in ci.PLAYER_NOTICES:
+                    (product / notice).write_text('fixture')
             commands = []
 
             def fake_run(command, **kwargs):
@@ -88,6 +108,7 @@ class IPAPackagingTests(unittest.TestCase):
                     self.assertIn(f'PRODUCT_BUNDLE_IDENTIFIER={identifier}', command)
                     self.assertIn(f'ASSETCATALOG_COMPILER_APPICON_NAME={icon}', command)
                     self.assertIn('CURRENT_PROJECT_VERSION=180.1', command)
+                    self.assertEqual(ci.DIAGNOSTICS in command, channel == 'dev')
                 elif command[0] == 'ditto':
                     payload = Path(command[-2])
                     with zipfile.ZipFile(command[-1], 'w') as archive:
@@ -112,15 +133,70 @@ class IPAPackagingTests(unittest.TestCase):
     def test_dev_release(self):
         self.package('dev', 'com.spy.auraliva.dev', 'AppIconDev', 'Auraliva-Dev')
 
+    def test_frontam_notices_are_required_for_both_channels(self):
+        for channel, identifier, icon, prefix in [
+            ('standard', 'com.spy.auraliva', 'AppIcon', 'Auraliva'),
+            ('dev', 'com.spy.auraliva.dev', 'AppIconDev', 'Auraliva-Dev'),
+        ]:
+            with self.subTest(channel=channel):
+                with self.assertRaisesRegex(ci.Failure, '缺少 FrontAM'):
+                    self.package(channel, identifier, icon, prefix, player_resources=False)
+                self.package(channel, identifier, icon, prefix, player_resources=True)
+
     def test_reject_wrong_product_metadata(self):
         for change in [dict(CFBundleIdentifier='com.spy.auraliva.dev'), dict(CFBundleDisplayName='Other'),
                        dict(CFBundleIcons={'CFBundlePrimaryIcon': {'CFBundleIconName': 'AppIconDev'}}),
-                       dict(UIDeviceFamily=[1]), dict(CFBundleVersion='1'), dict(CFBundleShortVersionString='0.1.0')]:
+                       dict(UIDeviceFamily=[1]), dict(MinimumOSVersion='17.0'), dict(DTSDKName='iphoneos26.5'),
+                       dict(DTXcode='2660'), dict(CFBundleVersion='1'), dict(CFBundleShortVersionString='0.1.0')]:
             with self.subTest(change=change), self.assertRaises(ci.Failure):
                 self.package('standard', 'com.spy.auraliva', 'AppIcon', 'Auraliva', **change)
 
 
 class ProjectTests(unittest.TestCase):
+    def test_frontam_owns_popup_motion_and_artwork(self):
+        spec = (ROOT / 'project.frontam.yml').read_text(encoding='utf8')
+        manifest = (ci.frontam.CONFIG / 'Package.swift').read_text(encoding='utf8')
+        self.assertIn('$(inherited) -ObjC', spec)
+        for product in ('FrontAMPlayer', 'FrontAMPopup', 'FrontAMNavigation'):
+            self.assertIn('product: ' + product, spec)
+            self.assertIn(f'.library(name: "{product}"', manifest)
+        for target in ('LNPopupController-ObjC', 'LNPopupController-SwiftPrivate', 'LNPopupController', 'LNPopupUI'):
+            self.assertIn(f'name: "{target}"', manifest)
+
+        tabs = (ROOT / 'App/LibraryView.swift').read_text(encoding='utf8')
+        popup = tabs.split('if usesFrontPlayer {', 1)[1].split('} else {', 1)[0]
+        self.assertIn('.tabBarMinimizeBehavior(.onScrollDown)', popup)
+        self.assertIn('FrontPlayerHost(', popup)
+        self.assertNotIn('tabViewBottomAccessory', popup)
+        self.assertRegex(tabs, r'if !usesFrontPlayer \{\s*PlayerPresentation\(')
+        host = (ROOT / 'App/FrontPlayback.swift').read_text(encoding='utf8')
+        for call in ('FrontAMPlayerPopup(', 'FullScreenPlayerView(', 'FrontAMPopupArtworkTransition()',
+                     r'.environment(\.scenePhase, phase)', 'isActive: active', '.environment(session.player)'):
+            self.assertIn(call, host)
+        for path in ('FrontPlayback', 'PlayerCardTransition', 'PlayerPresentation', 'LibraryView'):
+            source = (ROOT / f'App/{path}.swift').read_text(encoding='utf8')
+            self.assertNotRegex(source, 'PlayerMorph|FrontArtworkTarget|artworkInFlight|MiniCoverLayout')
+
+    def test_frontam_patch_is_limited_to_approved_local_behaviors(self):
+        diff = (ci.frontam.CONFIG / 'player.patch').read_text(encoding='utf8')
+        paths = {'Sources/FrontAMPlayer/' + file for file in (
+            'NowPlaying/NowPlayingAirPlayButton.swift', 'NowPlaying/NowPlayingLyricsPage.swift',
+            'NowPlaying/NowPlayingQueuePage.swift', 'Shared/PlayerContracts.swift')}
+        self.assertEqual(ci.frontam.LOCAL_ADAPTATIONS, paths)
+        for prefix in ('--- a/', '+++ b/'):
+            self.assertCountEqual([line[len(prefix):] for line in diff.splitlines() if line.startswith(prefix)], paths)
+        self.assertIn('-        bluetoothReader.identify(', diff)
+        self.assertIn('player.playLyric(trackID:', diff)
+        self.assertEqual(diff.count('action: player.toggleCrossfade'), 2)
+        self.assertEqual(diff.count('action: player.toggleAutomaticContinuation'), 2)
+
+    def test_dev_player_settings_section_uses_valid_footer_overload(self):
+        # A titled Section with an extra footer produced a type-check timeout
+        # in the original SourcesView. This simple toggle has no nested closures.
+        source = (ROOT / 'App/SettingsView.swift').read_text(encoding='utf-8')
+        self.assertIn('@AppStorage("frontPlayerEnabled")', source)
+        self.assertNotRegex(source, r'Section\("[^"\n]+"\)\s*\{[^{}]*\}\s*footer\s*:')
+
     def test_primary_app_icons_are_opaque_rgb(self):
         icons = []
         for _, name in ci.CHANNELS.values():
@@ -142,6 +218,7 @@ class ProjectTests(unittest.TestCase):
     def test_default_identity_and_localized_name(self):
         project = (ROOT / 'project.yml').read_text()
         self.assertTrue(project.startswith('name: Auraliva\n'))
+        self.assertIn("iOS: '27.0'", project)
         for value in ['PRODUCT_BUNDLE_IDENTIFIER: com.spy.auraliva', 'ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon',
                       'INFOPLIST_KEY_CFBundleDisplayName: Auraliva', 'CFBundleDisplayName: Auraliva',
                       'CFBundleVersion: $(CURRENT_PROJECT_VERSION)', 'CFBundleShortVersionString: $(MARKETING_VERSION)']:
@@ -161,6 +238,21 @@ class ProjectTests(unittest.TestCase):
 
 
 class ExecutionTests(unittest.TestCase):
+    def test_frontam_is_staged_for_every_build(self):
+        with patch.object(ci.frontam, "prepare") as stage, \
+                patch.object(ci.subprocess, "check_output", return_value="Xcode 27.0"), \
+                patch.object(ci.shutil, "which", return_value="xcodegen"), patch.object(ci, "run") as run:
+            ci.prepare(simulator=False)
+            stage.assert_called_once_with(ci.ROOT)
+            run.assert_called_once_with(["xcodegen", "generate", "--spec", "project.frontam.yml"])
+
+    def test_simulator_compiles_diagnostics_and_its_tests(self):
+        with patch.object(ci, 'run') as run, patch.object(ci, 'passed_count', return_value=1):
+            with tempfile.TemporaryDirectory() as directory:
+                ci.xcodebuild_test('simulator', [], Path(directory) / 'test.xcresult', 1)
+            self.assertIn(ci.DIAGNOSTICS, run.call_args.args[0])
+            self.assertIn('AURALIVA_DIAGNOSTICS', ci.DIAGNOSTICS)
+
     def test_empty_plan_does_not_start_simulator_or_count_as_passing_tests(self):
         plan = ci.make_plan()
         plan.update(only_testing=[], ui=False)
@@ -242,6 +334,7 @@ class WorkflowTests(unittest.TestCase):
             self.assertNotRegex(text, r'(?m)^  (?:push|schedule|pull_request|workflow_run):')
             self.assertNotIn(': write', text)
             self.assertIn('persist-credentials: false', text)
+            self.assertIn('runs-on: xcode-27', text)
             if path.name == 'minidisc.yml':
                 self.assertIn('\npermissions: {}\n', text)
             else:

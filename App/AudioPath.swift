@@ -74,31 +74,31 @@ struct AudioPathAssessment: Equatable {
                        sessionSampleRate: Double, route: AudioRouteKind,
                        digitalVolume: Float) -> AudioPathAssessment {
         guard isLosslessSource else {
-            return AudioPathAssessment(level: .lossySource, title: "有损源文件",
-                detail: "源文件本身是有损格式，播放链路无法还原已丢失的信息。")
+            return AudioPathAssessment(level: .lossySource, title: appText("有损源文件"),
+                detail: appText("源文件本身是有损格式，播放链路无法还原已丢失的信息。"))
         }
         if route == .bluetooth || route == .airPlay {
-            return AudioPathAssessment(level: .wireless, title: "无损源 · 无线输出",
-                detail: "蓝牙与 AirPlay 会对音频重新编码或重采样，无线输出无法逐位还原。")
+            return AudioPathAssessment(level: .wireless, title: appText("无损源 · 无线输出"),
+                detail: appText("蓝牙与 AirPlay 会对音频重新编码或重采样，无线输出无法逐位还原。"))
         }
         guard digitalVolume >= 0.999 else {
-            return AudioPathAssessment(level: .digitalVolume, title: "无损源 · 数字音量已缩放",
-                detail: "数字音量低于 100% 会缩放每一个采样；改用输出设备的硬件音量才能保持原始采样。")
+            return AudioPathAssessment(level: .digitalVolume, title: appText("无损源 · 数字音量已缩放"),
+                detail: appText("数字音量低于 100% 会缩放每一个采样；改用输出设备的硬件音量才能保持原始采样。"))
         }
         guard sessionSampleRate > 0, sourceSampleRate > 0 else {
-            return AudioPathAssessment(level: .unknown, title: "输出待确认",
-                detail: "音频会话尚未激活，暂时无法确认实际输出采样率。")
+            return AudioPathAssessment(level: .unknown, title: appText("输出待确认"),
+                detail: appText("音频会话尚未激活，暂时无法确认实际输出采样率。"))
         }
         guard abs(sessionSampleRate - sourceSampleRate) <= 1 else {
-            return AudioPathAssessment(level: .resampled, title: "无损源 · 已重采样",
-                detail: "源文件为 \(Self.khz(sourceSampleRate))，系统实际输出为 \(Self.khz(sessionSampleRate))，采样已被重采样。")
+            return AudioPathAssessment(level: .resampled, title: appText("无损源 · 已重采样"),
+                detail: appText("源文件为 %@，系统实际输出为 %@，采样已被重采样。", "\(Self.khz(sourceSampleRate))", "\(Self.khz(sessionSampleRate))"))
         }
         if route == .usb || route == .wired {
-            return AudioPathAssessment(level: .bitPerfectPossible, title: "Bit-Perfect（条件成立）",
-                detail: "源文件无损、输出采样率与源文件一致、数字音量为 100% 且中间没有音效处理，采样可逐位送达有线 / USB 输出。")
+            return AudioPathAssessment(level: .bitPerfectPossible, title: appText("Bit-Perfect（条件成立）"),
+                detail: appText("源文件无损、输出采样率与源文件一致、数字音量为 100% 且中间没有音效处理，采样可逐位送达有线 / USB 输出。"))
         }
-        return AudioPathAssessment(level: .directLossless, title: "无损直通",
-            detail: "源文件无损并以原始采样率送往系统输出；该输出设备本身不提供逐位还原的保证。")
+        return AudioPathAssessment(level: .directLossless, title: appText("无损直通"),
+            detail: appText("源文件无损并以原始采样率送往系统输出；该输出设备本身不提供逐位还原的保证。"))
     }
 
     private static func khz(_ rate: Double) -> String {

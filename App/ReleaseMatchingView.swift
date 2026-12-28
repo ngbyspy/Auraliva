@@ -20,7 +20,7 @@ struct ReleaseMatchingView: View {
                 Section {
                     Text("识别会将艺术家、标题、专辑和时长发送至 musicbrainz.org；补封面时向 coverartarchive.org 请求所选专辑封面。仅更新资料库，不改动音频文件。")
                         .font(.footnote).foregroundStyle(.secondary)
-                    Text("\(track.title) · \(track.artist)")
+                    Text("\(track.title) · \(displayedArtist(track.artist))")
                     if !searched && !working {
                         Button("开始识别") { startSearch() }
                     }
@@ -31,7 +31,7 @@ struct ReleaseMatchingView: View {
                     Section { Text("没有找到高分候选。可跳过并保留现有信息。") }
                 }
                 if !candidates.isEmpty && !saved {
-                    Section("选择候选（\(candidates.count)）") {
+                    Section(appText("选择候选（%@）", "\(candidates.count)")) {
                         ForEach(candidates) { candidate in
                             Button { select(candidate) } label: {
                                 VStack(alignment: .leading, spacing: 5) {
@@ -42,7 +42,7 @@ struct ReleaseMatchingView: View {
                                     }
                                     Text("\(candidate.artist) · \(candidate.title)")
                                     Text([candidate.date, candidate.country, candidate.disambiguation].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-                                    Text("评分 \(candidate.score)/100：标题 \(candidate.titleScore)，艺术家 \(candidate.artistScore)，专辑 \(candidate.albumScore)，时长 \(candidate.durationScore)")
+                                    Text(appText("评分 %@/100：标题 %@，艺术家 %@，专辑 %@，时长 %@", "\(candidate.score)", "\(candidate.titleScore)", "\(candidate.artistScore)", "\(candidate.albumScore)", "\(candidate.durationScore)"))
                                         .font(.caption)
                                     Text("Release: \(candidate.releaseMBID)").font(.caption2)
                                     Text("Recording: \(candidate.recordingMBID)").font(.caption2)
@@ -53,24 +53,24 @@ struct ReleaseMatchingView: View {
                 }
                 if let selected, !saved {
                     Section("确认改动（仅此曲目）") {
-                        change("标题", track.title, selected.title)
-                        change("艺术家", track.artist, selected.artist)
+                        change(appText("标题"), track.title, selected.title)
+                        change(appText("艺人"), displayedArtist(track.artist), selected.artist)
                         if ReleaseMatching.known(track.album) {
-                            Text("保留现有专辑：\(track.album)")
+                            Text(appText("保留现有专辑：%@", "\(track.album)"))
                         } else {
-                            change("专辑", track.albumTitle, selected.album)
+                            change(appText("单张专辑"), track.albumTitle, selected.album)
                         }
-                        fillChange("专辑艺术家", track.albumArtist, selected.albumArtist, emptyIsMissing: true)
-                        fillChange("年份", track.year.map(String.init), selected.year.map(String.init))
+                        fillChange(appText("专辑艺术家"), track.albumArtist, selected.albumArtist, emptyIsMissing: true)
+                        fillChange(appText("年份"), track.year.map(String.init), selected.year.map(String.init))
                         if loadingGenre {
                             ProgressView("风格：取数中…")
                         } else {
-                            fillChange("风格", track.genre, selected.genre)
+                            fillChange(appText("风格"), track.genre, selected.genre)
                             if track.genre == nil && selected.genre == nil {
                                 Text("无可用风格，保持未填写。").font(.footnote)
                             }
                         }
-                        Text(track.artworkFilename == nil ? "若有 front 封面则补充；无封面时保持原状。" : "保留已有封面。")
+                        Text(track.artworkFilename == nil ? appText("若有 front 封面则补充；无封面时保持原状。") : appText("保留已有封面。"))
                             .font(.footnote)
                         Button("确认并应用到资料库") { apply(selected) }
                             .disabled(working || loadingGenre || library.importing)
@@ -104,9 +104,9 @@ struct ReleaseMatchingView: View {
         VStack(alignment: .leading) {
             Text(name).font(.caption).foregroundStyle(.secondary)
             if let old, !(emptyIsMissing && old.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
-                Text("保留现有：\(old)")
+                Text(appText("保留现有：%@", "\(old)"))
             } else if let new, !new.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text("未填写 → \(new)")
+                Text(appText("未填写 → %@", "\(new)"))
             } else {
                 Text("保持未填写")
             }
@@ -152,8 +152,8 @@ struct ReleaseMatchingView: View {
             do {
                 if try await library.applyMusicBrainz(candidate, reviewed: track) {
                     saved = true
-                    message = library.musicBrainzNotice ?? "已更新资料库；音频文件保持不变。"
-                } else { message = library.errorMessage ?? "保存失败，请重试。" }
+                    message = library.musicBrainzNotice ?? appText("已更新资料库；音频文件保持不变。")
+                } else { message = library.errorMessage ?? appText("保存失败，请重试。") }
             } catch { message = errorText(error) }
         }
     }
@@ -161,7 +161,7 @@ struct ReleaseMatchingView: View {
     private func errorText(_ error: Error) -> String {
         if let error = error as? URLError,
            [.notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost, .timedOut, .dataNotAllowed].contains(error.code) {
-            return "无网络或无法连接识别服务，请检查网络后重试。本地扫描、播放和资料库可照常使用。"
+            return appText("无网络或无法连接识别服务，请检查网络后重试。本地扫描、播放和资料库可照常使用。")
         }
         return error.localizedDescription
     }
@@ -177,7 +177,7 @@ struct CoverReportSheet: View {
         NavigationStack {
             List {
                 Section {
-                    Text("已更新 \(report.items.count - missed.count) 项，未更新 \(missed.count) 项。")
+                    Text(appText("已更新 %@ 项，未更新 %@ 项。", "\(report.items.count - missed.count)", "\(missed.count)"))
                 }
                 if !missed.isEmpty {
                     Section("未更新") {
@@ -248,13 +248,13 @@ struct BatchFillView: View {
                 }
                 if !tracks.isEmpty {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button(selected.count == tracks.count ? "取消全选" : "全选") {
+                        Button(selected.count == tracks.count ? appText("取消全选") : appText("全选")) {
                             selected = selected.count == tracks.count ? [] : Set(tracks.map(\.id))
                         }
                     }
                 }
                 ToolbarItem(placement: .bottomBar) {
-                    Button("查询所选（\(selected.count)）") { search() }
+                    Button(appText("查询所选（%@）", "\(selected.count)")) { search() }
                         .disabled(selected.isEmpty || library.coverProgress != nil || library.importing)
                         .accessibilityIdentifier("batch-fill-search")
                 }
@@ -264,9 +264,9 @@ struct BatchFillView: View {
     }
 
     private func detail(_ track: Track) -> String {
-        var parts = [track.artist]
-        if !track.hasAlbum { parts.append("缺专辑名") }
-        if track.artworkFilename == nil { parts.append("缺封面") }
+        var parts = [displayedArtist(track.artist)]
+        if !track.hasAlbum { parts.append(appText("缺专辑名")) }
+        if track.artworkFilename == nil { parts.append(appText("缺封面")) }
         return parts.joined(separator: " · ")
     }
 

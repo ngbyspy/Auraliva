@@ -1,0 +1,186 @@
+--- a/Sources/FrontAMCore/Localization.swift
++++ b/Sources/FrontAMCore/Localization.swift
+@@ -3,2 +3,16 @@
+-func coreText(_ value: String.LocalizationValue) -> String {
+-    String(localized: value, bundle: .module)
++// Resolve the same application language for UIKit menus and both player modules.
++// The host contains the translations for all three modules and the SwiftUI views.
++private enum PlayerLanguage {
++    static let english = resources("en")
++    static let chinese = resources("zh-Hans")
++
++    private static func resources(_ name: String) -> Bundle {
++        guard let path = Bundle.main.path(forResource: name, ofType: "lproj") else { return .main }
++        return Bundle(path: path) ?? .main
++    }
++
++    static var bundle: Bundle {
++        let choice = UserDefaults.standard.string(forKey: "auralivaLanguage") ?? "en"
++        let followsChinese = choice == "system" && Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true
++        return choice == "zh-Hans" || followsChinese ? chinese : english
++    }
+@@ -5,0 +20,4 @@
++
++package func coreText(_ value: String.LocalizationValue) -> String {
++    String(localized: value, bundle: PlayerLanguage.bundle)
++}
+--- a/Sources/FrontAMPlayer/Localization.swift
++++ b/Sources/FrontAMPlayer/Localization.swift
+@@ -0,0 +1 @@
++import FrontAMCore
+@@ -4 +5 @@
+-    String(localized: value, bundle: .module)
++    coreText(value)
+--- a/Sources/FrontAMPopup/Localization.swift
++++ b/Sources/FrontAMPopup/Localization.swift
+@@ -0,0 +1 @@
++import FrontAMCore
+@@ -4 +5 @@
+-    String(localized: value, bundle: .module)
++    coreText(value)
+--- a/Sources/FrontAMPlayer/NowPlaying/NowPlayingArtistButton.swift
++++ b/Sources/FrontAMPlayer/NowPlaying/NowPlayingArtistButton.swift
+@@ -169 +169 @@
+-        button.accessibilityHint = String(localized: "打开歌曲位置菜单")
++        button.accessibilityHint = playerText("打开歌曲位置菜单")
+@@ -234 +234 @@
+-            items.append(UIAction(title: String(localized: "前往专辑"), subtitle: track.albumTitle,
++            items.append(UIAction(title: playerText("前往专辑"), subtitle: track.albumTitle,
+@@ -240 +240 @@
+-            UIAction(title: String(localized: "前往艺人"), subtitle: destination,
++            UIAction(title: playerText("前往艺人"), subtitle: destination,
+@@ -252 +252 @@
+-            return UIAction(title: String(localized: "查看艺术家"), image: UIImage(systemName: "music.microphone")) { [weak self] _ in
++            return UIAction(title: playerText("查看艺术家"), image: UIImage(systemName: "music.microphone")) { [weak self] _ in
+@@ -256 +256 @@
+-        return UIMenu(title: String(localized: "查看艺术家"), image: UIImage(systemName: "music.microphone"),
++        return UIMenu(title: playerText("查看艺术家"), image: UIImage(systemName: "music.microphone"),
+--- a/Sources/FrontAMPlayer/NowPlaying/NowPlayingSongActions.swift
++++ b/Sources/FrontAMPlayer/NowPlaying/NowPlayingSongActions.swift
+@@ -20 +20 @@
+-        return [.init(id: "lyrics", title: "导入本地歌词", systemImage: "square.and.arrow.down", perform: onImportLyrics)]
++        return [.init(id: "lyrics", title: playerText("导入本地歌词"), systemImage: "square.and.arrow.down", perform: onImportLyrics)]
+@@ -60 +60 @@
+-        button.accessibilityLabel = String(localized: "更多")
++        button.accessibilityLabel = playerText("更多")
+--- a/Sources/FrontAMPlayer/NowPlaying/NowPlayingQueueList.swift
++++ b/Sources/FrontAMPlayer/NowPlaying/NowPlayingQueueList.swift
+@@ -25 +25 @@
+-    var subtitle: String = "接下来播放的歌曲"
++    var subtitle: String = playerText("接下来播放的歌曲")
+@@ -711,2 +711,2 @@
+-            action.accessibilityLabel = "从继续播放列表删除"
+-            action.image?.accessibilityLabel = "从继续播放列表删除"
++            action.accessibilityLabel = playerText("从继续播放列表删除")
++            action.image?.accessibilityLabel = playerText("从继续播放列表删除")
+@@ -1164 +1164 @@
+-                            Text("继续播放")
++                            Text(playerText("继续播放"))
+@@ -1188 +1188 @@
+-                        Text("继续播放")
++                        Text(playerText("继续播放"))
+@@ -1213 +1213 @@
+-                    Text("历史记录")
++                    Text(playerText("历史记录"))
+@@ -1221 +1221 @@
+-                        NowPlayingVibrantLabel(text: "清除", fontSize: 17)
++                        NowPlayingVibrantLabel(text: playerText("清除"), fontSize: 17)
+@@ -1240 +1240 @@
+-            let alert = UIAlertController(title: "清除播放历史？", message: nil, preferredStyle: .alert)
++            let alert = UIAlertController(title: playerText("清除播放历史？"), message: nil, preferredStyle: .alert)
+@@ -1242,2 +1242,2 @@
+-            alert.addAction(UIAlertAction(title: "取消", style: .cancel))
+-            alert.addAction(UIAlertAction(title: "清除", style: .destructive) { [weak self] _ in
++            alert.addAction(UIAlertAction(title: playerText("取消"), style: .cancel))
++            alert.addAction(UIAlertAction(title: playerText("清除"), style: .destructive) { [weak self] _ in
+@@ -1323 +1323 @@
+-                        "后面没有要播放的曲目了",
++                        playerText("后面没有要播放的曲目了"),
+--- a/Sources/FrontAMPlayer/NowPlaying/NowPlayingQueuePage.swift
++++ b/Sources/FrontAMPlayer/NowPlaying/NowPlayingQueuePage.swift
+@@ -109,2 +109,2 @@
+-                        ? "关闭随机播放"
+-                        : "随机播放",
++                        ? playerText("关闭随机播放")
++                        : playerText("随机播放"),
+--- a/Sources/FrontAMPlayer/Shared/PlayerActions.swift
++++ b/Sources/FrontAMPlayer/Shared/PlayerActions.swift
+@@ -224,4 +224,4 @@
+-            primary.append(.init(id: "play", title: "播放", systemImage: "play.fill", perform: play))
+-        }
+-        primary.append(.init(id: "favorite", title: liked ? "取消喜欢" : "喜欢", systemImage: "star.fill") { actions.toggleFavorite(track) })
+-        primary.append(.init(id: "playlist", title: "加入", systemImage: "text.badge.plus") { actions.addToPlaylist(track) })
++            primary.append(.init(id: "play", title: playerText("播放"), systemImage: "play.fill", perform: play))
++        }
++        primary.append(.init(id: "favorite", title: liked ? playerText("取消喜欢") : playerText("喜欢"), systemImage: "star.fill") { actions.toggleFavorite(track) })
++        primary.append(.init(id: "playlist", title: playerText("加入"), systemImage: "text.badge.plus") { actions.addToPlaylist(track) })
+@@ -229 +229 @@
+-            .init(id: "playNext", title: "下一首播放", systemImage: "text.line.first.and.arrowtriangle.forward") {
++            .init(id: "playNext", title: playerText("下一首播放"), systemImage: "text.line.first.and.arrowtriangle.forward") {
+@@ -232 +232 @@
+-            .init(id: "playLast", title: "最后播放", systemImage: "text.line.last.and.arrowtriangle.forward") {
++            .init(id: "playLast", title: playerText("最后播放"), systemImage: "text.line.last.and.arrowtriangle.forward") {
+@@ -237 +237 @@
+-            secondary.append(.init(id: "playSimilar", title: "播放相似歌曲", systemImage: "dot.radiowaves.left.and.right") {
++            secondary.append(.init(id: "playSimilar", title: playerText("播放相似歌曲"), systemImage: "dot.radiowaves.left.and.right") {
+@@ -241 +241 @@
+-        secondary.append(.init(id: "album", title: "查看专辑", systemImage: "music.note.square.stack") { actions.openAlbum(track) })
++        secondary.append(.init(id: "album", title: playerText("查看专辑"), systemImage: "music.note.square.stack") { actions.openAlbum(track) })
+@@ -245 +245 @@
+-        return .init(primary: primary, secondary: secondary, artistTitle: "查看艺人", artists: artists, extras: extras)
++        return .init(primary: primary, secondary: secondary, artistTitle: playerText("查看艺人"), artists: artists, extras: extras)
+@@ -272 +272 @@
+-            .accessibilityLabel(liked ? "取消喜欢" : "喜欢")
++            .accessibilityLabel(liked ? playerText("取消喜欢") : playerText("喜欢"))
+@@ -275,6 +275,6 @@
+-                Label(liked ? "取消喜欢" : "喜欢", systemImage: "star.fill")
+-            }
+-            .accessibilityLabel(liked ? "取消喜欢" : "喜欢")
+-        }
+-    }
+-}
++                Label(liked ? playerText("取消喜欢") : playerText("喜欢"), systemImage: "star.fill")
++            }
++            .accessibilityLabel(liked ? playerText("取消喜欢") : playerText("喜欢"))
++        }
++    }
++}
+--- a/Sources/FrontAMPlayer/NowPlaying/NowPlayingControls.swift
++++ b/Sources/FrontAMPlayer/NowPlaying/NowPlayingControls.swift
+@@ -331 +331 @@
+-        slider.accessibilityLabel = "播放进度"
++        slider.accessibilityLabel = playerText("播放进度")
+@@ -547 +547 @@
+-        get { "\(formatPlaybackTime(accessibilityProgress))，共 \(formatPlaybackTime(Double(maximumValue)))" }
++        get { playerText("\(formatPlaybackTime(accessibilityProgress))，共 \(formatPlaybackTime(Double(maximumValue)))") }
+--- a/Sources/FrontAMPlayer/NowPlaying/NowPlayingContent.swift
++++ b/Sources/FrontAMPlayer/NowPlaying/NowPlayingContent.swift
+@@ -325 +325 @@
+-                ContentUnavailableView("当前没有播放歌曲", systemImage: "music.note").foregroundStyle(.white)
++                ContentUnavailableView(playerText("当前没有播放歌曲"), systemImage: "music.note").foregroundStyle(.white)
+@@ -1146,2 +1146,2 @@
+-        .accessibilityLabel("收起播放器")
+-        .accessibilityHint("返回上一页")
++        .accessibilityLabel(playerText("收起播放器"))
++        .accessibilityHint(playerText("返回上一页"))
+@@ -1165,2 +1165,2 @@
+-        .accessibilityLabel("收起播放器")
+-        .accessibilityHint("返回上一页")
++        .accessibilityLabel(playerText("收起播放器"))
++        .accessibilityHint(playerText("返回上一页"))
+@@ -1392 +1392 @@
+-    private var lyricsInterfaceAccessibilityActionName: String { "显示播放控件" }
++    private var lyricsInterfaceAccessibilityActionName: String { playerText("显示播放控件") }
+--- a/Sources/FrontAMPlayer/NowPlaying/NowPlayingLyricsPage.swift
++++ b/Sources/FrontAMPlayer/NowPlaying/NowPlayingLyricsPage.swift
+@@ -178 +178 @@
+-                        ProgressView("正在载入歌词")
++                        ProgressView(playerText("正在载入歌词"))
+--- a/Sources/FrontAMPlayer/NowPlaying/NowPlayingAirPlayButton.swift
++++ b/Sources/FrontAMPlayer/NowPlaying/NowPlayingAirPlayButton.swift
+@@ -63 +63 @@
+-        .accessibilityLabel("音频输出")
++        .accessibilityLabel(playerText("音频输出"))
+@@ -65 +65 @@
+-        .accessibilityHint("选择播放设备")
++        .accessibilityHint(playerText("选择播放设备"))

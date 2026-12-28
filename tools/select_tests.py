@@ -43,13 +43,16 @@ CATALOG = LIBRARY | {
 # Explicit transitive dependencies checked against both Tests/*.swift files.
 # A value is (XCTest classes, affects screenshots). No wildcard source mapping.
 MAPPING = {
+    "App/FrontPlayback.swift": ({"MiniAccessoryStabilityTests", "PlayerCardDragTests",
+                                 "LyricPlaybackTests", "PlaybackQueueTests"}, True),
+    "App/AnimationDiagnostics.swift": ({"AnimationDiagnosticsTests", "PlayerCardRenderingTests"}, True),
     "App/EnginePlayer.swift": (PLAYBACK | PLAYER_INTEGRATION, False),
     "App/TransportFader.swift": (PLAYBACK | PLAYER_INTEGRATION, False),
     "App/TransportEnvelopeDriver.swift": (PLAYBACK | PLAYER_INTEGRATION, False),
     "App/GaplessPlayback.swift": (PLAYBACK | PLAYER_INTEGRATION, False),
     "App/AudioPath.swift": (PLAYBACK | PLAYER_INTEGRATION, False),
     "App/PlayerStore.swift": (PLAYBACK | PLAYER_INTEGRATION, False),
-    "App/LibraryStore.swift": (LIBRARY, False),
+    "App/LibraryStore.swift": (LIBRARY | {"MusicBrainzTests"}, False),
     # AudioScanner also owns relativePath (PlaybackQueueTests), tags and covers.
     "App/AudioScanner.swift": (LIBRARY | {"PlaybackQueueTests", "ArtistTagTests"}, False),
     "App/FLACComments.swift": (LIBRARY | {"ArtistTagTests"}, False),
@@ -73,7 +76,7 @@ MAPPING = {
     # PlayerDismissPan decides which pans may pull the player card down.
     "App/PlayerPresentation.swift": ({"ArtworkSwipeTests", "PlayerCardDragTests"}, True),
     # The card's pull, release and open/close animation.
-    "App/PlayerCardTransition.swift": ({"PlayerCardDragTests"}, True),
+    "App/PlayerCardTransition.swift": ({"PlayerCardDragTests", "AnimationDiagnosticsTests"}, True),
     "App/MusicChrome.swift": ({"PlaybackQueueTests"}, True),
     # LibraryStore invalidates this cache during removal, rescans and cover edits.
     "App/ArtworkCache.swift": (LIBRARY | {"BrowseAndArtworkPerformanceTests", "ArtworkAnalysisTests"}, True),
@@ -81,7 +84,10 @@ MAPPING = {
     # These views delegate model behavior; retain the relevant model coverage.
     "App/CollectionPage.swift": (LIBRARY | {"PlaybackQueueTests", "SearchResultsTests"}, True),
     "App/PlaylistArtworkEditor.swift": ({"PlaylistManagementTests", "FolderPlaylistTests"}, True),
-    "App/SourcesView.swift": ({"FolderScanTests", "FolderPlaylistTests"}, True),
+    "App/AppLanguage.swift": (LIBRARY | PLAYBACK | {"AppLanguageTests", "MusicBrainzTests", "SearchResultsTests"}, True),
+    "App/LibrarySearchBar.swift": ({"LibrarySearchBarTests", "SearchResultsTests", "PlaylistSearchCacheTests"}, True),
+    "App/SettingsView.swift": ({"AppLanguageTests", "AnimationDiagnosticsTests", "MusicBrainzTests", "LibrarySearchBarTests"}, True),
+    "App/SourcesView.swift": ({"FolderScanTests", "FolderPlaylistTests", "MusicBrainzTests"}, True),
     "App/SearchTabReselect.swift": ({"SearchResultsTests"}, True),
     "App/ScreenshotFixture.swift": (LIBRARY | PLAYBACK, True),
     "App/AuralivaApp.swift": (LIBRARY | PLAYBACK, True),
@@ -98,8 +104,8 @@ def select_tests(paths, full=False):
         return full_selection("forced full suite")
     if not paths:
         return full_selection("no changed paths available")
-    sensitive = sorted(p for p in set(paths) if p == "project.yml" or
-                       p.startswith(("tools/", ".github/workflows/", "Tests/", "UITests/")))
+    sensitive = sorted(p for p in set(paths) if p in ("project.yml", "project.frontam.yml") or
+                       p.startswith(("tools/", ".github/workflows/", "Tests/", "UITests/", "Integration/")))
     if sensitive:
         return full_selection("selection-sensitive paths: " + ", ".join(sensitive))
     paths = sorted({p for p in paths if not (p.startswith("docs/") or p.endswith(".md"))})

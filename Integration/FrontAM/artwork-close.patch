@@ -1,0 +1,95 @@
+--- a/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/LNPopupController.mm
++++ b/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/LNPopupController.mm
+@@ -548 +548 @@
+-- (void)animateCloseTransitionIfNeededWithAnimator:(UIViewPropertyAnimator*)animator customTransitionView:(_LNPopupTransitionView*)userTransitionView userViewForTransition:(UIView*)userView otherAnimations:(void(^)(void))otherAnimations
++- (void)animateCloseTransitionIfNeededWithAnimator:(UIViewPropertyAnimator*)animator customTransitionView:(_LNPopupTransitionView*)userTransitionView userViewForTransition:(UIView*)userView otherAnimations:(void(^)(void))otherAnimations releaseVelocity:(CGFloat)releaseVelocity
+@@ -560,0 +561,2 @@
++	handler.artworkReleaseVelocity = releaseVelocity;
++	handler.artworkDuration = animator.duration;
+@@ -831 +833 @@
+-			[self animateCloseTransitionIfNeededWithAnimator:_runningPopupAnimation customTransitionView:transitionView userViewForTransition:userView otherAnimations:animationBlock];
++			[self animateCloseTransitionIfNeededWithAnimator:_runningPopupAnimation customTransitionView:transitionView userViewForTransition:userView otherAnimations:animationBlock releaseVelocity:(animated && triggeredByGesture ? velocity.y : 0)];
+@@ -1179,0 +1182 @@
++			CGPoint releaseVelocity = [pgr velocityInView:self.popupContentView.window];
+@@ -1188 +1191 @@
+-			[self closePopupAnimated:YES triggeredByGesture:YES velocity:[pgr velocityInView:pgr.view] allowFeedbackGeneration:YES forceFeedbackGenerationAtStart:YES completion:^ {
++			[self closePopupAnimated:YES triggeredByGesture:YES velocity:releaseVelocity allowFeedbackGeneration:YES forceFeedbackGenerationAtStart:YES completion:^ {
+@@ -1278 +1281 @@
+-			[self closePopupAnimated:YES triggeredByGesture:YES velocity:[pgr velocityInView:pgr.view] allowFeedbackGeneration:targetState != _stateBeforeDismissStarted forceFeedbackGenerationAtStart:resolvedStyle == LNPopupInteractionStyleSnap completion:^{
++			[self closePopupAnimated:YES triggeredByGesture:YES velocity:[pgr velocityInView:self.popupContentView.window] allowFeedbackGeneration:targetState != _stateBeforeDismissStarted forceFeedbackGenerationAtStart:resolvedStyle == LNPopupInteractionStyleSnap completion:^{
+--- a/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/TransitionAnimators/_LNPopupTransitionCloseAnimator.h
++++ b/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/TransitionAnimators/_LNPopupTransitionCloseAnimator.h
+@@ -16,0 +17,2 @@
++@property (nonatomic) CGFloat artworkReleaseVelocity;
++@property (nonatomic) NSTimeInterval artworkDuration;
+--- a/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/TransitionAnimators/_LNPopupTransitionCloseAnimator.m
++++ b/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/TransitionAnimators/_LNPopupTransitionCloseAnimator.m
+@@ -9,0 +10,3 @@
++#import <QuartzCore/QuartzCore.h>
++#import <math.h>
++#import "_AuralivaCloseSamples.h"
+@@ -118,0 +122,58 @@
++// Auraliva: add only vertical travel to LN's matched artwork. Its portal
++// needs the original frame change AND internal source transform on every close.
++- (void)addArtworkDropFromFrame:(CGRect)source
++{
++    _LNPopupTransitionView* artwork = self.transitionView;
++    UIWindow* window = artwork.window;
++    CGRect target = artwork.frame;
++    CGFloat height = CGRectGetHeight(window.bounds);
++    CGFloat dy = CGRectGetMidY(target) - CGRectGetMidY(source);
++    // Keep compact header artwork and non-gesture closes entirely native.
++    if(window == nil || self.artworkDuration <= 0 || UIAccessibilityIsReduceMotionEnabled() ||
++       !isfinite(self.artworkReleaseVelocity) || self.artworkReleaseVelocity <= 0 ||
++       height <= 0 || dy <= 0 || CGRectIsEmpty(source) || CGRectIsEmpty(target) ||
++       source.size.width <= 3 * target.size.width || source.size.height <= target.size.height)
++    {
++        return;
++    }
++
++    CGFloat speed = self.artworkReleaseVelocity / height;
++    CGFloat peak = MIN(0.116 * height, 0.4 * (source.size.width - target.size.width));
++    peak *= MIN(1.0, 1.44 * speed / (speed + 1.76));
++    CGFloat sourceRoom = CGRectGetMaxY(window.bounds) - CGRectGetMaxY(source);
++    CGFloat targetRoom = CGRectGetMaxY(window.bounds) - CGRectGetMaxY(target);
++    BOOL isInline = self.popupBar.traitCollection.popupBarEnvironment == LNPopupBarEnvironmentInline;
++    CGFloat clearance = isInline ? sourceRoom : MIN(sourceRoom, targetRoom);
++    peak = MIN(peak, clearance);
++    if(!isfinite(peak) || peak <= 0 || targetRoom <= 0) { return; }
++
++    CGFloat travel = dy / (source.size.height - target.size.height);
++    CGFloat blend = MIN(1.0, MAX(0.0, (travel - 0.70) / 0.33));
++    blend = blend * blend * (3 - 2 * blend);
++    enum { count = sizeof(AuralivaCloseSamples) / sizeof(AuralivaCloseSamples[0]) };
++    // At the inline bar, the final gap is smallest when the added drop is already zero.
++    // Estimate remaining clearance from the recorded closes. Scale the whole arc once.
++    CGFloat drops[count];
++    for(NSUInteger i = 0; i < count; i++)
++    {
++        drops[i] = (1 - blend) * AuralivaCloseSamples[i].drop + blend * AuralivaCloseSamples[i].farDrop;
++        if(isInline && targetRoom < peak && drops[i] > 0)
++        {
++            CGFloat remaining = MAX(0.0, 1.0 - 1.5 * i / (count - 1));
++            CGFloat room = targetRoom + (sourceRoom - targetRoom) * remaining * remaining * remaining;
++            peak = MIN(peak, room / drops[i]);
++        }
++    }
++    NSMutableArray<NSNumber*>* offsets = [NSMutableArray arrayWithCapacity:count];
++    for(NSUInteger i = 0; i < count; i++)
++    {
++        [offsets addObject:@(peak * drops[i])];
++    }
++    CAKeyframeAnimation* arc = [CAKeyframeAnimation animationWithKeyPath:@"position.y"];
++    arc.additive = YES;
++    arc.values = offsets;
++    arc.duration = self.artworkDuration;
++    arc.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionLinear];
++    [artwork.layer addAnimation:arc forKey:@"Auraliva.artworkDrop"];
++}
++
+@@ -122,0 +184 @@
++	CGRect source = self.transitionView.frame;
+@@ -123,0 +186 @@
++	[self addArtworkDropFromFrame:source];
+@@ -173,0 +237 @@
++	[self.transitionView.layer removeAnimationForKey:@"Auraliva.artworkDrop"];

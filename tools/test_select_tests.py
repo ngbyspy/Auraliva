@@ -16,6 +16,44 @@ FULL = ["-only-testing:AuralivaTests"]
 
 
 class SelectionTests(unittest.TestCase):
+    def test_new_search_bar_selection(self):
+        for path in ("App/LibrarySearchBar.swift", "App/SettingsView.swift"):
+            result = select_tests([path])
+            self.assertTrue(result["screenshots"])
+            self.assertIn("-only-testing:AuralivaTests/LibrarySearchBarTests", result["only_testing"])
+        result = select_tests(["App/LibrarySearchBar.swift"])
+        for name in ("SearchResultsTests", "PlaylistSearchCacheTests"):
+            self.assertIn(f"-only-testing:AuralivaTests/{name}", result["only_testing"])
+
+    def test_language_and_settings_select_localization_and_ui(self):
+        for path in ("App/AppLanguage.swift", "App/SettingsView.swift"):
+            result = select_tests([path])
+            self.assertTrue(result["screenshots"])
+            self.assertIn("-only-testing:AuralivaTests/AppLanguageTests", result["only_testing"])
+
+    def test_settings_selects_diagnostics_and_ui(self):
+        result = select_tests(['App/SettingsView.swift'])
+        self.assertTrue(result['screenshots'])
+        self.assertIn('-only-testing:AuralivaTests/AnimationDiagnosticsTests', result['only_testing'])
+
+    def test_front_player_selection(self):
+        result = select_tests(["App/FrontPlayback.swift"])
+        self.assertTrue(result["screenshots"])
+        for name in ("MiniAccessoryStabilityTests", "PlayerCardDragTests", "LyricPlaybackTests", "PlaybackQueueTests"):
+            self.assertIn(f"-only-testing:AuralivaTests/{name}", result["only_testing"])
+        for path in ("project.frontam.yml", "Integration/FrontAM/player.patch", "Integration/FrontAM/Package.swift"):
+            self.assertTrue(select_tests([path])["full"])
+
+    def test_diagnostic_changes_include_measurements_and_ui(self):
+        for file in ('App/AnimationDiagnostics.swift', 'App/PlayerCardTransition.swift'):
+            result = select_tests([file])
+            self.assertIn('-only-testing:AuralivaTests/AnimationDiagnosticsTests', result['only_testing'])
+            self.assertTrue(result['screenshots'])
+
+    def test_automatic_lookup_guard_and_settings_keep_opt_in_coverage(self):
+        for path in ('App/LibraryStore.swift', 'App/SourcesView.swift', 'App/SettingsView.swift'):
+            self.assertIn('-only-testing:AuralivaTests/MusicBrainzTests', select_tests([path])['only_testing'])
+
     def test_engine_keeps_playback_and_player_integration_without_screenshots(self):
         result = select_tests(["App/EnginePlayer.swift"])
         self.assertFalse(result["full"])

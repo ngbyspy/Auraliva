@@ -2,13 +2,15 @@
 
 面向 iPadOS 27.0+ 的原生本地音乐播放器，读作 /ɔː.rəˈliː.və/。
 
-- [第一阶段技术摸底与下一步计划](docs/auraliva-phase-one.md)
+- [播放界面架构与 FrontAM 兼容性](docs/auraliva-frontam-architecture.md) · [播放接口对照表](docs/frontam-player-contract.md)
+- [架构方向与接入计划](docs/auraliva-phase-one.md#架构方向与接入计划) · [第一阶段技术摸底](docs/auraliva-phase-one.md)
 - [构建环境、基线结果与上游测试记录](docs/auraliva-baseline.md)
 - [私有仓库手动打包](https://github.com/ngbyspy/Auraliva/actions/workflows/ipa.yml) · [云端构建与安装说明](docs/ci-and-release.md)
 
 ## 鸣谢
 
-感谢 Kerwin 和 [LosslessPlayer（Lossless）](https://github.com/iskerwin/LosslessPlayer) 的贡献者。Auraliva 基于该项目的 [1311b68](https://github.com/iskerwin/LosslessPlayer/commit/1311b68054bb8cbc7401b87cabce7fb8113bcb39) 二次开发，沿用了本地资料库、音频播放引擎和播放器界面。原项目的版权声明和 MIT 许可全文保留在 [LICENSE](LICENSE)。
+- **[LosslessPlayer（Lossless）](https://github.com/iskerwin/LosslessPlayer)**　感谢 Kerwin 和项目贡献者。Auraliva 从 [1311b68](https://github.com/iskerwin/LosslessPlayer/commit/1311b68054bb8cbc7401b87cabce7fb8113bcb39) 开始二次开发，沿用其本地资料库、播放队列、音频引擎和初版界面。原始版权声明和 MIT 许可全文见 [LICENSE](LICENSE)。
+- **[FrontAM](https://github.com/Fab1e2000/FrontAM)**　感谢 Elster Lee（Fab1e2000）和项目贡献者。0.5.1 起正式版和 Dev 的迷你栏、开合手势、封面动画、完整播放页和列表搜索栏采用 FrontAM 0.4.10，沿用 Auraliva 的标签页与本地播放架构。[接入说明与第三方许可](Integration/FrontAM/README.md)
 
 ## Auraliva 构建与安装
 
@@ -19,11 +21,17 @@
 | 正式与日常开发 | `standard`（默认） | `com.spy.auraliva` | [正式版](App/Assets.xcassets/AppIcon.appiconset/AppIcon.png) |
 | 高风险功能测试 | `dev` | `com.spy.auraliva.dev` | [大号 dev 角标](App/Assets.xcassets/AppIconDev.appiconset/AppIconDev.png) |
 
-两版并装取决于重签后实际使用的标识。首次试用建议选择少量本地音乐，检查导入、切歌、后台播放以及旋转后能否从迷你播放器回到播放页。iPadOS 27 的专用布局和双语切换仍在规划中。
+两版并装取决于重签后实际使用的标识。首次试用建议选择少量本地音乐，检查导入、切歌、后台播放以及旋转后能否从迷你播放器回到播放页。iPadOS 27 的专用布局仍在规划中。
+
+默认显示英文。打开 **Library → … → Settings → Language** 可选 English、简体中文或跟随系统。选择跟随系统后，应用按 iPadOS 为 Auraliva 选择的语言显示。设置对所有窗口生效。歌名、歌手名和歌单名称保留原文。
+
+正式版和 Dev 版都默认使用新版播放页。在「资料库 → 更多（…）→ 设置」切换「使用新版播放器」，下次展开时生效。Dev 版可在同一处开启[动画诊断](docs/ci-and-release.md#dev-版动画诊断)。
+
+正式版和 Dev 版都可在同一设置页切换「使用新版搜索栏」（Use New Search Bar）。该开关默认开启，独立于播放器。开启后，列表和详情页使用 NeoMusic 的 FrontAM 搜索栏，「添加歌曲」的搜索栏始终可见。底栏「搜索」仍使用原来的全库搜索。
 
 ## 播放引擎
 
-Auraliva 基于 SwiftUI 和 AVFoundation，当前部署目标为 iOS 17.0，支持 iPhone 和 iPad。iOS 26 起使用系统 Liquid Glass，旧系统保留原生材质。播放内核使用 `AVAudioEngine` 直通链路：按曲目请求其原始采样率、引擎内不挂音效、数字音量固定为 100%，并按实际会话采样率与输出路由判定播放路径；只有无损源、采样率一致、有线 / USB 输出等条件同时成立时才标注 Bit-Perfect（条件成立），其余情况如实标注重采样、无线或有损。
+Auraliva 基于 SwiftUI 和 AVFoundation，从 0.5.0 开始，最低系统为 iOS / iPadOS 27.0，支持 iPhone 和 iPad，使用系统 Liquid Glass。播放内核使用 `AVAudioEngine` 直通链路：按曲目请求其原始采样率、引擎内不挂音效、数字音量固定为 100%，并按实际会话采样率与输出路由判定播放路径；只有无损源、采样率一致、有线 / USB 输出等条件同时成立时才标注 Bit-Perfect（条件成立），其余情况如实标注重采样、无线或有损。
 
 ## 资料库和播放
 
@@ -31,7 +39,7 @@ Auraliva 基于 SwiftUI 和 AVFoundation，当前部署目标为 iOS 17.0，支�
 - 全局搜索、歌曲列表、专辑/艺术家曲目、最近播放、收藏、歌单及选歌页共用模糊匹配：支持部分文字、多个不连续关键词，忽略大小写、多余空格、音调和字符宽度差异。关键词可分别匹配歌名、艺术家、专辑等标签，所有关键词都需命中。资料库的艺术家、专辑索引和歌单首页也可搜索。列表搜索保留原排序，播放、随机播放和点按歌曲均使用筛选结果；清空搜索恢复全部歌曲，无匹配时显示无结果。歌单封面、总曲数和导出保留完整内容，进入编辑时清空搜索。全局搜索包含按名称匹配的歌单分区，空歌单也能找到。
 - 专辑按专辑艺术家分组。没有专辑艺术家、但标为合辑的曲目，按专辑名归到同一张专辑。
 - 歌单是独立标签，可在列表和封面网格之间切换。可重命名、拖动排序、指定封面、从资料库挑选歌曲，并可导入、导出 m3u/m3u8。
-- 歌曲、专辑、艺术家、收藏、最近播放和搜索的列表页有两个等宽按钮：「播放」从头播放这个列表，「随机播放」打乱后播放。它们不显示暂停或高亮。iOS 26 用系统 Liquid Glass，粉红色只出现在文字、图标、选中的标签和正在播放的歌名上。随机和循环只在正在播放的队列页里切换，并跟着全局状态变。浅色和深色都跟着系统。
+- 歌曲、专辑、艺术家、收藏、最近播放和搜索的列表页有两个等宽按钮：「播放」从头播放这个列表，「随机播放」打乱后播放。它们不显示暂停或高亮。粉红色只出现在文字、图标、选中的标签和正在播放的歌名上。随机和循环只在正在播放的队列页里切换，并跟着全局状态变。浅色和深色都跟着系统。
 - 歌曲行是圆角封面、标题和艺术家。当前歌曲标题用强调色（沉浸式歌单页使用白色），播放中再显示波形。长按和行尾省略号是同一套菜单：收藏、添加到歌单、下一首播放、稍后播放、前往专辑、前往艺术家、有歌词时查看完整歌词、从资料库中删除。专辑、艺术家和歌单有对应的播放和队列菜单。
 - 歌单详情采用封面取色的沉浸背景、65% 屏宽的居中封面、圆形随机按钮、白色播放胶囊和添加歌曲按钮；底部保留歌曲数量与总时长。
 - 播放页按提供的 Apple Music 截图调整封面比例、标题、控制间距、4pt 进度线和弱化音量；支持下拉跟手、未达阈值回弹。音质信息从更多菜单进入。
@@ -44,7 +52,7 @@ Auraliva 基于 SwiftUI 和 AVFoundation，当前部署目标为 iOS 17.0，支�
 
 ## 本地文件夹扫盘
 
-首次安装时「自动补全专辑与封面」默认开启，缺少信息时可能向外部服务发送歌名、艺术家、专辑和时长。只想离线试听时，请在导入前打开「资料库 → 右上角的更多（…）→ 管理文件夹」，关闭「自动补全专辑与封面」，再选择设备本地的文件夹。
+0.5.0 起「自动补全专辑与封面」默认关闭，升级时保留已保存的选择。要开启，请进入「资料库 → 右上角的更多（…）→ 设置」。开启后可能向外部服务发送歌名、艺术家、专辑和时长。手动识别歌曲和更新封面仍会联网。使用云盘文件时，文件提供器也可能需要联网。
 
 1. 点资料库右上角的「更多（…）→ 添加音乐文件夹」，选择“文件”中可访问的目录。
 2. 保存系统授权书签，递归扫描子目录，直接索引并播放原文件，不复制整份目录。
@@ -75,4 +83,4 @@ Auraliva 基于 SwiftUI 和 AVFoundation，当前部署目标为 iOS 17.0，支�
 
 ## 许可证
 
-[MIT](LICENSE)
+原项目及 Auraliva 自有代码的 [MIT 许可](LICENSE)。Dev 播放页包含 GPL-3.0 和 AGPL-3.0-only 组件，详见[第三方声明](Integration/FrontAM/README.md)。

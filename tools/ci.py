@@ -24,6 +24,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import select_tests  # noqa: E402
+import frontam  # noqa: E402
 from versioning import VERSION, marketing_match  # noqa: E402
 
 SHIP = ROOT / '.ship'
@@ -35,6 +36,9 @@ CHANNELS = {
     'dev': ('com.spy.auraliva.dev', 'AppIconDev'),
 }
 IPA_CONFIGURATION = 'Release'
+PLAYER_NOTICES = {'FrontAM-LICENSE.txt', 'FrontAM-ThirdParty.txt', 'Auraliva-FrontAM.txt',
+                  'GPL-3.0.txt', 'PlayerSourceNotices.txt', 'PlayerSourceManifest.json'}
+DIAGNOSTICS = 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) AURALIVA_DIAGNOSTICS'
 SCREENSHOTS = ('library.png', 'songs.png', 'playlist.png', 'now-playing.png')
 SELECTOR = re.compile(r'Auraliva(?:UI)?Tests(?:/[A-Za-z_]\w*){0,2}')
 # Phase limits. A limit is a failure, never a pass.
@@ -84,12 +88,18 @@ def summary(text):
             target.write(text + '\n')
 
 
-def build_number():
+def build_number(channel=None):
     """Keep re-runs distinct without relying on tags or an installation feed."""
     run_number = os.environ.get('GITHUB_RUN_NUMBER', '')
     attempt = os.environ.get('GITHUB_RUN_ATTEMPT', '')
     if not all(re.fullmatch(r'[1-9][0-9]*', n) for n in (run_number, attempt)):
         raise Failure('缺少有效的 GitHub 构建号或重试次数')
+    # Comparison builds keep their baseline number as Actions increments its run counter.
+    if channel == 'dev':
+        comparison = re.fullmatch(r'build/auraliva-dev-([1-9][0-9]{0,3}(?:\.[1-9][0-9]?)?)',
+                                  os.environ.get('GITHUB_REF_NAME', ''))
+        if comparison:
+            run_number = comparison.group(1)
     return run_number if attempt == '1' else f'{run_number}.{attempt}'
 
 
@@ -124,23 +134,22 @@ def describe(plan, title):
 # ---- simulator tests ------------------------------------------------------
 
 def prepare(simulator=True):
-    """Pin the newest Xcode 26, generate the project and (for tests) boot one iPhone simulator."""
-    apps = sorted(Path('/Applications').glob('Xcode_26*.app'), key=lambda p: [
-        int(n) for n in re.findall(r'\d+', p.name)])
-    if not apps:
-        raise Failure('执行机上没有 Xcode 26')
-    run(['sudo', 'xcode-select', '-s', str(apps[-1])])
-    run(['xcodebuild', '-version'])
+    """Use the stable default of GitHub's xcode-27 image, including its simulator runtimes."""
+    version = subprocess.check_output(['xcodebuild', '-version'], text=True)
+    print(version, flush=True)
+    if not re.match(r'Xcode 27(?:\.|\s)', version):
+        raise Failure('请在 xcode-27 执行机上选择 Xcode 27')
     if not shutil.which('xcodegen'):
         run(['brew', 'install', 'xcodegen'], env=dict(os.environ, HOMEBREW_NO_AUTO_UPDATE='1'))
-    run(['xcodegen', 'generate'])
+    frontam.prepare(ROOT)
+    run(['xcodegen', 'generate', '--spec', 'project.frontam.yml'])
     if not simulator:
         return None
     data = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', 'devices', 'available', '--json']))
-    devices = [d for runtime, items in data['devices'].items() if 'iOS-26' in runtime
+    devices = [d for runtime, items in data['devices'].items() if 'iOS-27' in runtime
                for d in items if 'iPhone' in d['name']]
     if not devices:
-        raise Failure('没有可用的 iOS 26 iPhone 模拟器')
+        raise Failure('没有可用的 iOS 27 iPhone 模拟器')
     udid = sorted(devices, key=lambda d: d['name'])[0]['udid']
     subprocess.run(['xcrun', 'simctl', 'boot', udid], capture_output=True)
     run(['xcrun', 'simctl', 'bootstatus', udid, '-b'], timeout=8 * 60)
@@ -164,7 +173,7 @@ def xcodebuild_test(udid, selectors, result, minutes, env=None):
          '-destination', f'platform=iOS Simulator,id={udid}', *selectors,
          '-parallel-testing-enabled', 'NO', '-maximum-concurrent-test-simulator-destinations', '1',
          '-derivedDataPath', 'build/simulator', '-resultBundlePath', str(result),
-         'CODE_SIGNING_ALLOWED=YES', 'CODE_SIGN_IDENTITY=-'],
+         'CODE_SIGNING_ALLOWED=YES', 'CODE_SIGN_IDENTITY=-', DIAGNOSTICS],
         log=ROOT / f'{result.stem}.log', timeout=minutes * 60, env=env)
     return passed_count(result)
 
@@ -235,11 +244,12 @@ def ipa_filename(info):
 def build_ipa(build, channel):
     """Optimized unsigned arm64 app for re-signing with Sideloadly."""
     bundle_id, icon = CHANNELS[channel]
+    extra = [DIAGNOSTICS] if channel == 'dev' else []
     run(['xcodebuild', 'build', '-project', 'Auraliva.xcodeproj', '-scheme', 'Auraliva',
          '-configuration', IPA_CONFIGURATION, '-sdk', 'iphoneos', '-destination', 'generic/platform=iOS',
          '-derivedDataPath', 'build/device', 'CODE_SIGNING_ALLOWED=NO',
          f'PRODUCT_BUNDLE_IDENTIFIER={bundle_id}', f'ASSETCATALOG_COMPILER_APPICON_NAME={icon}',
-         f'CURRENT_PROJECT_VERSION={build}'], log=ROOT / 'ipa-build.log', timeout=IPA_MINUTES * 60)
+         f'CURRENT_PROJECT_VERSION={build}', *extra], log=ROOT / 'ipa-build.log', timeout=IPA_MINUTES * 60)
     payload = ROOT / 'build/ipa/Payload'
     if payload.exists():
         shutil.rmtree(payload)
@@ -248,6 +258,9 @@ def build_ipa(build, channel):
     product = ROOT / f'build/device/Build/Products/{IPA_CONFIGURATION}-iphoneos/Auraliva.app'
     shutil.copytree(product, app, symlinks=True)
     shutil.copyfile(ROOT / 'LICENSE', app / 'LICENSE.txt')
+    included = {file.name for file in app.rglob('*') if file.name in PLAYER_NOTICES and file.is_file()}
+    if included != PLAYER_NOTICES:
+        raise Failure(f'缺少 FrontAM 资源或授权文件：{sorted(PLAYER_NOTICES - included)}')
     info = plistlib.loads((app / 'Info.plist').read_bytes())
     checks = {
         'bundle id': info['CFBundleIdentifier'] == bundle_id,
@@ -259,9 +272,9 @@ def build_ipa(build, channel):
         'iPhoneOS': 'iPhoneOS' in info['CFBundleSupportedPlatforms'],
         'audio background': 'audio' in info.get('UIBackgroundModes', []),
         'icon': info['CFBundleIcons']['CFBundlePrimaryIcon']['CFBundleIconName'] == icon,
-        'SDK 26': str(info['DTSDKName']).startswith('iphoneos26'),
-        'Xcode 26': str(info['DTXcode']).startswith('26'),
-        'iOS 17': info['MinimumOSVersion'] == '17.0',
+        'SDK 27': str(info['DTSDKName']).startswith('iphoneos27.'),
+        'Xcode 27': str(info['DTXcode']).startswith('27'),
+        'iOS 27': info['MinimumOSVersion'] == '27.0',
         'build': str(info['CFBundleVersion']) == str(build),
         'ProMotion enabled': info.get('CADisableMinimumFrameDurationOnPhone') is True,
     }
@@ -346,7 +359,7 @@ def cmd_test(args):
 
 
 def cmd_ipa(args):
-    build = build_number()
+    build = build_number(args.channel)
     prepare(simulator=False)
     ipa, info = build_ipa(build, args.channel)
     with open(os.environ['GITHUB_OUTPUT'], 'a') as out:

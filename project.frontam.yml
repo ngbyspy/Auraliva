@@ -1,0 +1,18 @@
+include:
+  - project.yml
+packages:
+  FrontAM:
+    path: build/FrontAM
+targets:
+  Auraliva:
+    settings:
+      base:
+        # Keep LNPopup's UIKit categories when linking the static package.
+        OTHER_LDFLAGS: "$(inherited) -ObjC"
+    dependencies:
+      - package: FrontAM
+        product: FrontAMPlayer
+      - package: FrontAM
+        product: FrontAMPopup
+      - package: FrontAM
+        product: FrontAMNavigation

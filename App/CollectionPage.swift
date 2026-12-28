@@ -24,13 +24,13 @@ private struct PlaylistEditing: ViewModifier {
 
 private struct CollectionSearchField: ViewModifier {
     var enabled: Bool
+    var kind: CollectionPage.Kind
     @Binding var query: String
 
     @ViewBuilder func body(content: Content) -> some View {
         if enabled {
-            content.searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic),
-                               prompt: "搜索此列表")
-                .scrollDismissesKeyboard(.interactively)
+            content.modifier(LibrarySearchBar(query: $query, prompt: "搜索此列表",
+                                              page: kind == .songs ? .songs : .detail))
         } else {
             content
         }
@@ -72,7 +72,7 @@ struct CollectionPage: View {
             .navigationTitle(kind == .playlist ? "" : title)
             .navigationBarTitleDisplayMode(usesLargeTitle ? .large : .inline)
             .softTopScrollEdge()
-            .modifier(CollectionSearchField(enabled: supportsSearch && !editing, query: $query))
+            .modifier(CollectionSearchField(enabled: supportsSearch && !editing, kind: kind, query: $query))
             .background {
                 if usesArtworkBackground {
                     ArtworkBackground(url: backgroundArtworkURL)
@@ -148,7 +148,7 @@ struct CollectionPage: View {
                 }
                 .swipeActions(edge: .leading, allowsFullSwipe: false) {
                     Button { library.toggleFavorite(track) } label: {
-                        Label(track.favorite ? "取消收藏" : "收藏", systemImage: "star")
+                        Label(track.favorite ? appText("取消收藏") : appText("设为收藏"), systemImage: "star")
                     }
                     .tint(MusicTheme.accent)
                 }
@@ -190,9 +190,9 @@ struct CollectionPage: View {
     }
 
     private var emptyDescription: String {
-        if kind == .playlist { return "使用右上角菜单中的「添加歌曲」。" }
-        if kind == .search { return "换一个关键词，或先把音乐加入资料库。" }
-        return "从资料库添加音乐。"
+        if kind == .playlist { return appText("使用右上角菜单中的「添加歌曲」。") }
+        if kind == .search { return appText("换一个关键词，或先把音乐加入资料库。") }
+        return appText("从资料库添加音乐。")
     }
 
     private var showTransport: Bool { !sorted.isEmpty || kind == .playlist || kind == .album }
@@ -206,7 +206,7 @@ struct CollectionPage: View {
                     .padding(.top, 8)
                 Text(first.albumTitle).font(.title.bold()).multilineTextAlignment(.center)
                 Button { onOpen(.artist(albumArtistRoute)) } label: {
-                    Text(first.albumArtistName).font(.title3).foregroundStyle(MusicTheme.accent)
+                    Text(displayedAlbumArtist(first.albumArtistName)).font(.title3).foregroundStyle(MusicTheme.accent)
                 }
                 .buttonStyle(.plain)
                 Text(lengthText(sorted)).font(.subheadline).foregroundStyle(.secondary)
@@ -225,7 +225,7 @@ struct CollectionPage: View {
                 Text(playlist.name)
                     .font(.title2.bold())
                     .multilineTextAlignment(.center)
-                Text("本地歌单 · \(sorted.count) 首歌曲")
+                Text(appText("本地歌单 · %@ 首歌曲", "\(sorted.count)"))
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.secondary)
                     .padding(.top, 4)
@@ -295,8 +295,8 @@ struct CollectionPage: View {
 
     private func lengthText(_ tracks: [Track]) -> String {
         let minutes = Int((tracks.reduce(0) { $0 + max(0, $1.duration.isFinite ? $1.duration : 0) } / 60).rounded())
-        if minutes <= 0 { return "\(tracks.count) 首歌曲" }
-        return "\(tracks.count) 首歌曲 · \(minutes) 分钟"
+        if minutes <= 0 { return songCount(tracks.count) }
+        return appText("%@ 首歌曲 · %@ 分钟", "\(tracks.count)", "\(minutes)")
     }
 
     private func indexLabel(_ track: Track) -> String? {
@@ -388,14 +388,14 @@ struct CollectionPage: View {
         if let playlist {
             return [
                 MenuGroup(id: "edit", entries: [
-                    MenuAction(id: "add", title: "添加歌曲", symbol: "plus") { onAddSongs(playlist) },
-                    MenuAction(id: "edit", title: "编辑", symbol: "pencil") { query = ""; editing = true },
-                    MenuAction(id: "rename", title: "重命名", symbol: "pencil") { onRename(playlist) },
-                    MenuAction(id: "cover", title: "修改封面", symbol: "photo") { coverTarget = playlist },
-                    MenuAction(id: "export", title: "导出播放列表", symbol: "square.and.arrow.up") { onExport(playlist, sorted) }
+                    MenuAction(id: "add", title: appText("添加歌曲"), symbol: "plus") { onAddSongs(playlist) },
+                    MenuAction(id: "edit", title: appText("编辑"), symbol: "pencil") { query = ""; editing = true },
+                    MenuAction(id: "rename", title: appText("重命名"), symbol: "pencil") { onRename(playlist) },
+                    MenuAction(id: "cover", title: appText("修改封面"), symbol: "photo") { coverTarget = playlist },
+                    MenuAction(id: "export", title: appText("导出播放列表"), symbol: "square.and.arrow.up") { onExport(playlist, sorted) }
                 ]),
                 MenuGroup(id: "delete", entries: [
-                    MenuAction(id: "delete", title: "删除歌单", symbol: "trash", role: .destructive) {
+                    MenuAction(id: "delete", title: appText("删除歌单"), symbol: "trash", role: .destructive) {
                         onDeletePlaylist(playlist)
                         dismiss()
                     }
@@ -404,28 +404,28 @@ struct CollectionPage: View {
         }
         if kind == .album {
             var go = [
-                MenuAction(id: "add", title: "添加到歌单", symbol: "text.badge.plus") { onAddToPlaylist(sorted) },
-                MenuAction(id: "artist", title: "前往艺术家", symbol: "music.mic") { onOpen(.artist(albumArtistRoute)) }
+                MenuAction(id: "add", title: appText("添加到歌单"), symbol: "text.badge.plus") { onAddToPlaylist(sorted) },
+                MenuAction(id: "artist", title: appText("前往艺术家"), symbol: "music.mic") { onOpen(.artist(albumArtistRoute)) }
             ]
             if let cover = LibraryStore.coverTarget(sorted) {
-                go.append(MenuAction(id: "update-cover", title: "更新封面", symbol: "photo.badge.arrow.down") {
+                go.append(MenuAction(id: "update-cover", title: appText("更新封面"), symbol: "photo.badge.arrow.down") {
                     library.startCoverUpdate([cover])
                 })
             }
             return [
                 MenuGroup(id: "go", entries: go),
                 MenuGroup(id: "delete", entries: [
-                    MenuAction(id: "delete", title: "从资料库中删除", symbol: "trash", role: .destructive) { onDelete(sorted) }
+                    MenuAction(id: "delete", title: appText("从资料库中删除"), symbol: "trash", role: .destructive) { onDelete(sorted) }
                 ])
             ]
         }
         if kind == .artist {
             return [
                 MenuGroup(id: "add", entries: [
-                    MenuAction(id: "add", title: "添加到歌单", symbol: "text.badge.plus") { onAddToPlaylist(sorted) }
+                    MenuAction(id: "add", title: appText("添加到歌单"), symbol: "text.badge.plus") { onAddToPlaylist(sorted) }
                 ]),
                 MenuGroup(id: "delete", entries: [
-                    MenuAction(id: "delete", title: "从资料库中删除", symbol: "trash", role: .destructive) { onDelete(sorted) }
+                    MenuAction(id: "delete", title: appText("从资料库中删除"), symbol: "trash", role: .destructive) { onDelete(sorted) }
                 ])
             ]
         }
