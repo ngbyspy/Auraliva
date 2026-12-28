@@ -41,7 +41,7 @@ class LibraryUITests(unittest.TestCase):
         self.assertNotIn('SearchBarPlacement()', read('App/SearchTabReselect.swift'))
         self.assertIn('Toggle("使用新版搜索栏", isOn: $useFrontSearch)', read('App/SettingsView.swift'))
         for file in ('App/SettingsView.swift', 'App/LibrarySearchBar.swift'):
-            self.assertIn('@AppStorage(SearchBarPreference.key) private var useFrontSearch = false', read(file))
+            self.assertIn('@AppStorage(SearchBarPreference.key) private var useFrontSearch = true', read(file))
 
     def strings(self, language):
         rows = read(f'App/{language}.lproj/Localizable.strings').splitlines()

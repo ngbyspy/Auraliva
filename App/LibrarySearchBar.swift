@@ -14,7 +14,7 @@ struct LibrarySearchBar: ViewModifier {
     @Binding var query: String
     let prompt: String
     let page: Page
-    @AppStorage(SearchBarPreference.key) private var useFrontSearch = false
+    @AppStorage(SearchBarPreference.key) private var useFrontSearch = true
 
     @ViewBuilder func body(content: Content) -> some View {
         #if canImport(FrontAMNavigation)
@@ -38,7 +38,7 @@ struct LibrarySearchBar: ViewModifier {
 struct SongPickerSearch: ViewModifier {
     @Binding var query: String
     @State private var searchFocused = false
-    @AppStorage(SearchBarPreference.key) private var useFrontSearch = false
+    @AppStorage(SearchBarPreference.key) private var useFrontSearch = true
 
     @ViewBuilder func body(content: Content) -> some View {
         #if canImport(FrontAMNavigation)

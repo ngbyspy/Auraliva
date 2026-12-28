@@ -6,7 +6,7 @@ struct SettingsView: View {
     @AppStorage(AppLanguage.key) private var language: AppLanguage = .english
     @AppStorage(LibraryStore.albumLookupKey) private var albumLookup = LibraryStore.defaultAlbumLookup
     #if canImport(FrontAMNavigation)
-    @AppStorage(SearchBarPreference.key) private var useFrontSearch = false
+    @AppStorage(SearchBarPreference.key) private var useFrontSearch = true
     #endif
 
     var body: some View {
