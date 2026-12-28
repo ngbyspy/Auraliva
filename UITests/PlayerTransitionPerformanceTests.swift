@@ -14,18 +14,18 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
         XCTAssertTrue(list.waitForExistence(timeout: 8))
         let controls = elements.matching(identifier: "mini.playPause")
         let play = controls.firstMatch
-        let next = elements["mini.next"]
+        let next = app.buttons["mini.next"].firstMatch
         let close = app.buttons["player.dismiss"].firstMatch
         let title = miniTitle(in: app)
         XCTAssertTrue(play.waitForExistence(timeout: 5))
-        XCTAssertTrue(next.waitForExistence(timeout: 5))
+        XCTAssertTrue(next.wait(for: \.isHittable, toEqual: true, timeout: 5), next.debugDescription)
         XCTAssertEqual(elements.matching(identifier: "mini-player").count, 0)
         let restingY = play.frame.midY
         for compact in [false, true] {
             if compact {
                 list.swipeUp()
                 let inline = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                    play.exists && play.frame.midY > restingY && !next.exists
+                    play.exists && play.frame.midY > restingY && !next.isHittable
                 }, object: nil)
                 wait(for: [inline], timeout: 5)
             }
@@ -41,7 +41,7 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
             XCTAssertTrue(close.waitForNonExistence(timeout: 5))
             XCTAssertTrue(play.waitForExistence(timeout: 5))
             XCTAssertEqual(controls.count, 1)
-            XCTAssertEqual(next.exists, !compact)
+            XCTAssertEqual(next.isHittable, !compact, next.debugDescription)
             XCTAssertEqual(elements.matching(identifier: "mini-player").count, 0)
             XCTAssertEqual(before.midY, play.frame.midY, accuracy: 1)
             XCTAssertEqual(before.height, play.frame.height, accuracy: 1)
@@ -70,15 +70,23 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
         title.tap()
         XCTAssertTrue(app.buttons["player.dismiss"].firstMatch.waitForExistence(timeout: 5))
         let cover = app.buttons["player.header.artwork"].firstMatch
-        if !cover.exists { showLyrics(in: app) }
-        XCTAssertTrue(cover.waitForExistence(timeout: 5))
+        // FrontAM keeps the transparent header in the accessibility tree at
+        // the album title while showing artwork. Test the page selector itself.
+        if !lyricsButton(in: app).isSelected { showLyrics(in: app) }
+        XCTAssertTrue(cover.wait(for: \.isHittable, toEqual: true, timeout: 5), cover.debugDescription)
+        XCTAssertLessThan(cover.frame.midY, app.frame.midY)
         return cover
     }
 
+    private func lyricsButton(in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "歌词", "Lyrics")).firstMatch
+    }
+
     private func showLyrics(in app: XCUIApplication) {
-        let lyrics = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "歌词", "Lyrics")).firstMatch
+        let lyrics = lyricsButton(in: app)
         XCTAssertTrue(lyrics.wait(for: \.isEnabled, toEqual: true, timeout: 5))
         lyrics.tap()
+        XCTAssertTrue(lyrics.isSelected, lyrics.debugDescription)
     }
 
     func testFrontLyricsHeaderDismissesFromCoverTitleAndActions() {
@@ -148,7 +156,7 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
         XCTAssertEqual(cover.frame.height, original.height, accuracy: 1)
     }
 
-    func testFrontLyricsCoverAndArtistStillReceiveTaps() {
+    func testFrontLyricsCoverAndArtistStillReceiveTaps() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode", "-lyricsScreenshotLibrary", "-frontPlayer"]
@@ -156,13 +164,15 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
         let cover = openFrontLyrics(in: app)
         let before = cover.frame
         cover.tap()
-        XCTAssertTrue(cover.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(lyricsButton(in: app).isSelected)
+        XCTAssertTrue(cover.wait(for: \.isHittable, toEqual: false, timeout: 5), cover.debugDescription)
         XCTAssertTrue(app.buttons["player.dismiss"].firstMatch.exists)
         showLyrics(in: app)
         XCTAssertTrue(cover.waitForExistence(timeout: 5))
         XCTAssertEqual(cover.frame.midY, before.midY, accuracy: 1)
         XCTAssertEqual(cover.frame.height, before.height, accuracy: 1)
-        let artist = app.buttons["OneRepublic"].firstMatch
+        let artist = try XCTUnwrap(app.buttons.matching(identifier: "OneRepublic").allElementsBoundByIndex
+            .first { $0.isHittable && abs($0.frame.midY - cover.frame.midY) < cover.frame.height / 2 })
         XCTAssertTrue(artist.isHittable)
         artist.tap()
         let album = app.descendants(matching: .any).matching(

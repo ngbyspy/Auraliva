@@ -24,8 +24,9 @@ extension XCUIApplication {
                 tapFrameCenter(collapsed, file: file, line: line)
             }
         }
-        XCTAssertTrue(button.waitForExistence(timeout: 20), "Tab must exist", file: file, line: line)
+        XCTAssertTrue(button.exists, "Tab must exist", file: file, line: line)
         tapFrameCenter(button, file: file, line: line)
+        XCTAssertTrue(button.isSelected, "Tapped the wrong tab: \(button.label)", file: file, line: line)
     }
 
     private func tapFrameCenter(_ element: XCUIElement, file: StaticString, line: UInt) {
@@ -38,36 +39,13 @@ extension XCUIApplication {
             .withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
     }
 
-    /// XCUITest reports a revealed search field in a pushed navigation bar as
-    /// not hittable on the iOS 27 simulator (run 52268205053) even though the
-    /// field is visible with a stable frame. Wait for that stable frame, then
-    /// tap its center; the caller still types and checks the filtered result.
+    /// Keep the original eight-second hit test. The subsequent single tap and
+    /// filtering both have to work; a nonempty accessibility frame is insufficient.
     func tapSearchField(_ field: XCUIElement, _ message: String = "",
                         file: StaticString = #filePath, line: UInt = #line) {
-        let deadline = ProcessInfo.processInfo.systemUptime + 8
-        var stable: CGRect?
-        repeat {
-            if field.exists {
-                let first = field.frame
-                if first.origin.x.isFinite && first.origin.y.isFinite
-                    && first.width.isFinite && first.height.isFinite
-                    && first.width > 0 && first.height > 0 {
-                    Thread.sleep(forTimeInterval: 0.15)
-                    if field.frame == first {
-                        stable = first
-                        break
-                    }
-                }
-            }
-            Thread.sleep(forTimeInterval: 0.1)
-        } while ProcessInfo.processInfo.systemUptime < deadline
-        guard let frame = stable else {
-            XCTFail(message.isEmpty ? "Search field must be visible with a stable frame" : message,
-                    file: file, line: line)
-            return
-        }
-        coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
+        XCTAssertTrue(field.wait(for: \.isHittable, toEqual: true, timeout: 8),
+                      "\(message) \(field.debugDescription)", file: file, line: line)
+        tapFrameCenter(field, file: file, line: line)
     }
 }
 
@@ -701,8 +679,7 @@ final class GlassScreenshots: XCTestCase {
             cell.tap()
             let back = app.navigationBars.buttons[backTitle]
             XCTAssertTrue(back.waitForExistence(timeout: 8))
-            let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: back)
-            wait(for: [hittable], timeout: 8)
+            XCTAssertTrue(back.wait(for: \.isHittable, toEqual: true, timeout: 8), back.debugDescription)
             assertHittable(app.tabBars.buttons["歌单"], "Playlist tab must be hittable after card return")
             let mini = try readyMiniFrame(in: app)
             XCTAssertTrue(mini.element.exists)
@@ -860,9 +837,7 @@ final class GlassScreenshots: XCTestCase {
         // cannot reveal material transmission; device checks use varied content.
     }
 
-    /// "Hittable within the file's existing 8 s budget" for ordinary
-    /// elements. A predicate wait does not shield an invalidated AX node
-    /// from being recorded as a failure; the mini uses assertMiniIsHittable.
+    /// Hittable within the original eight-second budget.
     private func assertHittable(_ element: XCUIElement, _ message: String = "",
                                 file: StaticString = #filePath, line: UInt = #line) {
         let hittable = XCTNSPredicateExpectation(
@@ -871,39 +846,14 @@ final class GlassScreenshots: XCTestCase {
                        message, file: file, line: line)
     }
 
-    /// True while `assertMiniIsHittable` probes; see `record(_:)`.
-    private var probingMini = false
-    private var miniProbeFaulted = false
-
-    /// While the bottom accessory re-hosts the mini (after a detail card's
-    /// back navigation it flips between 48 and 56 pt), its AX node is
-    /// invalidated: the frame read fails with kAXErrorInvalidUIElement and
-    /// comes back {inf, inf}. XCTest records that as "Failed to determine
-    /// hittability", even inside a predicate wait, 1.5 s after a settled
-    /// frame (run 41137504605). During a probe that issue means "not yet";
-    /// every other issue is recorded as usual.
-    override func record(_ issue: XCTIssue) {
-        if probingMini, issue.compactDescription.contains("Failed to determine hittability of \"mini-player\"") {
-            miniProbeFaulted = true
-            return
-        }
-        super.record(issue)
-    }
-
-    /// Hittable within 8 s, as before; a probe that hits an invalidated
-    /// node is retried instead of failing the test.
+    /// "mini-player" is an accessibility container (.contain). Its child,
+    /// not the grouping node, owns the action that presents the player.
     private func assertMiniIsHittable(_ mini: XCUIElement, _ message: String = "",
                                       file: StaticString = #filePath, line: UInt = #line) {
-        let deadline = ProcessInfo.processInfo.systemUptime + 8
-        repeat {
-            probingMini = true
-            miniProbeFaulted = false
-            let hittable = mini.isHittable
-            probingMini = false
-            if hittable && !miniProbeFaulted { return }
-            Thread.sleep(forTimeInterval: 0.25)
-        } while ProcessInfo.processInfo.systemUptime < deadline
-        XCTFail(message.isEmpty ? "Mini player must be hittable" : message, file: file, line: line)
+        let open = mini.buttons["mini-player-open"]
+        XCTAssertTrue(open.wait(for: \.isHittable, toEqual: true, timeout: 8),
+                      "\(message) \(mini.debugDescription)", file: file, line: line)
+        XCTAssertTrue(mini.frame.intersects(open.frame), file: file, line: line)
     }
 
     /// The native accessory can exist before XCTest exports its screen frame.
