@@ -23,7 +23,7 @@ AuralivaAbout/
 └── FrontAM/                   NeoMusic 锁定的界面包源码
 ```
 
-外层仅作容器，子目录分别管理独立的 Git 历史。开发仓库与原版均直接以 [iskerwin/LosslessPlayer 的 1311b68](https://github.com/iskerwin/LosslessPlayer/commit/1311b68054bb8cbc7401b87cabce7fb8113bcb39) 为起点，保留原提交历史和 [MIT 授权](../LICENSE)。各仓库保留自己的 `upstream` 拉取地址，本机将对应推送地址设为 `DISABLED` 防误推。Auraliva 的初始化文档在 `docs/phase-one`，本地 `main` 留在原版。个人 `origin` 指向私有仓库 [ngbyspy/Auraliva](https://github.com/ngbyspy/Auraliva)，开发分支为 `develop`。首次上传时禁用了 GitHub Actions。Auraliva 的[构建和测试](ci-and-release.md)仅允许手动触发。
+外层仅作容器，子目录分别管理独立的 Git 历史。开发仓库与原版均直接以 [iskerwin/LosslessPlayer 的 1311b68](https://github.com/iskerwin/LosslessPlayer/commit/1311b68054bb8cbc7401b87cabce7fb8113bcb39) 为起点，保留原提交历史和 [MIT 授权](../LICENSE)。各仓库保留自己的 `upstream` 拉取地址，本机将对应推送地址设为 `DISABLED` 防误推。Auraliva 的初始化文档在 `docs/phase-one`，本地 `main` 留在原版。个人 `origin` 指向项目仓库 [ngbyspy/Auraliva](https://github.com/ngbyspy/Auraliva)，开发分支为 `develop`。首次上传时禁用了 GitHub Actions。Auraliva 的[构建和测试](ci-and-release.md)仅允许手动触发。
 
 [Loriage/Minidisc 的 b5bc777](https://github.com/Loriage/Minidisc/commit/b5bc7773a9e8703db2d1e9fde97ff49f6649bdc5) 使用 MPL 2.0，源自 Cassette，详见其 LICENSE、COPYRIGHT 和 NOTICE。本次未移入代码、图标、图片或包依赖。
 

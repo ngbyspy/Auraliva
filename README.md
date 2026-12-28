@@ -5,7 +5,7 @@
 - [播放界面架构与 FrontAM 兼容性](docs/auraliva-frontam-architecture.md) · [播放接口对照表](docs/frontam-player-contract.md)
 - [架构方向与接入计划](docs/auraliva-phase-one.md#架构方向与接入计划) · [第一阶段技术摸底](docs/auraliva-phase-one.md)
 - [构建环境、基线结果与上游测试记录](docs/auraliva-baseline.md)
-- [私有仓库手动打包](https://github.com/ngbyspy/Auraliva/actions/workflows/ipa.yml) · [云端构建与安装说明](docs/ci-and-release.md)
+- [手动打包](https://github.com/ngbyspy/Auraliva/actions/workflows/ipa.yml) · [云端构建与安装说明](docs/ci-and-release.md) · [IPA 对应源码及第三方许可](docs/source.md)
 
 ## 鸣谢
 
@@ -83,4 +83,6 @@ Auraliva 基于 SwiftUI 和 AVFoundation，从 0.5.0 开始，最低系统为 iO
 
 ## 许可证
 
-原项目及 Auraliva 自有代码的 [MIT 许可](LICENSE)。Dev 播放页包含 GPL-3.0 和 AGPL-3.0-only 组件，详见[第三方声明](Integration/FrontAM/README.md)。
+LosslessPlayer 与 Auraliva 自有代码沿用 [MIT 许可](LICENSE)。0.5.1 正式版和 Dev 版都链接了 FrontAM 播放器。分发完整应用还需遵守播放器的 [GPLv3](docs/licenses/GPL-3.0.txt) 和 MelismaControls 的 [AGPLv3](docs/licenses/AGPL-3.0.txt) 条款。详见[组件来源、修改记录和随包声明](Integration/FrontAM/README.md)。
+
+每个 IPA 的对应源码可从该次 GitHub Actions 任务的提交获取。[源码索引](docs/source.md)列出了依赖版本、构建步骤和历史包对应的提交。

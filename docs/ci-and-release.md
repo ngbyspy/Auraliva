@@ -1,12 +1,12 @@
 # Auraliva 云端测试与构建
 
-Auraliva 使用私有仓库 [ngbyspy/Auraliva](https://github.com/ngbyspy/Auraliva) 的 `develop` 分支。Windows 只做编辑、Git 操作和工具检查。IPA 由 GitHub 托管的 `xcode-27` 执行机生成。推送、PR 和定时器均不会启动任务。
+Auraliva 使用项目仓库 [ngbyspy/Auraliva](https://github.com/ngbyspy/Auraliva) 的 `develop` 分支。Windows 只做编辑、Git 操作和工具检查。IPA 由 GitHub 托管的 `xcode-27` 执行机生成。推送、PR 和定时器均不会启动任务。
 
 ## 打包与安装
 
 1. 打开 [Auraliva IPA](https://github.com/ngbyspy/Auraliva/actions/workflows/ipa.yml)，选择 **Run workflow** 和已推送的分支。
 2. 默认使用 `standard`。只有需要隔离高风险改动时才选 `dev`。每次任务只生成一个版本。
-3. 任务成功后，在该次运行页的 **Artifacts** 下载对应压缩包，解压得到 IPA 和 `SHA256SUMS.txt`。产物配置为保留 14 天。
+3. 任务成功后，在该次运行页的 **Artifacts** 下载对应压缩包，解压得到 IPA 和 `SHA256SUMS.txt`。产物配置为保留 14 天。公开仓库的任务日志对外可见，登录 GitHub 的用户可以下载未过期的产物。[对应源码、依赖和许可](source.md)按构建提交查找。
 4. 用 Windows 上的 Sideloadly 给 IPA 签名，再安装到 iPad。日常升级应沿用相同的签名身份及签名后标识。两版并装时应保留不同的标识。首次安装不会自动继承原项目的沙盒。
 
 | 渠道 | 未签名 Bundle ID | 图标资源 | 文件名示例 |
@@ -32,7 +32,7 @@ Auraliva 使用私有仓库 [ngbyspy/Auraliva](https://github.com/ngbyspy/Aurali
 
 ## 测试和验收
 
-[Minidisc 体验包](../.github/workflows/minidisc.yml)仅手动运行，固定检出公开仓库的 b5bc777 版本，沿用自己的 iPhone 设备族和 iOS 26.1 部署目标。该工作流不读取私有仓库源码。重签安装后，CarPlay 和 Siri 可能因缺少授权而不可用。
+[Minidisc 体验包](../.github/workflows/minidisc.yml)仅手动运行，固定检出公开仓库的 b5bc777 版本，沿用自己的 iPhone 设备族和 iOS 26.1 部署目标。该工作流独立检出 Minidisc，见[源码及声明](source.md#minidisc)。重签安装后，CarPlay 和 Siri 可能因缺少授权而不可用。
 
 [Auraliva CI](https://github.com/ngbyspy/Auraliva/actions/workflows/ci.yml) 单独手动运行 iOS 27 iPhone 模拟器测试。指定测试时取消 `full`，将目标、类或方法填到 `only`，多个选择器用空格分隔。未指定范围时默认全量。测试结果、日志及截图作为测试任务的产物保存。可用 [select_tests.py](../tools/select_tests.py) 根据变更路径获取选测建议。
 
