@@ -42,7 +42,11 @@ class SelectionTests(unittest.TestCase):
         for name in ("MiniAccessoryStabilityTests", "PlayerCardDragTests", "LyricPlaybackTests", "PlaybackQueueTests"):
             self.assertIn(f"-only-testing:AuralivaTests/{name}", result["only_testing"])
         for path in ("project.frontam.yml", "Integration/FrontAM/player.patch", "Integration/FrontAM/Package.swift"):
-            self.assertTrue(select_tests([path])["full"])
+            result = select_tests([path])
+            self.assertFalse(result["full"])
+            self.assertTrue(result["recommend_full"])
+            self.assertEqual(result["only_testing"], [])
+            self.assertFalse(result["screenshots"])
 
     def test_diagnostic_changes_include_measurements_and_ui(self):
         for file in ('App/AnimationDiagnostics.swift', 'App/PlayerCardTransition.swift'):
@@ -132,39 +136,120 @@ class SelectionTests(unittest.TestCase):
                 self.assertIn("-only-testing:AuralivaTests/SearchResultsTests",
                               select_tests([path])["only_testing"])
 
-    def test_uncertain_inputs_never_narrow(self):
-        for path in ("project.yml",
-                     "Tests/PlaybackTests.swift", "UITests/GlassScreenshots.swift",
-                     "tools/select_tests.py", "tools/test_select_tests.py",
-                     ".github/workflows/ios.yml", "unknown.config"):
+    def test_uncertain_inputs_do_not_force_full(self):
+        for path in ("tools/select_tests.py", "tools/test_select_tests.py",
+                     ".github/workflows/ios.yml"):
             with self.subTest(path=path):
-                result = select_tests(["App/EnginePlayer.swift", path])
-                self.assertEqual(result["only_testing"], FULL)
-                self.assertTrue(result["full"])
-                self.assertTrue(result["screenshots"])
-        self.assertEqual(select_tests([])["only_testing"], FULL)
+                result = select_tests([path])
+                self.assertFalse(result["full"])
+                self.assertFalse(result["recommend_full"])
+                self.assertEqual(result["only_testing"], [])
+                self.assertFalse(result["screenshots"])
+
+        unit_tests = select_tests(["Tests/PlaybackTests.swift"])
+        self.assertFalse(unit_tests["full"])
+        self.assertFalse(unit_tests["recommend_full"])
+        self.assertFalse(unit_tests["screenshots"])
+        self.assertIn("-only-testing:AuralivaTests/PlaybackQueueTests",
+                      unit_tests["only_testing"])
+        ui_tests = select_tests(["UITests/GlassScreenshots.swift"])
+        self.assertFalse(ui_tests["full"])
+        self.assertFalse(ui_tests["recommend_full"])
+        self.assertTrue(ui_tests["screenshots"])
+        self.assertEqual(ui_tests["ui_testing"],
+                         ["-only-testing:AuralivaUITests/GlassScreenshots"])
+
+        for path in ("project.yml", "project.frontam.yml",
+                     "Integration/FrontAM/Package.swift",
+                     "Integration/FrontAM/player.patch", "unknown.config"):
+            with self.subTest(path=path):
+                result = select_tests([path])
+                self.assertFalse(result["full"])
+                self.assertTrue(result["recommend_full"])
+                self.assertEqual(result["only_testing"], [])
+                self.assertFalse(result["screenshots"])
+
         self.assertEqual(select_tests(["App/EnginePlayer.swift"], full=True)["only_testing"], FULL)
+        self.assertTrue(select_tests(["App/EnginePlayer.swift"], full=True)["full"])
+        empty = select_tests([])
+        self.assertFalse(empty["full"])
+        self.assertTrue(empty["recommend_full"])
+        self.assertEqual(empty["only_testing"], [])
 
     def test_unmapped_app_paths_select_all_units_and_list_every_file(self):
         paths = ["App/NewView.swift", "App/Other.swift"]
         result = select_tests(paths)
         self.assertEqual(result["only_testing"], FULL)
         self.assertFalse(result["screenshots"])
+        self.assertFalse(result["full"])
+        self.assertTrue(result["recommend_full"])
         for path in paths:
             self.assertIn(path, result["reason"])
         self.assertTrue(select_tests(paths + ["App/PlayerCard.swift"])["screenshots"])
 
     def test_docs_add_no_tests_but_never_hide_sensitive_paths(self):
-        docs = ["README.md", "AGENTS.md", "docs/example.txt", "App/notes.md"]
+        docs = ["README.md", "AGENTS.md", "docs/example.txt", "App/notes.md",
+                "tools/README.md", "Tests/notes.md", "UITests/notes.md",
+                ".github/workflows/notes.md", "Integration/FrontAM/README.md",
+                "LICENSE", "docs/licenses/GPL-3.0.txt"]
         result = select_tests(docs)
         self.assertEqual(result["only_testing"], [])
+        self.assertEqual(result["ui_testing"], [])
         self.assertFalse(result["screenshots"])
         self.assertFalse(result["full"])
+        self.assertFalse(result["recommend_full"])
         self.assertEqual(select_tests(docs + ["App/EnginePlayer.swift"]),
                          select_tests(["App/EnginePlayer.swift"]))
-        for path in ("tools/README.md", "Tests/notes.md", "UITests/notes.md",
-                     ".github/workflows/notes.md", "project.yml"):
-            self.assertTrue(select_tests(docs + [path])["full"])
+        config = select_tests(docs + ["project.yml"])
+        self.assertFalse(config["full"])
+        self.assertTrue(config["recommend_full"])
+        self.assertEqual(config["only_testing"], [])
+
+    def test_tooling_changes_run_only_python_checks(self):
+        for path in ("tools/ci.py", "tools/ship.py", "tools/frontam.py",
+                     ".github/workflows/ci.yml", ".github/workflows/ipa.yml",
+                     "pyproject.toml", "uv.lock", ".python-version"):
+            with self.subTest(path=path):
+                result = select_tests([path])
+                self.assertFalse(result["full"])
+                self.assertFalse(result["recommend_full"])
+                self.assertEqual(result["only_testing"], [])
+                self.assertEqual(result["ui_testing"], [])
+                self.assertFalse(result["screenshots"])
+                self.assertIn("static checks", result["reason"])
+
+    def test_resource_changes_do_not_select_simulator_tests(self):
+        for path in ("App/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+                     "App/Assets.xcassets/AccentColor.colorset/Contents.json",
+                     "App/en.lproj/Localizable.strings",
+                     "App/zh-Hans.lproj/InfoPlist.strings"):
+            with self.subTest(path=path):
+                result = select_tests([path])
+                self.assertFalse(result["full"])
+                self.assertFalse(result["recommend_full"])
+                self.assertEqual(result["only_testing"], [])
+                self.assertEqual(result["ui_testing"], [])
+                self.assertFalse(result["screenshots"])
+
+    def test_global_configuration_recommends_full_without_selecting(self):
+        for path in ("project.yml", "project.frontam.yml",
+                     "Integration/FrontAM/Package.swift",
+                     "Integration/FrontAM/player.patch"):
+            with self.subTest(path=path):
+                result = select_tests([path])
+                self.assertFalse(result["full"])
+                self.assertTrue(result["recommend_full"])
+                self.assertEqual(result["only_testing"], [])
+                self.assertEqual(result["ui_testing"], [])
+                self.assertFalse(result["screenshots"])
+
+    def test_unknown_paths_recommend_full_without_selecting(self):
+        result = select_tests(["unknown.config", "scripts/release.sh"])
+        self.assertFalse(result["full"])
+        self.assertTrue(result["recommend_full"])
+        self.assertEqual(result["only_testing"], [])
+        self.assertFalse(result["screenshots"])
+        self.assertIn("unknown.config", result["reason"])
 
     def test_audited_files_and_classes_exist(self):
         classes = set()
@@ -180,21 +265,44 @@ class SelectionTests(unittest.TestCase):
         script = str(ROOT / "tools/select_tests.py")
         with tempfile.TemporaryDirectory() as directory:
             paths = Path(directory) / "paths"
+
+            def invoke(*extra):
+                process = subprocess.run(
+                    [sys.executable, script, *extra, "--files-from", str(paths)],
+                    capture_output=True, text=True, encoding="utf-8",
+                )
+                return process.returncode, json.loads(process.stdout)
+
             paths.write_bytes(b"App/EnginePlayer.swift\0")
-            def invoke():
-                return json.loads(subprocess.check_output(
-                    [sys.executable, script, "--files-from", str(paths)], text=True,
-                    stderr=subprocess.DEVNULL,
-                ))
-            self.assertFalse(invoke()["full"])
+            code, selection = invoke()
+            self.assertEqual(code, 0)
+            self.assertFalse(selection["full"])
+            code, selection = invoke("--full")
+            self.assertEqual(code, 0)
+            self.assertTrue(selection["full"])
+            self.assertEqual(selection["only_testing"], FULL)
             paths.write_bytes(b"App/EnginePlayer.swift")  # truncated diff output
-            self.assertEqual(invoke()["only_testing"], FULL)
+            code, selection = invoke()
+            self.assertEqual(code, 1)
+            self.assertFalse(selection["full"])
+            self.assertTrue(selection["recommend_full"])
+            self.assertEqual(selection["only_testing"], [])
             paths.write_bytes(b"App/EnginePlayer.swift\0App/Unknown.swift\0")
-            self.assertEqual(invoke()["only_testing"], FULL)
+            code, selection = invoke()
+            self.assertEqual(code, 0)
+            self.assertFalse(selection["full"])
+            self.assertTrue(selection["recommend_full"])
+            self.assertEqual(selection["only_testing"], FULL)
             paths.write_bytes(b"\xff\0")
-            self.assertEqual(invoke()["only_testing"], FULL)
+            code, selection = invoke()
+            self.assertEqual(code, 1)
+            self.assertFalse(selection["full"])
+            self.assertTrue(selection["recommend_full"])
             paths.unlink()
-            self.assertEqual(invoke()["only_testing"], FULL)
+            code, selection = invoke()
+            self.assertEqual(code, 1)
+            self.assertFalse(selection["full"])
+            self.assertTrue(selection["recommend_full"])
 
 
 if __name__ == "__main__":

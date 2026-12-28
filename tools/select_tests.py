@@ -4,24 +4,29 @@
 Paths are repository-relative positional arguments, or a NUL-delimited file
 from `git diff --name-only --no-renames -z` via --files-from. Renames must
 include BOTH paths so moving a mapped file cannot hide an unknown dependency.
-Selections are unions, never intersections. Only exact, reviewed source paths
-may narrow the suite. Unmapped App paths select all units without adding UI.
-Docs (docs/** and *.md) add no tests. Tools, workflows, Tests/, UITests/,
-project.yml, other unknown paths, empty input and errors select all units
-and UI. --full does the same explicitly; mixed paths union their requirements.
 
-This saves little unit execution time: simulator startup/build still dominate.
-The useful saving is skipping screenshots for audited non-UI-only changes.
+The selector is advisory and never submits CI. `full` is true only when
+--full is passed explicitly. `recommend_full` flags changes whose impact
+cannot be bounded (global configuration, FrontAM integration code, unknown
+paths, or missing input); the caller MUST ask the user before running the
+full suite. Documentation, licenses, packaging tools, workflows and app
+resources do not select simulator tests. Test files select their own XCTest
+classes. Only exact, reviewed source paths may narrow the suite. Unmapped App
+paths select all units without adding UI. Mixed paths union their
+requirements.
+
 Re-audit this table when dependencies or XCTest class boundaries change.
 """
 
 import argparse
 import json
 from pathlib import Path
+import re
 import sys
 
 
 TARGET = "AuralivaTests"
+UI_TARGET = "AuralivaUITests"
 PLAYBACK = {"PlaybackQueueTests", "AudioPathTests", "GaplessPlaybackTests",
             "AudioSessionRatePolicyTests", "EngineSwitchContinuityTests", "TransportFaderTests",
             "InterruptionPositionTests"}
@@ -93,64 +98,208 @@ MAPPING = {
     "App/AuralivaApp.swift": (LIBRARY | PLAYBACK, True),
 }
 
+ROOT = Path(__file__).resolve().parents[1]
+DOC_SUFFIXES = (".md", ".markdown", ".rst")
+DOC_NAMES = {"LICENSE", "COPYING", "NOTICE", "COPYRIGHT", "AUTHORS"}
+RESOURCE_SUFFIXES = (".png", ".jpg", ".jpeg", ".heic", ".gif", ".pdf", ".svg",
+                     ".ttf", ".otf", ".strings", ".stringsdict", ".xcstrings")
+TOOLING_PATHS = {".gitignore", ".python-version", "pyproject.toml", "uv.lock"}
+GLOBAL_CONFIG = {"project.yml", "project.frontam.yml"}
+TEST_CLASS = re.compile(r"^\s*(?:final\s+)?class\s+([A-Za-z_]\w*)\s*:\s*XCTestCase\b",
+                        re.MULTILINE)
+
 
 def full_selection(reason):
-    return {"only_testing": [f"-only-testing:{TARGET}"],
-            "screenshots": True, "full": True, "reason": reason}
+    return _selection([f"-only-testing:{TARGET}"], True, reason,
+                      [f"-only-testing:{UI_TARGET}"], full=True)
+
+
+def _selection(only_testing=(), screenshots=False, reason="", ui_testing=(),
+               full=False, recommend_full=False):
+    return {"only_testing": list(only_testing), "ui_testing": list(ui_testing),
+            "screenshots": screenshots, "full": full,
+            "recommend_full": recommend_full, "reason": reason}
+
+
+def _basename(path):
+    return path.rsplit("/", 1)[-1]
+
+
+def _is_docs(path):
+    name = _basename(path)
+    return (path.startswith("docs/") or path.endswith(DOC_SUFFIXES)
+            or name in DOC_NAMES
+            or name.startswith(("LICENSE.", "COPYING.", "NOTICE.", "COPYRIGHT.")))
+
+
+def _is_resource(path):
+    return (path.startswith("App/Assets.xcassets/")
+            or "/Assets.xcassets/" in path
+            or "/.lproj/" in path
+            or path.startswith(("App/en.lproj/", "App/zh-Hans.lproj/"))
+            or (path.startswith("App/") and path.endswith(RESOURCE_SUFFIXES)))
+
+
+def _is_tooling(path):
+    return path.startswith(("tools/", ".github/")) or path in TOOLING_PATHS
+
+
+def _category(path):
+    if _is_docs(path):
+        return "docs"
+    if _is_resource(path):
+        return "resources"
+    if _is_tooling(path):
+        return "tooling"
+    if path in GLOBAL_CONFIG:
+        return "global-config"
+    if path.startswith("Tests/"):
+        return "unit-tests"
+    if path.startswith("UITests/"):
+        return "ui-tests"
+    if path.startswith("Integration/"):
+        return "integration"
+    if path.startswith("App/"):
+        return "app"
+    return "unknown"
+
+
+def _test_classes(path):
+    try:
+        text = (ROOT / path).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return set()
+    return set(TEST_CLASS.findall(text))
 
 
 def select_tests(paths, full=False):
     if full:
-        return full_selection("forced full suite")
+        return full_selection("forced full suite (explicit --full)")
+    paths = sorted(set(paths))
     if not paths:
-        return full_selection("no changed paths available")
-    sensitive = sorted(p for p in set(paths) if p in ("project.yml", "project.frontam.yml") or
-                       p.startswith(("tools/", ".github/workflows/", "Tests/", "UITests/", "Integration/")))
-    if sensitive:
-        return full_selection("selection-sensitive paths: " + ", ".join(sensitive))
-    paths = sorted({p for p in paths if not (p.startswith("docs/") or p.endswith(".md"))})
-    unknown = sorted(set(paths) - MAPPING.keys())
-    unsafe = [p for p in unknown if not p.startswith("App/")]
-    if unsafe:
-        return full_selection("unmapped paths: " + ", ".join(unsafe))
-    classes = set()
-    screenshots = False
+        return _selection(reason="no changed paths available; no simulator tests selected; "
+                                 "review the change before requesting full CI",
+                          recommend_full=True)
+
+    unit_classes = set()
+    ui_classes = set()
+    run_all_ui = False
+    all_units = False
+    unmapped_app = []
+    config = []
+    integration = []
+    unknown = []
+    notes = []
+    categories = set()
+
     for path in paths:
-        if path not in MAPPING:
+        category = _category(path)
+        categories.add(category)
+        if category in ("docs", "tooling", "resources"):
             continue
-        tests, ui = MAPPING[path]
-        classes.update(tests)
-        screenshots |= ui
+        if category == "global-config":
+            config.append(path)
+            continue
+        if category == "integration":
+            integration.append(path)
+            continue
+        if category == "unit-tests":
+            classes = _test_classes(path)
+            unit_classes.update(classes)
+            if not classes:
+                notes.append("test file without a readable XCTestCase: " + path)
+            continue
+        if category == "ui-tests":
+            classes = _test_classes(path)
+            ui_classes.update(classes)
+            if not classes:
+                notes.append("UI test file without a readable XCTestCase: " + path)
+            continue
+        if category == "app":
+            if path in MAPPING:
+                tests, has_ui = MAPPING[path]
+                unit_classes.update(tests)
+                run_all_ui |= has_ui
+            else:
+                unmapped_app.append(path)
+                all_units = True
+            continue
+        unknown.append(path)
+
+    recommend_full = False
+    if unmapped_app:
+        notes.append("unmapped App paths (all units): " + ", ".join(unmapped_app))
+        recommend_full = True
+    if config:
+        notes.append("global project configuration: " + ", ".join(config))
+        recommend_full = True
+    if integration:
+        notes.append("FrontAM integration code: " + ", ".join(integration))
+        recommend_full = True
     if unknown:
-        return {"only_testing": [f"-only-testing:{TARGET}"], "screenshots": screenshots,
-                "full": False, "reason": "unmapped App paths (all units): " + ", ".join(unknown)}
-    if not classes:
-        return {"only_testing": [], "screenshots": False, "full": False,
-                "reason": "documentation only; static checks and tool tests"}
-    return {"only_testing": [f"-only-testing:{TARGET}/{name}" for name in sorted(classes)],
-            "screenshots": screenshots, "full": False,
-            "reason": "union of audited source dependencies"}
+        notes.append("unknown paths: " + ", ".join(unknown))
+        recommend_full = True
+
+    if all_units:
+        only_testing = [f"-only-testing:{TARGET}"]
+    else:
+        only_testing = [f"-only-testing:{TARGET}/{name}" for name in sorted(unit_classes)]
+    if run_all_ui:
+        ui_testing = [f"-only-testing:{UI_TARGET}"]
+        screenshots = True
+    elif ui_classes:
+        ui_testing = [f"-only-testing:{UI_TARGET}/{name}" for name in sorted(ui_classes)]
+        screenshots = True
+    else:
+        ui_testing = []
+        screenshots = False
+
+    parts = []
+    if only_testing or ui_testing:
+        parts.append("union of audited dependencies")
+    elif categories <= {"docs", "tooling", "resources"}:
+        labels = [label for key, label in (("docs", "documentation/license"),
+                                           ("tooling", "tooling/workflow"),
+                                           ("resources", "resources")) if key in categories]
+        parts.append(" and ".join(labels) + " only")
+    if notes:
+        parts.extend(notes)
+    if recommend_full:
+        parts.append("full CI requires explicit user approval")
+    if not (only_testing or ui_testing):
+        parts.append("static checks and Python tool tests only; no simulator tests selected")
+    return _selection(only_testing, screenshots, "; ".join(parts), ui_testing,
+                      full=False, recommend_full=recommend_full)
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("paths", nargs="*")
     parser.add_argument("--files-from", type=Path, help="NUL-delimited changed paths")
     parser.add_argument("--full", action="store_true", help="force unit target and screenshots")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    status = 0
     try:
-        paths = args.paths
-        if args.files_from is not None:
-            data = args.files_from.read_bytes()
-            if data and not data.endswith(b"\0"):
-                raise ValueError("changed-path file must be NUL terminated")
-            paths += data.decode("utf-8").split("\0")[:-1] if data else []
-        selection = select_tests(paths, full=args.full)
+        if args.full:
+            selection = select_tests([], full=True)
+        else:
+            paths = args.paths
+            if args.files_from is not None:
+                data = args.files_from.read_bytes()
+                if data and not data.endswith(b"\0"):
+                    raise ValueError("changed-path file must be NUL terminated")
+                paths += data.decode("utf-8").split("\0")[:-1] if data else []
+            selection = select_tests(paths)
     except Exception as error:
         print(f"Selection failed: {error}", file=sys.stderr)
-        selection = full_selection("selector input error")
+        selection = _selection(
+            reason=f"selector input error: {error}; no simulator tests selected; "
+                   "review the change before requesting full CI",
+            recommend_full=True)
+        status = 1
     print(json.dumps(selection, ensure_ascii=True))
+    return status
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
