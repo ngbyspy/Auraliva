@@ -1,0 +1,20 @@
+--- a/Sources/FrontAMNavigation/FrontAMNavigationChrome.swift
++++ b/Sources/FrontAMNavigation/FrontAMNavigationChrome.swift
+@@ -111,0 +112,14 @@
++    // SwiftUI owns this page's title, toolbar and minimization policy. Only
++    // attach the library search, regardless of which background mounts first.
++    public func attachSearch(to page: UIViewController?) {
++        if controller !== page {
++            if let controller, let search, controller.navigationItem.searchController === search {
++                if search.isActive { search.isActive = false }
++                controller.navigationItem.searchController = nil
++            }
++            controller = page
++        }
++        guard let page, let query,
++              search == nil || page.navigationItem.searchController !== search else { return }
++        setSearch(query, prompt: searchPrompt, usesStackedPlacement: searchUsesStackedPlacement)
++    }
+@@ -138 +152 @@
+-            if controller.navigationItem.searchController != nil {
++            if let search, controller.navigationItem.searchController === search {

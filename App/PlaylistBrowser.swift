@@ -37,8 +37,7 @@ struct PlaylistHome: View {
                 list
             }
         }
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "搜索歌单")
-        .scrollDismissesKeyboard(.interactively)
+        .modifier(LibrarySearchBar(query: $query, prompt: "搜索歌单", page: .index))
         .animation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.28), value: layout)
         .safeAreaInset(edge: .top) {
             if library.importing {
@@ -305,7 +304,6 @@ struct SongPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var selected: Set<UUID> = []
-    @State private var searchFocused = false
 
     private var candidates: [Track] {
         let existing = Set(playlist.trackIDs)
@@ -348,10 +346,10 @@ struct SongPickerSheet: View {
                     .listRowBackground(Color.clear)
                 }
                 .listStyle(.plain)
-                .searchable(text: $query, isPresented: $searchFocused, prompt: "搜索要添加的歌曲")
             }
             .navigationTitle("添加歌曲")
             .navigationBarTitleDisplayMode(.inline)
+            .modifier(SongPickerSearch(query: $query))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -359,7 +357,6 @@ struct SongPickerSheet: View {
                         .disabled(selected.isEmpty)
                 }
             }
-            .onAppear { searchFocused = true }
         }
         .tint(MusicTheme.accent)
     }

@@ -44,6 +44,32 @@ final class GlassScreenshots: XCTestCase {
         XCTAssertTrue(app.buttons["Songs"].waitForExistence(timeout: 5))
     }
 
+    func testSearchBarSwitchKeepsSettingsRowInPlace() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-screenshotMode"]
+        app.launchInChinese()
+        let menu = app.buttons["更多"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 20))
+        menu.tap()
+        let settings = app.buttons["设置"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        settings.tap()
+        let toggle = app.switches["settings.newSearchBar"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        if !toggle.isHittable { app.swipeUp() }
+        XCTAssertTrue(toggle.isHittable)
+        let before = toggle.frame
+        let initial = try XCTUnwrap(toggle.value as? String)
+        XCTAssertTrue(initial == "0" || initial == "1")
+        for value in [initial == "0" ? "1" : "0", initial] {
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+            XCTAssertEqual(toggle.value as? String, value)
+            XCTAssertEqual(toggle.frame.minY, before.minY, accuracy: 1)
+            XCTAssertEqual(toggle.frame.height, before.height, accuracy: 1)
+        }
+    }
+
     func testSongsSearchFiltersPlaybackAndClears() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -84,9 +110,18 @@ final class GlassScreenshots: XCTestCase {
     }
 
     func testGlobalSearchOpensPlaylistAndSearchesItsMembers() throws {
+        try checkPlaylistSearchFromGlobalTab(newSearch: false)
+    }
+
+    func testGlobalSearchOpensPlaylistWithFrontAMSearch() throws {
+        try checkPlaylistSearchFromGlobalTab(newSearch: true)
+    }
+
+    private func checkPlaylistSearchFromGlobalTab(newSearch: Bool) throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-screenshotMode", "-searchScreenshotLibrary"]
+        app.launchArguments = ["-screenshotMode", "-searchScreenshotLibrary",
+                               "-frontSearchBarEnabled", newSearch ? "YES" : "NO"]
         app.launchInChinese()
         XCTAssertTrue(app.librarySearchTab.waitForExistence(timeout: 20))
         app.librarySearchTab.tap()
@@ -99,11 +134,13 @@ final class GlassScreenshots: XCTestCase {
         playlist.tap()
         let detail = app.descendants(matching: .any)["playlist-detail"]
         XCTAssertTrue(detail.waitForExistence(timeout: 8))
-        save("playlist-search-at-rest")
+        let prefix = newSearch ? "front-" : ""
+        save(prefix + "playlist-search-at-rest")
         detail.swipeDown()
-        save("playlist-search-pulled-down")
+        save(prefix + "playlist-search-pulled-down")
         let pageSearch = app.searchFields.firstMatch
         assertHittable(pageSearch, "Pulling down must reveal the playlist search field")
+        XCTAssertEqual(app.searchFields.count, 1)
         pageSearch.tap()
         pageSearch.typeText("Mercy")
         XCTAssertTrue(detail.staticTexts["Mercy"].waitForExistence(timeout: 5))

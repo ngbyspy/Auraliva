@@ -16,6 +16,15 @@ FULL = ["-only-testing:AuralivaTests"]
 
 
 class SelectionTests(unittest.TestCase):
+    def test_new_search_bar_selection(self):
+        for path in ("App/LibrarySearchBar.swift", "App/SettingsView.swift"):
+            result = select_tests([path])
+            self.assertTrue(result["screenshots"])
+            self.assertIn("-only-testing:AuralivaTests/LibrarySearchBarTests", result["only_testing"])
+        result = select_tests(["App/LibrarySearchBar.swift"])
+        for name in ("SearchResultsTests", "PlaylistSearchCacheTests"):
+            self.assertIn(f"-only-testing:AuralivaTests/{name}", result["only_testing"])
+
     def test_language_and_settings_select_localization_and_ui(self):
         for path in ("App/AppLanguage.swift", "App/SettingsView.swift"):
             result = select_tests([path])

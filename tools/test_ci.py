@@ -31,16 +31,16 @@ class BuildNumberTests(unittest.TestCase):
             self.assertEqual(ci.build_number(), '42.2')
 
     def test_dev_comparison_build_uses_explicit_branch_number(self):
-        for number in ('8.1', '9.1'):
+        for number in ('8.1', '9.1', '9.3', '10'):
             with github_env(GITHUB_REF_NAME='build/auraliva-dev-' + number,
-                            GITHUB_RUN_NUMBER='10', GITHUB_RUN_ATTEMPT='1'):
+                            GITHUB_RUN_NUMBER='17', GITHUB_RUN_ATTEMPT='1'):
                 self.assertEqual(ci.build_number('dev'), number)
-                self.assertEqual(ci.build_number('standard'), '10')
+                self.assertEqual(ci.build_number('standard'), '17')
                 info = dict(CFBundleIdentifier='com.spy.auraliva.dev', CFBundleShortVersionString='0.5.0',
                             CFBundleVersion=ci.build_number('dev'))
                 self.assertEqual(ci.ipa_filename(info), f'Auraliva-Dev-0.5.0-build{number}.ipa')
             with github_env(GITHUB_REF_NAME='build/auraliva-dev-' + number,
-                            GITHUB_RUN_NUMBER='10', GITHUB_RUN_ATTEMPT='2'):
+                            GITHUB_RUN_NUMBER='17', GITHUB_RUN_ATTEMPT='2'):
                 self.assertEqual(ci.build_number('dev'), number + '.2')
         with github_env(GITHUB_REF_NAME='feat/auraliva-0.5.0', GITHUB_RUN_NUMBER='12', GITHUB_RUN_ATTEMPT='1'):
             self.assertEqual(ci.build_number('dev'), '12')
@@ -153,7 +153,7 @@ class ProjectTests(unittest.TestCase):
         spec = (ROOT / 'project.frontam.yml').read_text(encoding='utf8')
         manifest = (ci.frontam.CONFIG / 'Package.swift').read_text(encoding='utf8')
         self.assertIn('$(inherited) -ObjC', spec)
-        for product in ('FrontAMPlayer', 'FrontAMPopup'):
+        for product in ('FrontAMPlayer', 'FrontAMPopup', 'FrontAMNavigation'):
             self.assertIn('product: ' + product, spec)
             self.assertIn(f'.library(name: "{product}"', manifest)
         for target in ('LNPopupController-ObjC', 'LNPopupController-SwiftPrivate', 'LNPopupController', 'LNPopupUI'):

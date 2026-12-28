@@ -96,7 +96,7 @@ def build_number(channel=None):
         raise Failure('缺少有效的 GitHub 构建号或重试次数')
     # Comparison builds keep their baseline number as Actions increments its run counter.
     if channel == 'dev':
-        comparison = re.fullmatch(r'build/auraliva-dev-([1-9][0-9]{0,3}\.[1-9][0-9]?)',
+        comparison = re.fullmatch(r'build/auraliva-dev-([1-9][0-9]{0,3}(?:\.[1-9][0-9]?)?)',
                                   os.environ.get('GITHUB_REF_NAME', ''))
         if comparison:
             run_number = comparison.group(1)

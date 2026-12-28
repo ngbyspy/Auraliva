@@ -1,4 +1,4 @@
-# Auraliva 的 FrontAM 播放页
+# Auraliva 的 FrontAM 播放页与搜索栏
 
 Dev 和模拟器使用 [FrontAM 0.4.10](https://github.com/Fab1e2000/FrontAM/tree/967500f61747bb9fd3527be5b793ec68f91830a2) 的 FrontAMCore、FrontAMPlayer、FrontAMPopup 和包内 LNPopupController、LNPopupUI。截至 2026-12-28 的本地改动记录在下列补丁、Package.swift 和 tools/frontam.py 中。保留原版权、GPL-3.0 原文、来源清单、FrontAM MIT 正文和第三方声明，随播放器资源包附带。MelismaControls 取自 [MelismaKit 1.2.0](https://github.com/kmgcc/melismakit/tree/789f87a938ec155f43f879278bd81441ac66d8bc)，使用 AGPL-3.0-only。仅供个人使用。
 
@@ -9,5 +9,11 @@ Dev 和模拟器使用 [FrontAM 0.4.10](https://github.com/Fab1e2000/FrontAM/tre
 - Dev 9.2 沿用 NeoMusic 的选曲顺序和按索引取曲方式，在 Auraliva 的 FrontPlayback 和 PlayerStore 中适配本地引擎。FrontAM 确认横滑后，先更新当前索引，再处理音频加载。待播列表按需读取，淡出期间沿用目标曲，加载失败或取消时恢复已加载的曲目。
 - track-swipe.patch 只调整展开页的切歌判定。参考 Minidisc 的 TrackSkipSwipeModifier，以 FrontAM 当前页宽计算距离，慢划取 20 点加页宽的 30%，最多 110 点且不提高原阈值。同向快划超过 20 点后，按 0.2 秒预测能否超过 20 点加半页。歌词页只接收从封面或标题区域起手的横滑。保留原有跟手距离、回弹、拖动方向判定和迷你栏手势。
 - artwork-close.patch 保留 LNPopup 对封面外框与内部内容的缩放，只给大封面附加下拉松手后的纵向位移。普通和贴底位置共用[同一套采样](../../docs/artwork-close.md)。tools/frontam.py 生成的 _AuralivaCloseSamples.h 仅包含纵向偏移系数。小封面、没有手势、无有效匹配或开启减弱动态效果时走上游路径。
-- Package.swift 只声明这两个播放器产品和必要依赖。包内沿用 FrontAM 的 LNPopup 目标。LNSwiftUIUtils 1.1.5、LNSystemMarqueeLabel 0.1.2 和 MelismaKit 1.2.0 的提交与 NeoMusic v0.3.4 的锁文件一致。
+- Package.swift 声明两个播放器产品、FrontAMNavigation 和必要依赖。包内沿用 FrontAM 的 LNPopup 目标。LNSwiftUIUtils 1.1.5、LNSystemMarqueeLabel 0.1.2 和 MelismaKit 1.2.0 的提交与 NeoMusic v0.3.4 的锁文件一致。
 - tools/frontam.py 在云端准备固定版本，核对补丁文件范围，复制原版资源与许可。标准版继续使用基础工程。
+
+## Dev Build 10 搜索栏
+
+NeoMusic 0.3.4 的 LibraryDetailNavigation 使用 FrontAMNavigationStack 和 FrontAMNavigationChrome，锁定版本同为 FrontAM 0.4.10。开启「使用新版搜索栏」后，Auraliva 的 LibrarySearchBar 直接调用该版本的 librarySearchable。按 LibraryListPages、PlaylistsPage 和 PlaylistDetailView 的调用方式，歌曲页固定使用 stacked，艺术家、专辑和歌单索引只在常规宽度使用 stacked，详情页沿用系统位置。Auraliva 原本支持搜索的专辑详情、最近播放和收藏也保留入口。筛选范围、匹配、编辑和播放行为仍由本地页面负责。
+
+search-host.patch 为现有 SwiftUI NavigationStack 提供只绑定搜索的入口，并且只移除当前页面自己的搜索控制器。原有导航标题、工具栏、缩放转场和底栏搜索页不交给 FrontAM。添加歌曲沿用 FrontAMPages/Library/AddPlaylistMusicView.swift 的常显搜索栏。打包工具直接提取该文件的 navigationBarBehavior 和 NavigationBarBehaviorBridge，仅将扩展公开给宿主。

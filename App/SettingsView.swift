@@ -5,6 +5,9 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(AppLanguage.key) private var language: AppLanguage = .english
     @AppStorage(LibraryStore.albumLookupKey) private var albumLookup = LibraryStore.defaultAlbumLookup
+    #if canImport(FrontAMNavigation)
+    @AppStorage(SearchBarPreference.key) private var useFrontSearch = false
+    #endif
 
     var body: some View {
         NavigationStack {
@@ -26,6 +29,14 @@ struct SettingsView: View {
                 #if AURALIVA_DIAGNOSTICS
                 #if canImport(FrontAMPlayer)
                 PlayerSettingsSection()
+                #endif
+                #if canImport(FrontAMNavigation)
+                Section {
+                    Toggle("使用新版搜索栏", isOn: $useFrontSearch)
+                        .accessibilityIdentifier("settings.newSearchBar")
+                } footer: {
+                    Text("切换列表和「添加歌曲」里的搜索栏。底栏的搜索页保持不变。")
+                }
                 #endif
                 AnimationDiagnosticsSection()
                 #endif

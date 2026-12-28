@@ -1,5 +1,5 @@
 // swift-tools-version: 6.2
-// FrontAM 0.4.10 (MIT). Keep the upstream target settings for the two player products.
+// FrontAM 0.4.10 (MIT). Keep the upstream player and navigation target settings.
 // SwiftPM revisions match NeoMusic v0.3.4. See README.md for source and notices.
 import Foundation
 import PackageDescription
@@ -40,6 +40,7 @@ let package = Package(
     products: [
         .library(name: "FrontAMPlayer", targets: ["FrontAMPlayer"]),
         .library(name: "FrontAMPopup", targets: ["FrontAMPopup"]),
+        .library(name: "FrontAMNavigation", targets: ["FrontAMNavigation"]),
     ],
     dependencies: [
         .package(url: "https://github.com/LeoNatan/LNSwiftUIUtils.git", revision: "181a95b992f84d99a14c562c86e8ebef3cbcdca9"),
@@ -81,6 +82,7 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .target(name: "FrontAMCore", resources: [.process("Resources")]),
+        .target(name: "FrontAMNavigation", dependencies: ["FrontAMCore"], resources: [.process("Resources")]),
         .target(
             name: "FrontAMPlayer",
             dependencies: [

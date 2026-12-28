@@ -1,4 +1,4 @@
-"""Stage FrontAM's player and popup, including its own LNPopup dependencies."""
+"""Stage FrontAM's player, popup and navigation, including its own LNPopup dependencies."""
 from math import exp
 from pathlib import Path
 import shutil
@@ -19,6 +19,7 @@ LOCAL_ADAPTATIONS = {
 PRIVATE = 'Vendor/LNPopupController/LNPopupController/LNPopupController/Private/'
 ANIMATORS = PRIVATE + 'TransitionAnimators/'
 PATCHES = {
+    'search-host.patch': {'Sources/FrontAMNavigation/FrontAMNavigationChrome.swift'},
     'player.patch': LOCAL_ADAPTATIONS,
     'lyrics-header.patch': {
         'Sources/FrontAMPlayer/NowPlaying/NowPlayingContent.swift',
@@ -115,14 +116,27 @@ def verify_native_close(package):
         raise ValueError('The popup must always resize the matched artwork before applying the vertical offset')
 
 
+def stage_picker_search(checkout, package):
+    """Expose the original AddPlaylistMusicView navigation behavior without its data model."""
+    picker = checkout / 'Sources/FrontAMPages/Library/AddPlaylistMusicView.swift'
+    source = picker.read_text(encoding='utf8')
+    start = source.index('private extension View {\n    func navigationBarBehavior(')
+    bridge = source[start:].replace('private extension View', 'public extension View', 1)
+    if 'private struct NavigationBarBehaviorBridge:' not in bridge:
+        raise ValueError('FrontAM picker navigation behavior missing')
+    target = package / 'Sources/FrontAMNavigation/AddPlaylistMusicNavigation.swift'
+    target.write_text('import SwiftUI\nimport UIKit\n\n' + bridge, encoding='utf8', newline='\n')
+
+
 def stage(checkout, package):
     """Only touch the generated package, never the upstream working copy."""
     actual = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=checkout, text=True).strip()
     if actual != REVISION:
         raise ValueError(f'FrontAM revision mismatch: {actual}')
     package.mkdir(parents=True, exist_ok=False)
-    for name in ('FrontAMCore', 'FrontAMPlayer', 'FrontAMPopup'):
+    for name in ('FrontAMCore', 'FrontAMPlayer', 'FrontAMPopup', 'FrontAMNavigation'):
         shutil.copytree(checkout / 'Sources' / name, package / 'Sources' / name)
+    stage_picker_search(checkout, package)
     shutil.copytree(checkout / 'Vendor', package / 'Vendor', symlinks=True)
     shutil.copyfile(CONFIG / 'Package.swift', package / 'Package.swift')
     resources = package / 'Sources/FrontAMPlayer/Resources'

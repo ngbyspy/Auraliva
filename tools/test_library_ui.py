@@ -12,6 +12,37 @@ def read(relative):
 
 
 class LibraryUITests(unittest.TestCase):
+    def test_search_routing_preserves_the_global_tab_and_covers_every_local_entry(self):
+        library = read('App/LibraryView.swift')
+        self.assertIn('.searchable(text: $nav.query, isPresented: $nav.searchFieldFocused,', library)
+        self.assertIn('.searchReselect(title: appText("搜索")) { nav.searchFieldFocused = true }', library)
+        for query in ('artistQuery', 'albumQuery'):
+            self.assertIn(f'LibrarySearchBar(query: $nav.{query},', library)
+        collection = read('App/CollectionPage.swift')
+        self.assertIn('supportsSearch && !editing', collection)
+        self.assertIn('var supportsSearch: Bool { kind != .search }', collection)
+        self.assertIn('LibrarySearchBar(query: $query', collection)
+        self.assertIn('kind == .songs ? .songs : .detail', collection)
+        playlists = read('App/PlaylistBrowser.swift')
+        self.assertIn('LibrarySearchBar(query: $query', playlists)
+        self.assertIn('SongPickerSearch(query: $query)', playlists)
+        for file in (ROOT / 'App').glob('*.swift'):
+            if file.name != 'LibrarySearchBar.swift':
+                self.assertEqual(file.read_text(encoding='utf8').count('.searchable('),
+                                 int(file.name == 'LibraryView.swift'), file.name)
+
+    def test_new_search_uses_frontam_and_the_picker_drawer(self):
+        source = read('App/LibrarySearchBar.swift')
+        self.assertIn('.librarySearchable(text: $query', source)
+        self.assertIn(r'.environment(\.libraryNavigationChrome, chrome)', source)
+        self.assertIn('.navigationBarBehavior(prompt: nil, hidesNavBarOnSearch: false)', source)
+        self.assertIn('placement: .navigationBarDrawer(displayMode: .always)', source)
+        self.assertNotIn('UISearchController(', source)
+        self.assertNotIn('SearchBarPlacement()', read('App/SearchTabReselect.swift'))
+        self.assertIn('Toggle("使用新版搜索栏", isOn: $useFrontSearch)', read('App/SettingsView.swift'))
+        for file in ('App/SettingsView.swift', 'App/LibrarySearchBar.swift'):
+            self.assertIn('@AppStorage(SearchBarPreference.key) private var useFrontSearch = false', read(file))
+
     def strings(self, language):
         rows = read(f'App/{language}.lproj/Localizable.strings').splitlines()
         table = dict(re.findall(r'^"([^"]+)" = "([^"]+)";$', '\n'.join(rows), re.M))

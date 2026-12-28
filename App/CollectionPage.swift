@@ -24,13 +24,13 @@ private struct PlaylistEditing: ViewModifier {
 
 private struct CollectionSearchField: ViewModifier {
     var enabled: Bool
+    var kind: CollectionPage.Kind
     @Binding var query: String
 
     @ViewBuilder func body(content: Content) -> some View {
         if enabled {
-            content.searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic),
-                               prompt: "搜索此列表")
-                .scrollDismissesKeyboard(.interactively)
+            content.modifier(LibrarySearchBar(query: $query, prompt: "搜索此列表",
+                                              page: kind == .songs ? .songs : .detail))
         } else {
             content
         }
@@ -72,7 +72,7 @@ struct CollectionPage: View {
             .navigationTitle(kind == .playlist ? "" : title)
             .navigationBarTitleDisplayMode(usesLargeTitle ? .large : .inline)
             .softTopScrollEdge()
-            .modifier(CollectionSearchField(enabled: supportsSearch && !editing, query: $query))
+            .modifier(CollectionSearchField(enabled: supportsSearch && !editing, kind: kind, query: $query))
             .background {
                 if usesArtworkBackground {
                     ArtworkBackground(url: backgroundArtworkURL)

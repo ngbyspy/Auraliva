@@ -735,8 +735,7 @@ private struct LibraryBrowser: View {
             }
         }
         .listStyle(.plain)
-        .searchable(text: $nav.artistQuery, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "搜索艺术家")
-        .scrollDismissesKeyboard(.interactively)
+        .modifier(LibrarySearchBar(query: $nav.artistQuery, prompt: "搜索艺术家", page: .index))
         .overlay {
             if artists.isEmpty && !search.isEmpty { ContentUnavailableView.search(text: nav.artistQuery) }
         }
@@ -772,8 +771,7 @@ private struct LibraryBrowser: View {
             .padding(22)
         }
         .accessibilityIdentifier("album-grid")
-        .searchable(text: $nav.albumQuery, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "搜索专辑、艺术家")
-        .scrollDismissesKeyboard(.interactively)
+        .modifier(LibrarySearchBar(query: $nav.albumQuery, prompt: "搜索专辑、艺术家", page: .index))
         .overlay {
             if albums.isEmpty && !search.isEmpty { ContentUnavailableView.search(text: nav.albumQuery) }
         }
