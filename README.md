@@ -47,7 +47,7 @@ Auraliva 基于 SwiftUI 和 AVFoundation，从 0.5.0 开始，最低系统为 iO
 - 原生标签栏、工具栏与菜单；玻璃材质用于导航和操作控件。支持动态字体、VoiceOver、减少透明度。
 - 收藏、下一首播放、稍后播放；队列拖动排序和移除，单曲/列表循环、随机排序。循环和随机的开关在正在播放，不在列表页。
 - 进度拖动、系统音量、音频输出选择、后台和锁屏控制、耳机拔出与来电处理。
-- 同名 UTF-8 `.lrc` 歌词，歌曲行右侧用歌词图标标记已读到歌词的歌曲。歌词及换行文本居中显示。带时间戳时自动滚动并高亮当前句，点按整行跳到该句起点并开始播放（暂停时也会恢复播放）；无时间戳的文本只供阅读。正在播放页与完整歌词页使用同一套行为。
+- 同名 UTF-8 `.lrc` 歌词，歌曲行右侧用歌词图标标记已读到歌词的歌曲。歌词及换行文本居中显示。带时间戳时自动滚动并高亮当前句，点按整行跳到该句起点并开始播放（暂停时也会恢复播放）；无时间戳的文本只供阅读。新版播放页支持 Enhanced LRC（A2）的逐字时间标签并按词扫亮；旧播放页和完整歌词页仍按整行高亮。
 - 不包含 Apple Music 品牌、流媒体曲库、订阅、在线电台、联网歌词或 DRM 解密。
 
 ## 本地文件夹扫盘
@@ -75,7 +75,7 @@ Auraliva 基于 SwiftUI 和 AVFoundation，从 0.5.0 开始，最低系统为 iO
 
 仍需真机验收，步骤见 [docs/device-verification.md](docs/device-verification.md)：授权重启恢复、移动授权目录、iCloud 离线文件、锁屏封面、拔出耳机、大 FLAC 内存，以及文件格式和会话采样率是否一致。
 
-播放经由 `AVAudioEngine` 直通链路与 iOS 系统输出。本轮已实现按曲目请求采样率跟随，但系统是否接受取决于硬件与路由（内置输出上限 48 kHz，高于 48 kHz 需外接 DAC；蓝牙 / AirPlay 无法逐位），因此不保证所有路由逐位输出；相同解码处理格式的曲目支持无缝切歌，不同格式仍走原有切歌路径；歌曲信息里的「播放路径」按实际会话采样率与路由给出判定，文件格式不等于设备实际输出。未实现 DSD、APE、CUE、NAS、CarPlay。专辑按专辑艺术家分组；没有专辑艺术家但标成合辑时，按专辑名归到一起。随机播放会记住原顺序，关闭随机后恢复；歌词支持 LRC offset 标签（毫秒，正值提前、负值延后）。扫描只在授权路径内进行，忽略隐藏文件、符号链接和 package 目录。同目录的 `cover.jpg` / `folder.jpg` 会在没有内嵌封面时用作封面。
+播放经由 `AVAudioEngine` 直通链路与 iOS 系统输出。本轮已实现按曲目请求采样率跟随，但系统是否接受取决于硬件与路由（内置输出上限 48 kHz，高于 48 kHz 需外接 DAC；蓝牙 / AirPlay 无法逐位），因此不保证所有路由逐位输出；相同解码处理格式的曲目支持无缝切歌，不同格式仍走原有切歌路径；歌曲信息里的「播放路径」按实际会话采样率与路由给出判定，文件格式不等于设备实际输出。未实现 DSD、APE、CUE、NAS、CarPlay。专辑按专辑艺术家分组；没有专辑艺术家但标成合辑时，按专辑名归到一起。随机播放会记住原顺序，关闭随机后恢复；歌词支持 LRC offset 标签（毫秒，正值提前、负值延后）和新版播放页的 Enhanced LRC（A2）逐字时间标签。扫描只在授权路径内进行，忽略隐藏文件、符号链接和 package 目录。同目录的 `cover.jpg` / `folder.jpg` 会在没有内嵌封面时用作封面。
 
 ## 上游界面改造记录
 
@@ -83,6 +83,6 @@ Auraliva 基于 SwiftUI 和 AVFoundation，从 0.5.0 开始，最低系统为 iO
 
 ## 许可证
 
-LosslessPlayer 与 Auraliva 自有代码沿用 [MIT 许可](LICENSE)。0.5.1 正式版和 Dev 版都链接了 FrontAM 播放器。分发完整应用还需遵守播放器的 [GPLv3](docs/licenses/GPL-3.0.txt) 和 MelismaControls 的 [AGPLv3](docs/licenses/AGPL-3.0.txt) 条款。详见[组件来源、修改记录和随包声明](Integration/FrontAM/README.md)。
+LosslessPlayer 与 Auraliva 自有代码沿用 [MIT 许可](LICENSE)。0.5.1 正式版和 Dev 版都链接了 FrontAM 播放器。分发完整应用还需遵守播放器的 [GPLv3](docs/licenses/GPL-3.0.txt) 和 MelismaKit（MelismaControls、MelismaFormats、MelismaModel）的 [AGPLv3](docs/licenses/AGPL-3.0.txt) 条款。详见[组件来源、修改记录和随包声明](Integration/FrontAM/README.md)。
 
 每个 IPA 的对应源码可从该次 GitHub Actions 任务的提交获取。[源码索引](docs/source.md)列出了依赖版本、构建步骤和历史包对应的提交。

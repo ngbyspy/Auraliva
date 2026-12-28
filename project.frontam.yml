@@ -3,6 +3,9 @@ include:
 packages:
   FrontAM:
     path: build/FrontAM
+  MelismaKit:
+    url: https://github.com/kmgcc/melismakit.git
+    revision: a8313e30cb41cde2d37487edbbe121c6defaf6fc
 targets:
   Auraliva:
     settings:
@@ -16,3 +19,5 @@ targets:
         product: FrontAMPopup
       - package: FrontAM
         product: FrontAMNavigation
+      - package: MelismaKit
+        product: MelismaFormats

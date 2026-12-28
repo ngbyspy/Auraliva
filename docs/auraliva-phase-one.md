@@ -108,7 +108,7 @@ Auraliva 保留一套播放会话和队列。界面切换、窗口缩放和转�
 
 ### 鸣谢和许可
 
-[README](../README.md#鸣谢) 同时鸣谢 LosslessPlayer 与 FrontAM。保留 LosslessPlayer 的 [MIT 许可](../LICENSE)。按 FrontAM 0.4.10 的[许可说明](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/README.md#licenses)，Core、Navigation 和 Pages 使用 MIT。Player 包含 GPL-3.0 来源的代码，Player 与 Popup 都链接 AGPL-3.0-only 的 MelismaControls，完整包也包含这些依赖。实际接入时按所选版本和依赖核对[第三方声明](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/THIRD_PARTY_NOTICES.md)及[播放器来源](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/Sources/FrontAMPlayer/Resources/PlayerSourceNotices.txt)，保留对应版权和许可文本。
+[README](../README.md#鸣谢) 同时鸣谢 LosslessPlayer 与 FrontAM。保留 LosslessPlayer 的 [MIT 许可](../LICENSE)。按 FrontAM 0.4.10 的[许可说明](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/README.md#licenses)，Core、Navigation 和 Pages 使用 MIT。Player 包含 GPL-3.0 来源的代码，Player 与 Popup 都链接 AGPL-3.0-only 的 MelismaControls，Auraliva 使用同包的 MelismaFormats、MelismaModel 解析逐字歌词，完整包也包含这些依赖。实际接入时按所选版本和依赖核对[第三方声明](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/THIRD_PARTY_NOTICES.md)及[播放器来源](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/Sources/FrontAMPlayer/Resources/PlayerSourceNotices.txt)，保留对应版权和许可文本。
 
 ## 已确定的应用名称与安装方式
 

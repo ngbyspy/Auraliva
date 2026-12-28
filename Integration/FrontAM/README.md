@@ -1,6 +1,6 @@
 # Auraliva 的 FrontAM 播放页与搜索栏
 
-正式版、Dev 和模拟器使用 [FrontAM 0.4.10](https://github.com/Fab1e2000/FrontAM/tree/967500f61747bb9fd3527be5b793ec68f91830a2) 的 FrontAMCore、FrontAMPlayer、FrontAMPopup 和包内 LNPopupController、LNPopupUI。截至 2026-12-28 的本地改动记录在下列补丁、Package.swift 和 tools/frontam.py 中。保留原版权、GPL-3.0 原文、来源清单、FrontAM MIT 正文和第三方声明，随播放器资源包附带。MelismaControls 取自 [MelismaKit 1.2.0](https://github.com/kmgcc/melismakit/tree/789f87a938ec155f43f879278bd81441ac66d8bc)，使用 AGPL-3.0-only。
+正式版、Dev 和模拟器使用 [FrontAM 0.4.10](https://github.com/Fab1e2000/FrontAM/tree/967500f61747bb9fd3527be5b793ec68f91830a2) 的 FrontAMCore、FrontAMPlayer、FrontAMPopup 和包内 LNPopupController、LNPopupUI。截至 2026-12-29 的本地改动记录在下列补丁、Package.swift 和 tools/frontam.py 中。保留原版权、GPL-3.0 原文、来源清单、FrontAM MIT 正文和第三方声明，随播放器资源包附带。MelismaKit 取自 [1.3.0](https://github.com/kmgcc/melismakit/tree/a8313e30cb41cde2d37487edbbe121c6defaf6fc)，使用 AGPL-3.0-only；FrontAM 使用 MelismaControls，Auraliva 使用 MelismaFormats 和 MelismaModel 解析逐字歌词。
 
 - FrontAMPlayerPopup 提供迷你栏、点击和交互式下拉。FullScreenPlayerView 与它共用同一窗口的 PlayerState，FrontAMPopupArtworkTransition 负责封面衔接。Auraliva 提供标签栏、本地播放、歌词、封面缓存和资料库操作。
 - language.patch 让播放器、队列、菜单与迷你栏读取应用的中英文资源。SwiftUI 使用所选语言的 locale，UIKit 和包内格式化文字按同一偏好读取对应的 lproj。
@@ -9,8 +9,9 @@
 - Dev 9.2 沿用 NeoMusic 的选曲顺序和按索引取曲方式，在 Auraliva 的 FrontPlayback 和 PlayerStore 中适配本地引擎。FrontAM 确认横滑后，先更新当前索引，再处理音频加载。待播列表按需读取，淡出期间沿用目标曲，加载失败或取消时恢复已加载的曲目。
 - track-swipe.patch 只调整展开页的切歌判定。参考 Minidisc 的 TrackSkipSwipeModifier，以 FrontAM 当前页宽计算距离，慢划取 20 点加页宽的 30%，最多 110 点且不提高原阈值。同向快划超过 20 点后，按 0.2 秒预测能否超过 20 点加半页。歌词页只接收从封面或标题区域起手的横滑。保留原有跟手距离、回弹、拖动方向判定和迷你栏手势。
 - artwork-close.patch 保留 LNPopup 对封面外框与内部内容的缩放，只给大封面附加下拉松手后的纵向位移。普通和贴底位置共用[同一套采样](../../docs/artwork-close.md)。tools/frontam.py 生成的 _AuralivaCloseSamples.h 仅包含纵向偏移系数。小封面、没有手势、无有效匹配或开启减弱动态效果时走上游路径。
-- Package.swift 声明两个播放器产品、FrontAMNavigation 和必要依赖。包内沿用 FrontAM 的 LNPopup 目标。LNSwiftUIUtils 1.1.5、LNSystemMarqueeLabel 0.1.2 和 MelismaKit 1.2.0 的提交与 NeoMusic v0.3.4 的锁文件一致。
+- Package.swift 声明两个播放器产品、FrontAMNavigation 和必要依赖。包内沿用 FrontAM 的 LNPopup 目标。MelismaKit 1.3.0 固定到提交 a8313e3；LNSwiftUIUtils 1.1.5、LNSystemMarqueeLabel 0.1.2 与 NeoMusic v0.3.4 的锁文件一致。
 - tools/frontam.py 在云端准备固定版本，核对补丁文件范围，复制原版资源与许可。0.5.1 起正式版和 Dev 都使用包含 FrontAM 的工程；Dev 额外开启 AURALIVA_DIAGNOSTICS。
+- Auraliva 直接链接同一 MelismaKit 的 MelismaFormats 和 MelismaModel，用 LyricsParser 解析 Enhanced LRC（A2）等逐字歌词，把词时间映射给 FrontAM 已支持的 PlayerLyricWord；FrontAM 的歌词页、手势和滚动不变。普通行级 LRC 和纯文本仍走原有的行级解析。
 
 ## Build 10 起搜索栏
 
@@ -20,7 +21,7 @@ search-host.patch 为现有 SwiftUI NavigationStack 提供只绑定搜索的入�
 
 ## 许可与对应源码
 
-正式版和 Dev 版均包含 FrontAM。FrontAM 原创部分使用 MIT，源自 MeloX 的播放器代码保留 GPL-3.0，MelismaControls 使用 AGPL-3.0-only。GPLv3 与 AGPLv3 第 13 条允许二者组合分发，各部分保留相应条款。切换播放器不会从安装包中移除这些组件。
+正式版和 Dev 版均包含 FrontAM。FrontAM 原创部分使用 MIT，源自 MeloX 的播放器代码保留 GPL-3.0，MelismaKit（MelismaControls、MelismaFormats、MelismaModel）使用 AGPL-3.0-only。GPLv3 与 AGPLv3 第 13 条允许二者组合分发，各部分保留相应条款。切换播放器不会从安装包中移除这些组件。
 
 播放器资源包中的 FrontAM-LICENSE.txt 保存 FrontAM 的 MIT 正文。GPL-3.0.txt、PlayerSourceNotices.txt、PlayerSourceManifest.json 保存播放器许可及来源。FrontAM-ThirdParty.txt 包含 MelismaKit 声明、AGPLv3 全文、LNSwiftUIUtils 和 LNSystemMarqueeLabel 的 MIT 声明。LNPopupUI-LICENSE.txt 和 LNPopupController-LICENSE.txt 分别保存两份随 FrontAM 提供的 MIT 原文。
 
