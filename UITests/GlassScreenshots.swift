@@ -37,6 +37,38 @@ extension XCUIApplication {
         coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
     }
+
+    /// XCUITest reports a revealed search field in a pushed navigation bar as
+    /// not hittable on the iOS 27 simulator (run 52268205053) even though the
+    /// field is visible with a stable frame. Wait for that stable frame, then
+    /// tap its center; the caller still types and checks the filtered result.
+    func tapSearchField(_ field: XCUIElement, _ message: String = "",
+                        file: StaticString = #filePath, line: UInt = #line) {
+        let deadline = ProcessInfo.processInfo.systemUptime + 8
+        var stable: CGRect?
+        repeat {
+            if field.exists {
+                let first = field.frame
+                if first.origin.x.isFinite && first.origin.y.isFinite
+                    && first.width.isFinite && first.height.isFinite
+                    && first.width > 0 && first.height > 0 {
+                    Thread.sleep(forTimeInterval: 0.15)
+                    if field.frame == first {
+                        stable = first
+                        break
+                    }
+                }
+            }
+            Thread.sleep(forTimeInterval: 0.1)
+        } while ProcessInfo.processInfo.systemUptime < deadline
+        guard let frame = stable else {
+            XCTFail(message.isEmpty ? "Search field must be visible with a stable frame" : message,
+                    file: file, line: line)
+            return
+        }
+        coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
+    }
 }
 
 final class GlassScreenshots: XCTestCase {
@@ -112,8 +144,7 @@ final class GlassScreenshots: XCTestCase {
         save("songs-search-pulled-down")
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 8))
-        assertHittable(search, "Pulling down must reveal the songs search field")
-        search.tap()
+        app.tapSearchField(search, "Pulling down must reveal the songs search field")
         let query = "stare  ONErepublic"
         search.typeText(query)
         XCTAssertTrue(list.staticTexts["Stop and Stare"].waitForExistence(timeout: 5))
@@ -166,9 +197,8 @@ final class GlassScreenshots: XCTestCase {
         detail.swipeDown()
         save(prefix + "playlist-search-pulled-down")
         let pageSearch = app.searchFields.firstMatch
-        assertHittable(pageSearch, "Pulling down must reveal the playlist search field")
+        app.tapSearchField(pageSearch, "Pulling down must reveal the playlist search field")
         XCTAssertEqual(app.searchFields.count, 1)
-        pageSearch.tap()
         pageSearch.typeText("Mercy")
         XCTAssertTrue(detail.staticTexts["Mercy"].waitForExistence(timeout: 5))
         XCTAssertFalse(detail.staticTexts["Apologize"].exists)
@@ -190,8 +220,7 @@ final class GlassScreenshots: XCTestCase {
         list.swipeDown()
         save("favorites-search-pulled-down")
         let search = app.searchFields.firstMatch
-        assertHittable(search, "Pulling down must reveal the favorites search field")
-        search.tap()
+        app.tapSearchField(search, "Pulling down must reveal the favorites search field")
         search.typeText("Stop")
         XCTAssertTrue(list.descendants(matching: .any)["collection-search-empty"].waitForExistence(timeout: 5))
         XCTAssertFalse(list.staticTexts["Stop and Stare"].exists)
