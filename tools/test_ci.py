@@ -253,6 +253,17 @@ class ExecutionTests(unittest.TestCase):
             self.assertIn(ci.DIAGNOSTICS, run.call_args.args[0])
             self.assertIn('AURALIVA_DIAGNOSTICS', ci.DIAGNOSTICS)
 
+    def test_ui_run_keeps_the_selected_simulator_visible_and_releases_display(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(ci, 'run') as run, \
+                patch.object(ci.subprocess, 'Popen') as spawn, patch.object(ci.time, 'sleep'):
+            with self.assertRaises(ci.Failure):
+                with ci.app_log('test-udid', Path(directory) / 'AppLog.log'):
+                    raise ci.Failure('failed UI test')
+            run.assert_called_once_with(['open', '-a', 'Simulator', '--args', '-CurrentDeviceUDID', 'test-udid'])
+            self.assertEqual(spawn.call_args_list[0].args[0], ['caffeinate', '-di', '-w', str(os.getpid())])
+            self.assertEqual(spawn.return_value.terminate.call_count, 2)
+            self.assertEqual(spawn.return_value.wait.call_count, 2)
+
     def test_empty_plan_does_not_start_simulator_or_count_as_passing_tests(self):
         plan = ci.make_plan()
         plan.update(only_testing=[], ui=False)
