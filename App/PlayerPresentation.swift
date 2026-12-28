@@ -69,8 +69,14 @@ struct PlayerPresentation<Player: View>: UIViewControllerRepresentable {
         if ScreenshotFixture.enabled {
             // UI tests read how the player last closed. UIKit only: a
             // SwiftUI state here would re-run the shell and replace the mini.
-            presenter.view.isAccessibilityElement = true
-            presenter.view.accessibilityIdentifier = "player-last-close"
+            // A full-size AX element here covers the library, navigation bar
+            // and accessory in XCTest hit tests, even with interaction disabled.
+            let marker = UIView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+            marker.isUserInteractionEnabled = false
+            marker.isAccessibilityElement = true
+            marker.accessibilityIdentifier = "player-last-close"
+            presenter.view.addSubview(marker)
+            context.coordinator.closeMarker = marker
         }
         return presenter
     }
@@ -87,6 +93,7 @@ struct PlayerPresentation<Player: View>: UIViewControllerRepresentable {
     }
 
     @MainActor final class Coordinator {
+        weak var closeMarker: UIView?
         weak var presenter: UIViewController?
         var anchor: PlayerZoomAnchor?
         var isPresented: Binding<Bool> = .constant(false)
@@ -137,7 +144,7 @@ struct PlayerPresentation<Player: View>: UIViewControllerRepresentable {
             drag = nil
             transition = nil
             // "跟手": a pull on the card closed it; "程序": the app did.
-            presenter?.view.accessibilityValue = dismissing ? appText("程序") : appText("跟手")
+            closeMarker?.accessibilityValue = dismissing ? appText("程序") : appText("跟手")
             if dismissing {
                 dismissing = false
                 // A reopen requested while closing is honoured now.

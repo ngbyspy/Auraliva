@@ -555,6 +555,8 @@ final class GlassScreenshots: XCTestCase {
                        withVelocity: 1500, thenHoldForDuration: 0.3)
             _ = try readyMini(in: app)
             XCTAssertEqual(lastClose.value as? String, "跟手", "quick pull on the \(place)")
+            XCTAssertEqual(lastClose.frame.size, CGSize(width: 1, height: 1),
+                           "The close marker must not cover other accessibility targets")
         }
     }
 
