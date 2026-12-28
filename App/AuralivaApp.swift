@@ -35,6 +35,12 @@ struct AuralivaApp: App {
     var body: some Scene {
         WindowGroup {
             LibraryView(library: library, player: player, usesFrontPlayer: usesFrontPlayer)
+                #if targetEnvironment(simulator)
+                .preferredColorScheme(screenshotAppearance)
+                .onAppear {
+                    if ScreenshotFixture.enabled { UIApplication.shared.isIdleTimerDisabled = true }
+                }
+                #endif
                 .environment(\.locale, language.locale)
                 .tint(MusicTheme.accent)
                 .onAppear { library.startCatalogMigration(); library.startAlbumLookup() }
@@ -50,4 +56,15 @@ struct AuralivaApp: App {
                 }
         }
     }
+
+    #if targetEnvironment(simulator)
+    private var screenshotAppearance: ColorScheme? {
+        guard ScreenshotFixture.enabled else { return nil }
+        switch ProcessInfo.processInfo.environment["SCREENSHOT_APPEARANCE"] {
+        case "Dark": return .dark
+        case "Light": return .light
+        default: return nil
+        }
+    }
+    #endif
 }

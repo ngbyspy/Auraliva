@@ -766,7 +766,8 @@ final class GlassScreenshots: XCTestCase {
     private func checkNativeBottomAccessory(appearance: String) throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-screenshotMode", "-scrollableScreenshotLibrary", "-AppleInterfaceStyle", appearance]
+        app.launchArguments = ["-screenshotMode", "-scrollableScreenshotLibrary"]
+        app.launchEnvironment["SCREENSHOT_APPEARANCE"] = appearance
         app.launchInChinese()
         defer { app.terminate() }
         let songs = app.buttons["歌曲"]
@@ -777,9 +778,22 @@ final class GlassScreenshots: XCTestCase {
         let minis = app.windows.descendants(matching: .any).matching(identifier: "mini-player")
         let wideHeight = try readyMiniFrame(in: app).frame.height
         XCTAssertGreaterThanOrEqual(wideHeight, 55)
+        try checkListMargin(list) { rgb in
+            XCTAssertEqual(rgb[1] < 128, appearance == "Dark", "Requested \(appearance), got \(rgb)")
+        }
         for _ in 0..<2 {
             for upward in [true, false] {
-                if upward { list.swipeUp() } else { list.swipeDown() }
+                // A full upward fling leaves the return distance dependent on
+                // deceleration (52288988206). A partial, slow reverse drag
+                // leaves the bar minimized mid-list (52297042889). Drag one
+                // half-screen up, then flick the same path back to the top.
+                let top = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+                let bottom = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+                if upward {
+                    bottom.press(forDuration: 0, thenDragTo: top, withVelocity: .slow, thenHoldForDuration: 0)
+                } else {
+                    top.press(forDuration: 0, thenDragTo: bottom, withVelocity: .fast, thenHoldForDuration: 0)
+                }
                 _ = try readyMini(in: app)
                 XCTAssertEqual(minis.count, 1, "Native minimization must retain one mini owner")
                 XCTAssertEqual(app.tabBars.count, 1)
@@ -787,17 +801,6 @@ final class GlassScreenshots: XCTestCase {
                 // MiniPlayer's explicit compact frame is 36 pt (wide >=56).
                 let compact = NSPredicate { _, _ in minis.firstMatch.frame.height < 45 }
                 let wide = NSPredicate { _, _ in minis.firstMatch.frame.height >= 55 }
-                // The scroll gesture itself can be lost on a slow simulator
-                // (run 40987569389 and run 40993662408 both saw this placement
-                // wait time out after a swipe down). Retry the GESTURE once
-                // with a non-recording wait first; the final gate is still
-                // the same 5 s wait on the same predicate, so a genuinely
-                // unmoved accessory still fails exactly as before.
-                let firstPlacement = XCTNSPredicateExpectation(predicate: upward ? compact : wide, object: nil)
-                if XCTWaiter.wait(for: [firstPlacement], timeout: 5) != .completed {
-                    if upward { list.swipeUp() } else { list.swipeDown() }
-                    _ = try readyMini(in: app)
-                }
                 let placement = XCTNSPredicateExpectation(predicate: upward ? compact : wide, object: nil)
                 wait(for: [placement], timeout: 5)
                 // After a scroll the system accessory can detach/reattach
@@ -821,7 +824,7 @@ final class GlassScreenshots: XCTestCase {
                         object: settledMini.buttons["下一首"])
                     _ = wait(for: [skipGone], timeout: 5)
                 } else {
-                    _ = settledMini.buttons["下一首"].waitForExistence(timeout: 5)
+                    XCTAssertTrue(settledMini.buttons["下一首"].waitForExistence(timeout: 5))
                 }
                 let freshMini = try readySettledMini(in: app)
                 assertMiniIsHittable(freshMini)
@@ -966,6 +969,12 @@ final class GlassScreenshots: XCTestCase {
     /// Spatial variation is intentional; equal colors between rows would now
     /// incorrectly require the flat plate that the wash replaces.
     private func assertCollectionBackground(_ list: XCUIElement) throws {
+        try checkListMargin(list) { rgb in
+            XCTAssertGreaterThan(rgb[2], 20, "System black row masks the sampled blue page")
+        }
+    }
+
+    private func checkListMargin(_ list: XCUIElement, check: ([UInt8]) -> Void) throws {
         let screenshot = XCUIScreen.main.screenshot()
         let uiImage = try XCTUnwrap(UIImage(data: screenshot.pngRepresentation))
         let image = try XCTUnwrap(uiImage.cgImage)
@@ -984,7 +993,7 @@ final class GlassScreenshots: XCTestCase {
             let y = Int((list.frame.minY + list.frame.height * fraction) * scaleY)
             let offset = (y * image.width + x) * 4
             let rgb = Array(pixels[offset..<(offset + 3)])
-            XCTAssertGreaterThan(rgb[2], 20, "System black row masks the sampled blue page at \(fraction)")
+            check(rgb)
         }
     }
 
