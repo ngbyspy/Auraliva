@@ -279,6 +279,19 @@ private struct LibraryActions {
         createPlaylist: {}, batchFill: {})
 }
 
+/// Apple Music's Library tab shows the stacked squares with the Music
+/// double note. The public SF Symbols catalog only offers the single-note
+/// stack, so use the private system symbol with the same double-note glyph.
+private struct LibraryTabLabel: View {
+    var body: some View {
+        Label {
+            Text("资料库")
+        } icon: {
+            Image(_internalSystemName: "music.square.stack.fill")
+        }
+    }
+}
+
 /// Applies the TabView and the native bottom accessory. The accessory
 /// replaces its mini whenever this body runs, and a tap landing during the
 /// replacement is lost. So it holds only references and the flag that
@@ -341,7 +354,7 @@ private struct LibraryTabs: View {
     @available(iOS 26, *)
     private var glassTabs: some View {
         TabView(selection: $nav.tab) {
-            Tab("资料库", systemImage: "square.stack", value: AppTab.library) { browser(.library) }
+            Tab(value: AppTab.library) { browser(.library) } label: { LibraryTabLabel() }
             Tab("歌单", systemImage: "music.note.list", value: AppTab.playlists) { browser(.playlists) }
             Tab("收藏", systemImage: "star.fill", value: AppTab.favorites) { browser(.favorites) }
             Tab(value: AppTab.search, role: .search) { browser(.search) }
@@ -352,7 +365,7 @@ private struct LibraryTabs: View {
 
     private var legacyTabs: some View {
         TabView(selection: $nav.tab) {
-            browser(.library).tabItem { Label("资料库", systemImage: "square.stack") }.tag(AppTab.library)
+            browser(.library).tabItem { LibraryTabLabel() }.tag(AppTab.library)
             browser(.playlists).tabItem { Label("歌单", systemImage: "music.note.list") }.tag(AppTab.playlists)
             browser(.favorites).tabItem { Label("收藏", systemImage: "star.fill") }.tag(AppTab.favorites)
             browser(.search).tabItem { Label("搜索", systemImage: "magnifyingglass") }.tag(AppTab.search)
