@@ -33,16 +33,13 @@
 @@ -419 +435 @@
 -        translation: CGFloat, velocity: CGFloat, trigger: CGFloat,
 +        translation: CGFloat, velocity: CGFloat, trigger: CGFloat, distance: CGFloat,
-@@ -422,3 +438,6 @@
+@@ -422,3 +438,3 @@
 -        let limits = TrackSwipeThresholds.fullScreen
 -        let flick = abs(translation) >= limits.minimumFlickDistance
 -            && abs(velocity) > limits.commitVelocity && translation.sign == velocity.sign
 +        let deadZone = TrackSwipeThresholds.deadZone
 +        let flick = abs(translation) > deadZone && translation.sign == velocity.sign
 +            && abs(translation + velocity * 0.2) >= deadZone + distance * 0.50
-+        #if targetEnvironment(simulator)
-+        NSLog("AuralivaSwipe translation=%f velocity=%f trigger=%f slot=%f flick=%d", Double(translation), Double(velocity), Double(trigger), Double(distance), flick ? 1 : 0)
-+        #endif
-@@ -484 +503 @@
+@@ -484 +500 @@
 -                                    previous: previous, next: next)
 +                                    distance: safeDistance, previous: previous, next: next)
