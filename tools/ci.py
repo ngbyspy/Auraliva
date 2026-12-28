@@ -184,7 +184,9 @@ def app_log(udid, path):
     # A headless runtime reported screenIsOff while XCTest waited for
     # animation completion, even after UIKit invalidated the display link.
     # Keep the selected simulator visible for the real animation tests.
-    run(['open', '-a', 'Simulator', '--args', '-CurrentDeviceUDID', udid])
+    developer = subprocess.check_output(['xcode-select', '--print-path'], text=True).strip()
+    simulator = Path(developer) / 'Applications/Simulator.app'
+    run(['open', '-a', str(simulator), '--args', '-CurrentDeviceUDID', udid])
     with open(path, 'w') as handle:
         display = subprocess.Popen(['caffeinate', '-di', '-w', str(os.getpid())])
         stream = subprocess.Popen(

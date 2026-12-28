@@ -254,12 +254,16 @@ class ExecutionTests(unittest.TestCase):
             self.assertIn('AURALIVA_DIAGNOSTICS', ci.DIAGNOSTICS)
 
     def test_ui_run_keeps_the_selected_simulator_visible_and_releases_display(self):
+        developer = '/Applications/Xcode_27.1.app/Contents/Developer'
         with tempfile.TemporaryDirectory() as directory, patch.object(ci, 'run') as run, \
+                patch.object(ci.subprocess, 'check_output', return_value=developer + '\n') as select, \
                 patch.object(ci.subprocess, 'Popen') as spawn, patch.object(ci.time, 'sleep'):
             with self.assertRaises(ci.Failure):
                 with ci.app_log('test-udid', Path(directory) / 'AppLog.log'):
                     raise ci.Failure('failed UI test')
-            run.assert_called_once_with(['open', '-a', 'Simulator', '--args', '-CurrentDeviceUDID', 'test-udid'])
+            select.assert_called_once_with(['xcode-select', '--print-path'], text=True)
+            simulator = Path(developer) / 'Applications/Simulator.app'
+            run.assert_called_once_with(['open', '-a', str(simulator), '--args', '-CurrentDeviceUDID', 'test-udid'])
             self.assertEqual(spawn.call_args_list[0].args[0], ['caffeinate', '-di', '-w', str(os.getpid())])
             self.assertEqual(spawn.return_value.terminate.call_count, 2)
             self.assertEqual(spawn.return_value.wait.call_count, 2)
