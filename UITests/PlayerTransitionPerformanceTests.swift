@@ -21,19 +21,18 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
         XCTAssertTrue(next.wait(for: \.isHittable, toEqual: true, timeout: 5), next.debugDescription)
         XCTAssertEqual(elements.matching(identifier: "mini-player").count, 0)
         let restingY = play.frame.midY
-        print("Resting popup: play \(play.frame), next \(next.frame), title \(title.frame)")
         for compact in [false, true] {
             if compact {
                 list.swipeUp()
                 let inline = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                    play.exists && play.frame.midY > restingY && !next.isHittable
+                    play.exists && play.frame.midY > restingY && self.miniControlFrame(in: app)?.width == 44
                 }, object: nil)
-                let result = XCTWaiter.wait(for: [inline], timeout: 5)
-                if result != .completed { print("Inline popup: \(app.debugDescription)") }
-                XCTAssertEqual(result, .completed)
+                wait(for: [inline], timeout: 5)
             }
             XCTAssertEqual(controls.count, 1)
             XCTAssertTrue(title.isHittable)
+            let group = try XCTUnwrap(miniControlFrame(in: app))
+            XCTAssertEqual(group.width, compact ? 44 : 88)
             let before = play.frame
             let beforeTitle = title.frame
             XCTAssertTrue(isValidMiniFrame(before))
@@ -44,12 +43,32 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
             XCTAssertTrue(close.waitForNonExistence(timeout: 5))
             XCTAssertTrue(play.waitForExistence(timeout: 5))
             XCTAssertEqual(controls.count, 1)
-            XCTAssertEqual(next.isHittable, !compact, next.debugDescription)
+            let returned = try XCTUnwrap(miniControlFrame(in: app))
+            XCTAssertEqual(returned, group)
+            XCTAssertTrue(play.isHittable)
+            if compact {
+                if next.exists { XCTAssertLessThan(returned.maxX, next.frame.midX) }
+            } else {
+                XCTAssertTrue(next.isHittable)
+                XCTAssertTrue(returned.contains(CGPoint(x: next.frame.midX, y: next.frame.midY)))
+            }
             XCTAssertEqual(elements.matching(identifier: "mini-player").count, 0)
             XCTAssertEqual(before.midY, play.frame.midY, accuracy: 1)
             XCTAssertEqual(before.height, play.frame.height, accuracy: 1)
             XCTAssertEqual(beforeTitle.midY, title.frame.midY, accuracy: 1)
             XCTAssertEqual(beforeTitle.height, title.frame.height, accuracy: 1)
+        }
+        // A stale next button must not skip a track when its reported center
+        // is tapped. The underlying popup may itself open at that point.
+        if next.exists {
+            let frame = next.frame
+            app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
+            if close.exists {
+                close.tap()
+                XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+            }
+            XCTAssertTrue(title.label.contains("Apologize"), title.debugDescription)
         }
         let search = app.librarySearchTab
         XCTAssertTrue(search.waitForExistence(timeout: 5))
@@ -58,6 +77,20 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
         XCTAssertEqual(search.frame.midY, play.frame.midY, accuracy: 5)
         app.tapTab(search)
         XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 5))
+    }
+
+    // FrontAM collapses the skip slot to zero. iOS 27 still reports a
+    // hittable 44 pt button overlapping Play (run 52281337286). Read the
+    // actual HStack bounds from the same snapshot as the play button.
+    private func miniControlFrame(in app: XCUIApplication) -> CGRect? {
+        let toolbar = app.toolbars.containing(.button, identifier: "mini.playPause").firstMatch
+        guard let root = try? toolbar.snapshot() else { return nil }
+        var stack = [root]
+        while let node = stack.popLast() {
+            if node.children.contains(where: { $0.identifier == "mini.playPause" }) { return node.frame }
+            stack.append(contentsOf: node.children)
+        }
+        return nil
     }
 
     private func miniTitle(in app: XCUIApplication) -> XCUIElement {
@@ -128,8 +161,11 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
         XCTAssertTrue(app.buttons["player.dismiss"].firstMatch.waitForExistence(timeout: 5))
 
         func swipe(from start: XCUICoordinate, by distance: CGFloat) {
+            // At 250 pt/s, UIKit delivered just 104.67 of the 122 points
+            // to the pan recognizer (52281337286, trigger 103.4). Keep the
+            // same short path and use finer steps, well below flick velocity.
             start.press(forDuration: 0, thenDragTo: start.withOffset(CGVector(dx: distance, dy: 0)),
-                        withVelocity: .slow, thenHoldForDuration: 0)
+                        withVelocity: XCUIGestureVelocity(rawValue: 100), thenHoldForDuration: 0)
         }
         func expectTrack(_ title: String) {
             let track = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", title)).firstMatch
