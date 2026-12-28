@@ -181,7 +181,12 @@ def xcodebuild_test(udid, selectors, result, minutes, env=None):
 @contextlib.contextmanager
 def app_log(udid, path):
     """Record the app's own log during UI tests; the xcresult does not keep it."""
+    # A headless runtime reported screenIsOff while XCTest waited for
+    # animation completion, even after UIKit invalidated the display link.
+    # Keep the selected simulator visible for the real animation tests.
+    run(['open', '-a', 'Simulator', '--args', '-CurrentDeviceUDID', udid])
     with open(path, 'w') as handle:
+        display = subprocess.Popen(['caffeinate', '-di', '-w', str(os.getpid())])
         stream = subprocess.Popen(
             ['xcrun', 'simctl', 'spawn', udid, 'log', 'stream', '--level', 'debug',
              '--predicate', 'process == "Auraliva"'],
@@ -191,7 +196,9 @@ def app_log(udid, path):
         finally:
             time.sleep(2)
             stream.terminate()
+            display.terminate()
             stream.wait(timeout=30)
+            display.wait(timeout=30)
 
 
 def execute(plan):
