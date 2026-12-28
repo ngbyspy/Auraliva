@@ -211,7 +211,7 @@ private struct QueueDragHandle: UIViewRepresentable {
             pan.delegate = self
             addGestureRecognizer(pan)
             isAccessibilityElement = true
-            accessibilityLabel = "调整播放顺序"
+            accessibilityLabel = appText("调整播放顺序")
         }
 
         required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -340,7 +340,7 @@ struct NowPlayingView: View {
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { onClose() }
                 .accessibilityLabel("收起播放器")
-            .accessibilityValue(presentationSettled ? "已展开" : "过渡中")
+            .accessibilityValue(presentationSettled ? appText("已展开") : appText("过渡中"))
             .modifier(LegacyPullToClose(onClose: onClose))
             Group {
                 if panel == .lyrics {
@@ -483,7 +483,7 @@ struct NowPlayingView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("音质 \(track.qualityBadge)")
+        .accessibilityLabel(appText("音质 %@", "\(track.qualityBadge)"))
         .accessibilityHint("显示歌曲信息")
         .accessibilityIdentifier("quality-badge")
     }
@@ -492,7 +492,7 @@ struct NowPlayingView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(current?.title ?? "未在播放")
+                    Text(current?.title ?? appText("未在播放"))
                         .font(compact ? .headline : .title2.bold())
                         .foregroundStyle(.white)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
@@ -503,7 +503,7 @@ struct NowPlayingView: View {
                                 onOpen(.artist(current.primaryArtist))
                                 onClose()
                             } label: {
-                                Text(current.artist)
+                                Text(displayedArtist(current.artist))
                                     .font(compact ? .subheadline : .title3)
                                     .foregroundStyle(.white.opacity(0.6))
                                     .lineLimit(1)
@@ -528,7 +528,7 @@ struct NowPlayingView: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(current.favorite ? "取消收藏" : "收藏")
+                    .accessibilityLabel(current.favorite ? appText("取消收藏") : appText("设为收藏"))
                     Menu {
                         Button("添加到歌单", systemImage: "text.badge.plus") { playlistTarget = current }
                         Button("前往专辑", systemImage: "music.note") {
@@ -561,11 +561,11 @@ struct NowPlayingView: View {
     private var transport: some View {
         let symbol = player.playing ? "pause.fill" : "play.fill"
         return HStack {
-            transportButton("backward.fill", label: "上一首", size: 34) { player.skip(backwards: true) }
+            transportButton("backward.fill", label: appText("上一首"), size: 34) { player.skip(backwards: true) }
             Spacer()
-            transportButton(symbol, label: player.playing ? "暂停" : "播放", size: 44) { player.toggle() }
+            transportButton(symbol, label: player.playing ? appText("暂停") : appText("播放"), size: 44) { player.toggle() }
             Spacer()
-            transportButton("forward.fill", label: "下一首", size: 34) { player.skip() }
+            transportButton("forward.fill", label: appText("下一首"), size: 34) { player.skip() }
         }
         .padding(.horizontal, 28)
         .padding(.vertical, 10)
@@ -584,7 +584,7 @@ struct NowPlayingView: View {
 
     private var bottomRow: some View {
         HStack {
-            bottomButton(panel == .lyrics ? "quote.bubble.fill" : "quote.bubble", label: "显示歌词") {
+            bottomButton(panel == .lyrics ? "quote.bubble.fill" : "quote.bubble", label: appText("显示歌词")) {
                 panel = panel == .lyrics ? .artwork : .lyrics
             }
             Spacer()
@@ -594,7 +594,7 @@ struct NowPlayingView: View {
                 .frame(width: 48, height: 44)
                 .gesture(TapGesture().onEnded { })
             Spacer()
-            bottomButton("list.bullet", label: "显示播放队列") {
+            bottomButton("list.bullet", label: appText("显示播放队列")) {
                 if panel == .lyrics {
                     queueVisible = true
                     panel = .artwork
@@ -632,8 +632,8 @@ struct NowPlayingView: View {
         let look = NowPlayingTransport.state(playing: player.playing, shuffle: player.shuffle, repeatMode: player.repeatMode)
         return VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
-                queueModeButton("shuffle", label: "切换随机播放", active: look.shuffleHighlighted) { player.toggleShuffle() }
-                    .accessibilityValue(look.shuffleHighlighted ? "已开启" : "已关闭")
+                queueModeButton("shuffle", label: appText("切换随机播放"), active: look.shuffleHighlighted) { player.toggleShuffle() }
+                    .accessibilityValue(look.shuffleHighlighted ? appText("已开启") : appText("已关闭"))
                 queueModeButton(look.repeatSymbol, label: look.repeatAccessibility, active: look.repeatHighlighted) { player.cycleRepeat() }
             }
             Text("接下来").font(.headline).padding(.top, 4)
@@ -779,13 +779,13 @@ struct NowPlayingView: View {
             List {
                 if let current {
                     LabeledContent("标记", value: current.qualityBadge)
-                    LabeledContent("位深", value: current.bitDepth > 0 ? "\(current.bitDepth)-bit" : "未知")
+                    LabeledContent("位深", value: current.bitDepth > 0 ? "\(current.bitDepth)-bit" : appText("未知"))
                     LabeledContent("采样率", value: String(format: "%.1f kHz", current.sampleRate / 1000))
                     LabeledContent("格式", value: (current.filename as NSString).pathExtension.uppercased())
-                    LabeledContent("输出", value: player.output.isEmpty ? "未知" : player.output)
-                    LabeledContent("播放路径", value: player.pathAssessment?.title ?? "未知")
+                    LabeledContent("输出", value: player.output.isEmpty ? appText("未知") : player.output)
+                    LabeledContent("播放路径", value: player.pathAssessment?.title ?? appText("未知"))
                     LabeledContent("文件", value: current.relativePath ?? current.filename)
-                    Text(player.pathAssessment?.detail ?? "高音质本地播放，声音经过 iOS 系统混音。文件格式和输出采样率都不表示逐位还原。")
+                    Text(player.pathAssessment?.detail ?? appText("高音质本地播放，声音经过 iOS 系统混音。文件格式和输出采样率都不表示逐位还原。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -911,7 +911,7 @@ private struct PlaybackScrubber: View {
             .id(trackID)
             .disabled(duration == 0)
             .accessibilityLabel("播放进度")
-            .accessibilityValue(duration > 0 ? "\(clock(shown))，共 \(clock(duration))" : "时长未知")
+            .accessibilityValue(duration > 0 ? appText("%@，共 %@", "\(clock(shown))", "\(clock(duration))") : appText("时长未知"))
             .accessibilityIdentifier("playback-progress")
             HStack {
                 Text(duration > 0 ? clock(shown) : "--:--")
@@ -1324,7 +1324,7 @@ private final class MusicVolumeView: MPVolumeView {
             setMinimumVolumeSliderImage(Self.track(height: height, alpha: 0.65), for: state)
             setMaximumVolumeSliderImage(Self.track(height: height, alpha: 0.28), for: state)
         }
-        accessibilityLabel = "系统音量"
+        accessibilityLabel = appText("系统音量")
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }

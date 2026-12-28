@@ -5,7 +5,7 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode", "-scrollableScreenshotLibrary", "-frontPlayer"]
-        app.launch()
+        app.launchInChinese()
         let songs = app.buttons["歌曲"]
         XCTAssertTrue(songs.waitForExistence(timeout: 20))
         songs.tap()
@@ -85,7 +85,7 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode", "-lyricsScreenshotLibrary", "-frontPlayer"]
-        app.launch()
+        app.launchInChinese()
         let close = app.buttons["player.dismiss"].firstMatch
         var prior: CGRect?
         for column in 0..<3 {
@@ -110,7 +110,7 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode", "-lyricsScreenshotLibrary", "-frontPlayer"]
-        app.launch()
+        app.launchInChinese()
         let mini = miniTitle(in: app)
         XCTAssertTrue(mini.waitForExistence(timeout: 5))
         mini.tap()
@@ -152,7 +152,7 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode", "-lyricsScreenshotLibrary", "-frontPlayer"]
-        app.launch()
+        app.launchInChinese()
         let cover = openFrontLyrics(in: app)
         let before = cover.frame
         cover.tap()
@@ -174,7 +174,7 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode"]
-        app.launch()
+        app.launchInChinese()
         for _ in 0..<2 {
             let player = presentSettledPlayer(in: app)
             XCTAssertTrue(player.descendants(matching: .any)["player-route-picker"].waitForExistence(timeout: 5))
@@ -194,7 +194,7 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
         // On the simulator both archives stay empty after the animation
         // finishes (runs 43255604064 and 43270141912) and harvest asserts
         // `_data`. The cold open still runs there. Hitches are recorded on device.
-        app.launch()
+        app.launchInChinese()
         #if targetEnvironment(simulator)
         for _ in 0..<3 {
             let player = presentSettledPlayer(in: app)

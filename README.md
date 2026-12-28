@@ -21,7 +21,9 @@
 | 正式与日常开发 | `standard`（默认） | `com.spy.auraliva` | [正式版](App/Assets.xcassets/AppIcon.appiconset/AppIcon.png) |
 | 高风险功能测试 | `dev` | `com.spy.auraliva.dev` | [大号 dev 角标](App/Assets.xcassets/AppIconDev.appiconset/AppIconDev.png) |
 
-两版并装取决于重签后实际使用的标识。首次试用建议选择少量本地音乐，检查导入、切歌、后台播放以及旋转后能否从迷你播放器回到播放页。iPadOS 27 的专用布局和双语切换仍在规划中。
+两版并装取决于重签后实际使用的标识。首次试用建议选择少量本地音乐，检查导入、切歌、后台播放以及旋转后能否从迷你播放器回到播放页。iPadOS 27 的专用布局仍在规划中。
+
+默认显示英文。打开 **Library → … → Settings → Language** 可选 English、简体中文或跟随系统。选择跟随系统后，应用按 iPadOS 为 Auraliva 选择的语言显示。设置对所有窗口生效。歌名、歌手名和歌单名称保留原文。
 
 Dev 版默认试用新版播放页。在「资料库 → 更多（…）→ 设置」切换「使用新版播放器」，下次展开时生效。可在同一处开启[动画诊断](docs/ci-and-release.md#dev-版动画诊断)。正式版暂时沿用原版播放器。
 

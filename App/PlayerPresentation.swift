@@ -137,7 +137,7 @@ struct PlayerPresentation<Player: View>: UIViewControllerRepresentable {
             drag = nil
             transition = nil
             // "跟手": a pull on the card closed it; "程序": the app did.
-            presenter?.view.accessibilityValue = dismissing ? "程序" : "跟手"
+            presenter?.view.accessibilityValue = dismissing ? appText("程序") : appText("跟手")
             if dismissing {
                 dismissing = false
                 // A reopen requested while closing is honoured now.

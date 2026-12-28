@@ -16,6 +16,12 @@ FULL = ["-only-testing:AuralivaTests"]
 
 
 class SelectionTests(unittest.TestCase):
+    def test_language_and_settings_select_localization_and_ui(self):
+        for path in ("App/AppLanguage.swift", "App/SettingsView.swift"):
+            result = select_tests([path])
+            self.assertTrue(result["screenshots"])
+            self.assertIn("-only-testing:AuralivaTests/AppLanguageTests", result["only_testing"])
+
     def test_settings_selects_diagnostics_and_ui(self):
         result = select_tests(['App/SettingsView.swift'])
         self.assertTrue(result['screenshots'])

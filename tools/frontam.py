@@ -28,6 +28,20 @@ PATCHES = {
     'track-swipe.patch': {
         'Sources/FrontAMPlayer/NowPlaying/NowPlayingTrackSwipe.swift',
     },
+    'language.patch': {
+        'Sources/FrontAMCore/Localization.swift',
+        'Sources/FrontAMPlayer/Localization.swift',
+        'Sources/FrontAMPopup/Localization.swift',
+        'Sources/FrontAMPlayer/NowPlaying/NowPlayingArtistButton.swift',
+        'Sources/FrontAMPlayer/NowPlaying/NowPlayingSongActions.swift',
+        'Sources/FrontAMPlayer/NowPlaying/NowPlayingQueueList.swift',
+        'Sources/FrontAMPlayer/NowPlaying/NowPlayingQueuePage.swift',
+        'Sources/FrontAMPlayer/Shared/PlayerActions.swift',
+        'Sources/FrontAMPlayer/NowPlaying/NowPlayingControls.swift',
+        'Sources/FrontAMPlayer/NowPlaying/NowPlayingContent.swift',
+        'Sources/FrontAMPlayer/NowPlaying/NowPlayingLyricsPage.swift',
+        'Sources/FrontAMPlayer/NowPlaying/NowPlayingAirPlayButton.swift',
+    },
     'artwork-close.patch': {
         PRIVATE + 'LNPopupController.mm',
         ANIMATORS + '_LNPopupTransitionCloseAnimator.h',

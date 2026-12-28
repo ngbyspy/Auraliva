@@ -4,9 +4,9 @@ enum MusicBrainzError: LocalizedError {
     case insufficientMetadata, http(Int), invalidResponse
     var errorDescription: String? {
         switch self {
-        case .insufficientMetadata: return "需要已有的标题和艺术家信息才能识别。"
-        case .http(let status): return "识别服务暂不可用（HTTP \(status)），请稍后重试。"
-        case .invalidResponse: return "识别服务返回了无法读取的数据。"
+        case .insufficientMetadata: return appText("需要已有的标题和艺术家信息才能识别。")
+        case .http(let status): return appText("识别服务暂不可用（HTTP %@），请稍后重试。", "\(status)")
+        case .invalidResponse: return appText("识别服务返回了无法读取的数据。")
         }
     }
 }

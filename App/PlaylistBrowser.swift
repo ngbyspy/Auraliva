@@ -59,12 +59,12 @@ struct PlaylistHome: View {
             } label: {
                 Image(systemName: layout == .grid ? "list.bullet" : "square.grid.2x2")
             }
-            .accessibilityLabel(layout == .grid ? "切换为列表" : "切换为网格")
+            .accessibilityLabel(layout == .grid ? appText("切换为列表") : appText("切换为网格"))
             .modifier(ToolbarChrome())
         } more: {
             SectionsMenu(sections: [
                 MenuGroup(id: "create", entries: [
-                    MenuAction(id: "new", title: "新建歌单", symbol: "music.note.list", action: onCreate)
+                    MenuAction(id: "new", title: appText("新建歌单"), symbol: "music.note.list", action: onCreate)
                 ]),
                 importMenuGroup(imports)
             ]) {
@@ -85,7 +85,7 @@ struct PlaylistHome: View {
                         VStack(alignment: .leading, spacing: 8) {
                             artwork
                             Text(playlist.name).font(.subheadline.weight(.semibold)).lineLimit(1).foregroundStyle(.primary)
-                            Text("\(playlist.trackIDs.count) 首歌曲").font(.caption).foregroundStyle(.secondary)
+                            Text(songCount(playlist.trackIDs.count)).font(.caption).foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
@@ -94,7 +94,7 @@ struct PlaylistHome: View {
                     .accessibilityIdentifier("playlist-\(playlist.name)")
                     .modifier(ActionsContext(
                         sections: playlistGroups(playlist),
-                        preview: MediaPreview(title: playlist.name, subtitle: "\(playlist.trackIDs.count) 首歌曲", artwork: coverTrack(playlist), root: library.root)
+                        preview: MediaPreview(title: playlist.name, subtitle: songCount(playlist.trackIDs.count), artwork: coverTrack(playlist), root: library.root)
                     ))
                 }
             }
@@ -112,7 +112,7 @@ struct PlaylistHome: View {
                             PlaylistCover(playlist: playlist, library: library).frame(width: 56, height: 56)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(playlist.name).lineLimit(1).foregroundStyle(.primary)
-                                Text("\(playlist.trackIDs.count) 首歌曲").font(.subheadline).foregroundStyle(.secondary)
+                                Text(songCount(playlist.trackIDs.count)).font(.subheadline).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 4)
                         }
@@ -133,7 +133,7 @@ struct PlaylistHome: View {
                 }
                 .modifier(ActionsContext(
                     sections: playlistGroups(playlist),
-                    preview: MediaPreview(title: playlist.name, subtitle: "\(playlist.trackIDs.count) 首歌曲", artwork: coverTrack(playlist), root: library.root)
+                    preview: MediaPreview(title: playlist.name, subtitle: songCount(playlist.trackIDs.count), artwork: coverTrack(playlist), root: library.root)
                 ))
                 .alignmentGuide(.listRowSeparatorLeading) { dimensions in dimensions[.leading] + RowMetrics.leadingInset + 56 + 12 }
                 .listRowInsets(EdgeInsets())
@@ -147,21 +147,21 @@ struct PlaylistHome: View {
         let tracks = tracks(in: playlist)
         return [
             MenuGroup(id: "play", entries: [
-                MenuAction(id: "play", title: "播放", symbol: "play.fill") { player.play(tracks, shuffled: false) },
-                MenuAction(id: "shuffle", title: "随机播放", symbol: "shuffle") { player.play(tracks, shuffled: true) }
+                MenuAction(id: "play", title: appText("播放"), symbol: "play.fill") { player.play(tracks, shuffled: false) },
+                MenuAction(id: "shuffle", title: appText("随机播放"), symbol: "shuffle") { player.play(tracks, shuffled: true) }
             ]),
             MenuGroup(id: "queue", entries: [
-                MenuAction(id: "next", title: "下一首播放", symbol: "text.insert") { player.enqueue(tracks, next: true) },
-                MenuAction(id: "later", title: "稍后播放", symbol: "text.append") { player.enqueue(tracks, next: false) }
+                MenuAction(id: "next", title: appText("下一首播放"), symbol: "text.insert") { player.enqueue(tracks, next: true) },
+                MenuAction(id: "later", title: appText("稍后播放"), symbol: "text.append") { player.enqueue(tracks, next: false) }
             ]),
             MenuGroup(id: "edit", entries: [
-                MenuAction(id: "add-playlist", title: "添加到歌单", symbol: "text.badge.plus") { onAddToPlaylist(tracks) },
-                MenuAction(id: "add-songs", title: "添加歌曲", symbol: "plus") { onAddSongs(playlist) },
-                MenuAction(id: "rename", title: "重命名", symbol: "pencil") { onRename(playlist) },
-                    MenuAction(id: "cover", title: "修改封面", symbol: "photo") { coverTarget = playlist }
+                MenuAction(id: "add-playlist", title: appText("添加到歌单"), symbol: "text.badge.plus") { onAddToPlaylist(tracks) },
+                MenuAction(id: "add-songs", title: appText("添加歌曲"), symbol: "plus") { onAddSongs(playlist) },
+                MenuAction(id: "rename", title: appText("重命名"), symbol: "pencil") { onRename(playlist) },
+                    MenuAction(id: "cover", title: appText("修改封面"), symbol: "photo") { coverTarget = playlist }
             ]),
             MenuGroup(id: "delete", entries: [
-                MenuAction(id: "delete", title: "删除歌单", symbol: "trash", role: .destructive) { library.removePlaylist(playlist) }
+                MenuAction(id: "delete", title: appText("删除歌单"), symbol: "trash", role: .destructive) { library.removePlaylist(playlist) }
             ])
         ]
     }
@@ -276,7 +276,7 @@ struct AddToPlaylistSheet: View {
                                 PlaylistCover(playlist: playlist, library: library).frame(width: 44, height: 44)
                                 VStack(alignment: .leading) {
                                     Text(playlist.name).foregroundStyle(.primary)
-                                    Text("\(playlist.trackIDs.count) 首").font(.caption).foregroundStyle(.secondary)
+                                    Text(songCount(playlist.trackIDs.count)).font(.caption).foregroundStyle(.secondary)
                                 }
                             }
                         }
@@ -319,7 +319,7 @@ struct SongPickerSheet: View {
         NavigationStack {
             VStack(spacing: 0) {
                 HStack {
-                    Text("已选 \(selected.count) 首").font(.subheadline.weight(.semibold))
+                    Text(appText("已选 %@ 首", "\(selected.count)")).font(.subheadline.weight(.semibold))
                     Spacer()
                     Button("全选") { selected = VisibleSongSelection.selectVisible(visibleIDs, in: selected) }
                         .disabled(visibleIDs.isEmpty || VisibleSongSelection.allVisibleSelected(visibleIDs, in: selected))
@@ -355,7 +355,7 @@ struct SongPickerSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("添加 (\(selected.count))") { commit() }
+                    Button(appText("添加 (%@)", "\(selected.count)")) { commit() }
                         .disabled(selected.isEmpty)
                 }
             }

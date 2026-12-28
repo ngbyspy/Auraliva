@@ -3,11 +3,20 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject var library: LibraryStore
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(AppLanguage.key) private var language: AppLanguage = .english
     @AppStorage(LibraryStore.albumLookupKey) private var albumLookup = LibraryStore.defaultAlbumLookup
 
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Picker("语言", selection: $language) {
+                        Text(verbatim: "English").tag(AppLanguage.english)
+                        Text(verbatim: "简体中文").tag(AppLanguage.simplifiedChinese)
+                        Text("跟随系统").tag(AppLanguage.system)
+                    }
+                    .accessibilityIdentifier("settings.language")
+                }
                 Section {
                     Toggle("自动补全专辑与封面", isOn: $albumLookup)
                         .onChange(of: albumLookup) { _, on in if on { library.startAlbumLookup() } }
@@ -27,6 +36,7 @@ struct SettingsView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
             }
         }
+        .environment(\.locale, language.locale)
         .tint(MusicTheme.accent)
     }
 }

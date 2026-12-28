@@ -142,17 +142,17 @@ final class AnimationDiagnostics: NSObject, ObservableObject {
         var lines = [String(format: "Auraliva Dev · %.1f s", elapsed)]
         if let p95 = frames.p95, let maximum = frames.milliseconds.max() {
             lines.append(String(format: "DisplayLink P95 %.1f ms · max %.1f ms", p95, maximum))
-            lines.append("长间隔 \(frames.longIntervals) / \(frames.milliseconds.count)")
+            lines.append(appText("长间隔 %@ / %@", "\(frames.longIntervals)", "\(frames.milliseconds.count)"))
         } else {
-            lines.append("显示回调样本不足")
+            lines.append(appText("显示回调样本不足"))
         }
-        lines.append("FrontAM 状态切换  展开 \(frontOpens) 次 · 收起 \(frontCloses) 次")
-        lines.append("旧版展开  \(opens.summary)")
-        lines.append("旧版收起  \(closes.summary)")
-        lines.append("封面解码  \(decodes.summary)")
-        lines.append("旧版播放页 body 求值  \(bodyUpdates) 次")
+        lines.append(appText("FrontAM 状态切换  展开 %@ 次 · 收起 %@ 次", "\(frontOpens)", "\(frontCloses)"))
+        lines.append(appText("旧版展开  %@", "\(opens.summary)"))
+        lines.append(appText("旧版收起  %@", "\(closes.summary)"))
+        lines.append(appText("封面解码  %@", "\(decodes.summary)"))
+        lines.append(appText("旧版播放页 body 求值  %@ 次", "\(bodyUpdates)"))
         if let memoryAtStart, let memoryAtEnd {
-            lines.append(String(format: "内存  %.1f → %.1f MiB", memoryAtStart, memoryAtEnd))
+            lines.append(String(format: appText("内存  %.1f → %.1f MiB"), memoryAtStart, memoryAtEnd))
         }
         report = lines.joined(separator: "\n")
         recording = false
@@ -176,7 +176,7 @@ struct AnimationDiagnosticsSection: View {
 
     var body: some View {
         Section {
-            Button(monitor.recording ? "停止采样" : "开始 30 秒采样") {
+            Button(monitor.recording ? appText("停止采样") : appText("开始 30 秒采样")) {
                 if monitor.recording { monitor.stop() } else { monitor.start() }
             }
             .accessibilityIdentifier("animation-sample")

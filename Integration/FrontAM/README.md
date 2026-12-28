@@ -3,6 +3,7 @@
 Dev 和模拟器使用 [FrontAM 0.4.10](https://github.com/Fab1e2000/FrontAM/tree/967500f61747bb9fd3527be5b793ec68f91830a2) 的 FrontAMCore、FrontAMPlayer、FrontAMPopup 和包内 LNPopupController、LNPopupUI。截至 2026-12-28 的本地改动记录在下列补丁、Package.swift 和 tools/frontam.py 中。保留原版权、GPL-3.0 原文、来源清单、FrontAM MIT 正文和第三方声明，随播放器资源包附带。MelismaControls 取自 [MelismaKit 1.2.0](https://github.com/kmgcc/melismakit/tree/789f87a938ec155f43f879278bd81441ac66d8bc)，使用 AGPL-3.0-only。仅供个人使用。
 
 - FrontAMPlayerPopup 提供迷你栏、点击和交互式下拉。FullScreenPlayerView 与它共用同一窗口的 PlayerState，FrontAMPopupArtworkTransition 负责封面衔接。Auraliva 提供标签栏、本地播放、歌词、封面缓存和资料库操作。
+- language.patch 让播放器、队列、菜单与迷你栏读取应用的中英文资源。SwiftUI 使用所选语言的 locale，UIKit 和包内格式化文字按同一偏好读取对应的 lproj。
 - player.patch 只调整三种行为，涉及四个源文件。独立的点词回调保留暂停时点歌词续播，进度条跳转仍保留暂停。停用 CoreBluetooth 耳机型号查询，保留系统路由显示。隐藏两套队列布局里不支持的 AutoMix 和心动模式。
 - lyrics-header.patch 在歌词顶栏按实际布局测量触摸区域，让既有下拉手势在该区域优先于普通控件手势。向切歌手势提供单栏及分栏下的封面、标题位置，保留原有点按动作。
 - Dev 9.2 沿用 NeoMusic 的选曲顺序和按索引取曲方式，在 Auraliva 的 FrontPlayback 和 PlayerStore 中适配本地引擎。FrontAM 确认横滑后，先更新当前索引，再处理音频加载。待播列表按需读取，淡出期间沿用目标曲，加载失败或取消时恢复已加载的曲目。

@@ -7,7 +7,6 @@ struct SourcesView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var choosing = false
     @State private var removing: MusicFolder?
-
     private var scanProgress: some View {
         Section("正在扫描") {
             ProgressView(value: library.progress)
@@ -27,7 +26,7 @@ struct SourcesView: View {
                         Label(folder.name, systemImage: "folder.fill").font(.headline)
                         let songs = library.tracks.filter { $0.folderID == folder.id }
                         let missing = songs.filter { !$0.available }
-                        Text("\(songs.count) 首歌曲 · \(missing.count) 首失效").font(.caption).foregroundStyle(.secondary)
+                        Text(appText("%@ 首歌曲 · %@ 首失效", "\(songs.count)", "\(missing.count)")).font(.caption).foregroundStyle(.secondary)
                         if !missing.isEmpty {
                             NavigationLink {
                                 MissingTracksView(library: library, player: player, folderID: folder.id)
@@ -36,7 +35,7 @@ struct SourcesView: View {
                             }
                             .accessibilityIdentifier("missing-tracks-\(folder.id)")
                         }
-                        if let date = folder.lastScan { Text("上次扫描 \(date.formatted(date: .abbreviated, time: .shortened))").font(.caption).foregroundStyle(.secondary) }
+                        if let date = folder.lastScan { Text(appText("上次扫描 %@", "\(date.formatted(date: .abbreviated, time: .shortened))")).font(.caption).foregroundStyle(.secondary) }
                         if let error = folder.scanError { Text(error).font(.caption).foregroundStyle(.red) }
                         Button("按文件夹创建歌单", systemImage: "music.note.list") { library.createPlaylistsFromFolder(folder) }.disabled(library.importing)
                         Button("重新扫描", systemImage: "arrow.clockwise") { library.startScan(folder.id) }.disabled(library.importing)
@@ -111,7 +110,7 @@ struct MissingTracksView: View {
                 }
             }
         }
-        .confirmationDialog("移除这 \(tracks.count) 首失效歌曲？", isPresented: $confirming, titleVisibility: .visible) {
+        .confirmationDialog(appText("移除这 %@ 首失效歌曲？", "\(tracks.count)"), isPresented: $confirming, titleVisibility: .visible) {
             Button("移除", role: .destructive) { remove(tracks) }
             Button("取消", role: .cancel) {}
         } message: {

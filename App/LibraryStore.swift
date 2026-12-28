@@ -123,14 +123,14 @@ final class LibraryStore: ObservableObject {
                     guard let data = try? Data(contentsOf: backupURL),
                           let recovered = try? JSONDecoder().decode(LibrarySnapshot.self, from: data) else { throw error }
                     snapshot = recovered
-                    errorMessage = "资料库主文件损坏，已从备份恢复"
+                    errorMessage = appText("资料库主文件损坏，已从备份恢复")
                     persist(snapshot)
                 }
             }
             rebuildIndex()
             rebuildDerived()
             loadPlayback()
-        } catch { errorMessage = "资料库读取失败：\(error.localizedDescription)" }
+        } catch { errorMessage = appText("资料库读取失败：%@", "\(error.localizedDescription)") }
     }
 
     private func loadPlayback() {
@@ -188,7 +188,7 @@ final class LibraryStore: ObservableObject {
             rebuildDerived()
             if tracksChanged { catalogRevision &+= 1 }
             return true
-        } catch { errorMessage = "资料库保存失败：\(error.localizedDescription)"; return false }
+        } catch { errorMessage = appText("资料库保存失败：%@", "\(error.localizedDescription)"); return false }
     }
 
     /// Keeps the last known-good main file as `library.backup.json` before
@@ -210,7 +210,7 @@ final class LibraryStore: ObservableObject {
             do {
                 try Self.writeCatalog(value, to: file, backup: backup)
             } catch {
-                let message = "资料库保存失败：\(error.localizedDescription)"
+                let message = appText("资料库保存失败：%@", error.localizedDescription)
                 Task { @MainActor [weak self] in self?.errorMessage = message }
             }
         }
@@ -267,11 +267,11 @@ final class LibraryStore: ObservableObject {
                 if let data = try await client.frontCover(for: candidate) {
                     try Task.checkCancellation()
                     artwork = await scanner.storeThumbnail(data: data)
-                    if artwork == nil { coverNotice = "信息已保存；封面无法读取，保持无封面。" }
+                    if artwork == nil { coverNotice = appText("信息已保存；封面无法读取，保持无封面。") }
                 }
             } catch is CancellationError { throw CancellationError() }
             catch let error as URLError where error.code == .cancelled { throw error }
-            catch { coverNotice = "信息已保存；封面下载失败，可稍后重试。" }
+            catch { coverNotice = appText("信息已保存；封面下载失败，可稍后重试。") }
         }
         // Recheck after network/thumbnail suspension so a scan, deletion or edit cannot be overwritten.
         guard !Task.isCancelled, !importing, trackByID[track.id] == track,
@@ -468,7 +468,7 @@ final class LibraryStore: ObservableObject {
     /// An offline pass stops; one unanswered song does not.
     func startBatchFill(_ targets: [Track], client: MusicBrainzClient = .shared) {
         guard coverJob == nil, !targets.isEmpty else { return }
-        coverProgress = CoverProgress(done: 0, total: targets.count, label: "正在补全")
+        coverProgress = CoverProgress(done: 0, total: targets.count, label: appText("正在补全"))
         coverJob = Task {
             await fillBatch(targets, client: client)
             coverProgress = nil
@@ -491,7 +491,7 @@ final class LibraryStore: ObservableObject {
             if save(lookup, for: track) == .failed { break }
             coverProgress?.done += 1
         }
-        if !items.isEmpty { coverReport = CoverReport(title: "补全结果", items: items) }
+        if !items.isEmpty { coverReport = CoverReport(title: appText("补全结果"), items: items) }
     }
 
     /// One song per album, and each song with no album, that still shows the
@@ -538,8 +538,8 @@ final class LibraryStore: ObservableObject {
     /// even if it was looked up before and whether or not the switch is on.
     /// Nil when the catalog could not be saved, which `errorMessage` reports.
     func updateCover(_ track: Track, client: MusicBrainzClient = .shared) async -> CoverUpdate? {
-        guard ReleaseMatching.known(track.title) else { return .incomplete("歌名") }
-        guard ReleaseMatching.known(track.artist) else { return .incomplete("艺术家") }
+        guard ReleaseMatching.known(track.title) else { return .incomplete(appText("歌名")) }
+        guard ReleaseMatching.known(track.artist) else { return .incomplete(appText("艺人")) }
         // Another song of the album already has a cover: share it.
         if track.hasAlbum,
            let cover = tracks.first(where: { $0.albumID == track.albumID && $0.artworkFilename != nil })?.artworkFilename {
@@ -644,7 +644,7 @@ final class LibraryStore: ObservableObject {
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceThumbnailMaxPixelSize: 1000,
                 kCGImageSourceCreateThumbnailWithTransform: true
-              ] as CFDictionary) else { errorMessage = "无法读取封面图片，请选择 20MB 以内的图片。"; return false }
+              ] as CFDictionary) else { errorMessage = appText("无法读取封面图片，请选择 20MB 以内的图片。"); return false }
         var s = snapshot
         guard let i = s.playlists.firstIndex(where: { $0.id == playlist.id }) else { return false }
         let name = "playlist-" + UUID().uuidString + ".jpg"
@@ -691,7 +691,7 @@ final class LibraryStore: ObservableObject {
             let known = Set(s.playlists[i].trackIDs)
             s.playlists[i].trackIDs += songs.map(\.id).filter { !known.contains($0) }
         }
-        if persist(s) { scanSummary = "已按文件夹整理 \(groups.count) 个歌单，共 \(members.count) 首歌曲" }
+        if persist(s) { scanSummary = appText("已按文件夹整理 %@ 个歌单，共 %@ 首歌曲", "\(groups.count)", "\(members.count)") }
     }
 
     func startFolderPlaylists(_ urls: [URL]) {
@@ -752,7 +752,7 @@ final class LibraryStore: ObservableObject {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             guard let text = PlaylistExchange.read(url) else {
-                notes.append("\(url.lastPathComponent) 无法读取")
+                notes.append(appText("%@ 无法读取", "\(url.lastPathComponent)"))
                 continue
             }
             let entries = PlaylistExchange.parse(text)
@@ -765,7 +765,7 @@ final class LibraryStore: ObservableObject {
                     matched += 1
                 }
             }
-            notes.append("\(name)：匹配 \(matched) 首，未匹配 \(entries.count - matched) 条")
+            notes.append(appText("%@：匹配 %@ 首，未匹配 %@ 条", "\(name)", "\(matched)", "\(entries.count - matched)"))
         }
         if !notes.isEmpty { scanSummary = notes.joined(separator: "\n") }
     }
@@ -788,7 +788,7 @@ final class LibraryStore: ObservableObject {
         s.queueIDs = playback.queueIDs
         if persist(s), RemovalNotice.deletesAppCopy(track) {
             do { try FileManager.default.removeItem(at: root.appendingPathComponent(track.filename)) }
-            catch { errorMessage = "条目已移除，副本清理失败：\(error.localizedDescription)" }
+            catch { errorMessage = appText("条目已移除，副本清理失败：%@", "\(error.localizedDescription)") }
             ArtworkCache.shared.removeAll()
         }
     }
@@ -835,7 +835,7 @@ final class LibraryStore: ObservableObject {
             let folder = MusicFolder(id: UUID(), name: url.lastPathComponent, bookmark: bookmark)
             s.folders.append(folder)
             if persist(s) { await scanFolder(folder.id) }
-        } catch { errorMessage = "文件夹授权失败：\(error.localizedDescription)" }
+        } catch { errorMessage = appText("文件夹授权失败：%@", "\(error.localizedDescription)") }
     }
 
     func removeFolder(_ folder: MusicFolder) {
@@ -918,7 +918,7 @@ final class LibraryStore: ObservableObject {
 
     func scanFolder(_ id: UUID) async {
         guard !importing, let folder = snapshot.folders.first(where: { $0.id == id }) else { return }
-        importing = true; progress = 0; progressText = "正在读取 \(folder.name)…"
+        importing = true; progress = 0; progressText = appText("正在读取 %@…", "\(folder.name)")
         defer { importing = false }
         do {
             let url = try resolve(folder)
@@ -946,7 +946,7 @@ final class LibraryStore: ObservableObject {
             }
             if let i = s.folders.firstIndex(where: { $0.id == id }) {
                 s.folders[i].lastScan = Date()
-                s.folders[i].scanError = result.failures.isEmpty ? nil : "\(result.failures.count) 个文件无法读取"
+                s.folders[i].scanError = result.failures.isEmpty ? nil : appText("%@ 个文件无法读取", "\(result.failures.count)")
                 // Recreate bookmark after resolution to refresh moved/stale provider references.
                 let scoped = url.startAccessingSecurityScopedResource()
                 if let fresh = try? url.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil) {
@@ -958,17 +958,17 @@ final class LibraryStore: ObservableObject {
                 let written = result.writtenArtwork.map { root.appendingPathComponent($0) }
                 if !written.isEmpty { ArtworkCache.shared.remove(at: written) }
                 let missingCount = s.tracks.filter { $0.folderID == id && $0.missing == true }.count
-                var summary = "扫描完成：新增 \(added) 首，已存在 \(result.skipped) 首，无法读取 \(result.failures.count) 个"
-                if missingCount > 0 { summary += "，失效 \(missingCount) 首" }
+                var summary = appText("扫描完成：新增 %@ 首，已存在 %@ 首，无法读取 %@ 个", "\(added)", "\(result.skipped)", "\(result.failures.count)")
+                if missingCount > 0 { summary += appText("，失效 %@ 首", "\(missingCount)") }
                 scanSummary = summary
                 progress = 1; progressText = scanSummary ?? ""
             }
-        } catch is CancellationError { scanSummary = "已取消扫描，资料库保持不变" }
+        } catch is CancellationError { scanSummary = appText("已取消扫描，资料库保持不变") }
         catch {
             var s = snapshot
             if let i = s.folders.firstIndex(where: { $0.id == id }) { s.folders[i].scanError = error.localizedDescription }
             persist(s)
-            errorMessage = "无法扫描 \(folder.name)：\(error.localizedDescription)。请检查文件夹权限或重新添加。"
+            errorMessage = appText("无法扫描 %@：%@。请检查文件夹权限或重新添加。", "\(folder.name)", "\(error.localizedDescription)")
         }
     }
 
@@ -1011,7 +1011,7 @@ final class LibraryStore: ObservableObject {
             catch { failures.append("\(source.lastPathComponent)：\(error.localizedDescription)") }
         }
         ArtworkCache.shared.removeAll()
-        scanSummary = "导入 \(added) 首歌曲，跳过重复 \(duplicates) 首，失败 \(failures.count) 首"
+        scanSummary = appText("导入 %@ 首歌曲，跳过重复 %@ 首，失败 %@ 首", "\(added)", "\(duplicates)", "\(failures.count)")
         if !failures.isEmpty { errorMessage = failures.prefix(8).joined(separator: "\n") }
     }
 }

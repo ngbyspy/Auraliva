@@ -84,7 +84,8 @@ MAPPING = {
     # These views delegate model behavior; retain the relevant model coverage.
     "App/CollectionPage.swift": (LIBRARY | {"PlaybackQueueTests", "SearchResultsTests"}, True),
     "App/PlaylistArtworkEditor.swift": ({"PlaylistManagementTests", "FolderPlaylistTests"}, True),
-    "App/SettingsView.swift": ({"AnimationDiagnosticsTests", "MusicBrainzTests"}, True),
+    "App/AppLanguage.swift": (LIBRARY | PLAYBACK | {"AppLanguageTests", "MusicBrainzTests", "SearchResultsTests"}, True),
+    "App/SettingsView.swift": ({"AppLanguageTests", "AnimationDiagnosticsTests", "MusicBrainzTests"}, True),
     "App/SourcesView.swift": ({"FolderScanTests", "FolderPlaylistTests", "MusicBrainzTests"}, True),
     "App/SearchTabReselect.swift": ({"SearchResultsTests"}, True),
     "App/ScreenshotFixture.swift": (LIBRARY | PLAYBACK, True),

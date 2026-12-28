@@ -38,11 +38,11 @@ enum LibrarySort: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .title: return "标题"
-        case .artist: return "艺术家"
-        case .added: return "添加日期"
-        case .played: return "播放次数"
-        case .album: return "专辑顺序"
+        case .title: return appText("标题")
+        case .artist: return appText("艺人")
+        case .added: return appText("添加日期")
+        case .played: return appText("播放次数")
+        case .album: return appText("专辑顺序")
         }
     }
 

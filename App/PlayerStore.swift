@@ -119,7 +119,7 @@ final class PlayerStore: NSObject, ObservableObject {
     }
 
     func load(_ track: Track, autoplay: Bool = true, at time: Double = 0, context: [Track]? = nil, keepTransport: Bool = false) {
-        guard track.available else { errorMessage = "文件已移动或删除，请重新扫描文件夹"; return }
+        guard track.available else { errorMessage = appText("文件已移动或删除，请重新扫描文件夹"); return }
         let switching = current != nil
         pause(discardingPreload: false)
         engine.prepareForLoad { [self] in
@@ -169,7 +169,7 @@ final class PlayerStore: NSObject, ObservableObject {
                 }
             } catch {
                 invalidatePreload(.trackChange)
-                errorMessage = "播放失败：\(error.localizedDescription)"
+                errorMessage = appText("播放失败：%@", "\(error.localizedDescription)")
             }
         }
     }
@@ -219,11 +219,11 @@ final class PlayerStore: NSObject, ObservableObject {
         do {
             if let current { try prepareSession(for: current, activate: true) }
             playing = try engine.play()
-            if !playing { errorMessage = "音频设备无法开始播放" }
+            if !playing { errorMessage = appText("音频设备无法开始播放") }
             updateOutput()
             updateNowPlaying()
             if playing { preloadNextTrack() }
-        } catch { errorMessage = "音频会话启动失败：\(error.localizedDescription)" }
+        } catch { errorMessage = appText("音频会话启动失败：%@", "\(error.localizedDescription)") }
     }
 
     /// Requests the source rate on wired outputs. With `activate` the
@@ -508,7 +508,7 @@ final class PlayerStore: NSObject, ObservableObject {
         let session = AVAudioSession.sharedInstance()
         let outputs = session.currentRoute.outputs
         let names = outputs.map(\.portName).joined(separator: ", ")
-        let nextOutput = "\(names.isEmpty ? "系统输出" : names) · \(String(format: "%.1f", session.sampleRate / 1000)) kHz"
+        let nextOutput = "\(names.isEmpty ? appText("系统输出") : names) · \(String(format: "%.1f", session.sampleRate / 1000)) kHz"
         if output != nextOutput { output = nextOutput }
         // The engine's digital volume is pinned at 1.0 (see EnginePlayer);
         // the system volume shown in the player is the output device gain,

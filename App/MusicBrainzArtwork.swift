@@ -36,29 +36,29 @@ enum CoverUpdate: Equatable {
 
     var title: String {
         switch self {
-        case .found: return "已更新"
-        case .incomplete: return "信息不全"
-        case .otherArtist: return "信息可能不对"
-        case .unreachable: return "网络问题"
-        case .noImage: return "没有封面图"
-        case .notFound: return "没有找到"
-        case .changed: return "信息有变动"
+        case .found: return appText("已更新")
+        case .incomplete: return appText("信息不全")
+        case .otherArtist: return appText("信息可能不对")
+        case .unreachable: return appText("网络问题")
+        case .noImage: return appText("没有封面图")
+        case .notFound: return appText("没有找到")
+        case .changed: return appText("信息有变动")
         }
     }
 
     var message: String {
         switch self {
-        case .found: return "已更新封面。"
+        case .found: return appText("已更新封面。")
         case .incomplete(let field):
-            return "歌曲信息不全：缺少\(field)，无法查找。请在文件标签里补上\(field)，或把文件名改成「歌名-艺术家」。"
+            return appText("歌曲信息不全：缺少%@，无法查找。请在文件标签里补上%@，或把文件名改成「歌名-艺术家」。", "\(field)", "\(field)")
         case .otherArtist(let found, let local):
-            return "歌曲信息可能不对：曲库里有同名作品，但艺术家是「\(found)」，不是「\(local)」。请检查歌名和艺术家的写法。"
+            return appText("歌曲信息可能不对：曲库里有同名作品，但艺术家是「%@」，不是「%@」。请检查歌名和艺术家的写法。", "\(found)", "\(local)")
         case .unreachable(let services):
-            return "网络问题：连不上 \(services.joined(separator: "、"))，请稍后重试。"
-        case .noImage(let subject): return "找到了「\(subject)」，但各来源都没有它的封面图。"
+            return appText("网络问题：连不上 %@，请稍后重试。", services.map { $0 == "网易云音乐" ? appText($0) : $0 }.joined(separator: AppLanguage.current.resolved == .english ? ", " : "、"))
+        case .noImage(let subject): return appText("找到了「%@」，但各来源都没有它的封面图。", "\(subject)")
         case .notFound(let subject):
-            return "各来源都没有找到「\(subject)」：可能不在这些曲库里，或歌名、艺术家的写法不同。"
-        case .changed: return "歌曲信息刚刚有变动，请再试一次。"
+            return appText("各来源都没有找到「%@」：可能不在这些曲库里，或歌名、艺术家的写法不同。", "\(subject)")
+        case .changed: return appText("歌曲信息刚刚有变动，请再试一次。")
         }
     }
 }
@@ -67,7 +67,7 @@ enum CoverUpdate: Equatable {
 struct CoverProgress: Equatable {
     var done: Int
     var total: Int
-    var label = "正在更新封面"
+    var label = appText("正在更新封面")
 }
 
 /// One line of 更新封面's report: an album, or a song with no album.
@@ -80,11 +80,11 @@ struct CoverReportItem: Identifiable, Equatable {
 
 struct CoverReport: Identifiable, Equatable {
     let id = UUID()
-    var title = "更新封面"
+    var title = appText("更新封面")
     var items: [CoverReportItem]
 }
 
 enum MusicBrainzApplyError: LocalizedError {
     case changed
-    var errorDescription: String? { "曲目信息已变更或正在扫描，请关闭后重新识别。" }
+    var errorDescription: String? { appText("曲目信息已变更或正在扫描，请关闭后重新识别。") }
 }

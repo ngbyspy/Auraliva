@@ -87,7 +87,7 @@ struct Track: Identifiable, Codable, Equatable, Sendable {
     var qualityBadge: String {
         if isLosslessSource { return "Lossless" }
         let ext = (filename as NSString).pathExtension.lowercased()
-        if ext.isEmpty { return "音频" }
+        if ext.isEmpty { return appText("音频") }
         return ext.uppercased()
     }
 }
@@ -190,9 +190,9 @@ enum RepeatMode: String, Codable, Equatable {
 
     var controlTitle: String {
         switch self {
-        case .off: return "循环"
-        case .all: return "列表"
-        case .one: return "单曲"
+        case .off: return appText("循环")
+        case .all: return appText("列表")
+        case .one: return appText("单曲")
         }
     }
 }
@@ -307,32 +307,32 @@ enum RemovalNotice {
     static func deletesAppCopy(_ track: Track) -> Bool { track.folderID == nil }
 
     static func title(for track: Track?) -> String {
-        guard let track else { return "移除歌曲？" }
-        return deletesAppCopy(track) ? "删除 App 内的副本？" : "从资料库移除歌曲？"
+        guard let track else { return appText("移除歌曲？") }
+        return deletesAppCopy(track) ? appText("删除 App 内的副本？") : appText("从资料库移除歌曲？")
     }
 
     static func message(for track: Track) -> String {
         if deletesAppCopy(track) {
-            return "将删除已经复制到 App 里的副本。你在「文件」中的原始文件不会被改动。"
+            return appText("将删除已经复制到 App 里的副本。你在「文件」中的原始文件不会被改动。")
         }
-        return "只移除资料库索引，不会删除文件夹里的原文件。之后重新扫描仍会隐藏这首歌。"
+        return appText("只移除资料库索引，不会删除文件夹里的原文件。之后重新扫描仍会隐藏这首歌。")
     }
 
     static func title(for tracks: [Track]) -> String {
         if tracks.count <= 1 { return title(for: tracks.first) }
-        return "从资料库中删除 \(tracks.count) 首歌曲？"
+        return appText("从资料库中删除 %@ 首歌曲？", "\(tracks.count)")
     }
 
     static func message(for tracks: [Track]) -> String {
         if tracks.count <= 1 { return tracks.first.map(message(for:)) ?? "" }
         let copies = tracks.filter(deletesAppCopy).count
         if copies == tracks.count {
-            return "将删除已经复制到 App 里的 \(copies) 个副本。你在「文件」中的原始文件不会被改动。"
+            return appText("将删除已经复制到 App 里的 %@ 个副本。你在「文件」中的原始文件不会被改动。", "\(copies)")
         }
         if copies == 0 {
-            return "只移除这 \(tracks.count) 首的资料库索引，不会删除文件夹里的原文件。"
+            return appText("只移除这 %@ 首的资料库索引，不会删除文件夹里的原文件。", "\(tracks.count)")
         }
-        return "将移除这 \(tracks.count) 首。其中 \(copies) 首会删除 App 内的副本，其余只移除索引，原文件都会保留。"
+        return appText("将移除这 %@ 首。其中 %@ 首会删除 App 内的副本，其余只移除索引，原文件都会保留。", "\(tracks.count)", "\(copies)")
     }
 }
 
@@ -364,14 +364,14 @@ struct NowPlayingTransportState: Equatable {
 enum NowPlayingTransport {
     static func state(playing: Bool, shuffle: Bool, repeatMode: RepeatMode) -> NowPlayingTransportState {
         NowPlayingTransportState(
-            playTitle: playing ? "暂停" : "播放",
+            playTitle: playing ? appText("暂停") : appText("播放"),
             playSymbol: playing ? "pause.fill" : "play.fill",
             playHighlighted: playing,
             shuffleHighlighted: shuffle,
             repeatTitle: repeatMode.controlTitle,
             repeatSymbol: repeatMode.symbolName,
             repeatHighlighted: repeatMode != .off,
-            repeatAccessibility: repeatMode == .one ? "单曲循环" : repeatMode == .all ? "列表循环" : "循环已关闭"
+            repeatAccessibility: repeatMode == .one ? appText("单曲循环") : repeatMode == .all ? appText("列表循环") : appText("循环已关闭")
         )
     }
 }

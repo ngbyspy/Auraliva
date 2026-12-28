@@ -1,6 +1,7 @@
 name: Auraliva
 options:
   bundleIdPrefix: com.spy
+  developmentLanguage: en
   deploymentTarget:
     iOS: '27.0'
 settings:
@@ -55,6 +56,9 @@ schemes:
         AuralivaTests: [test]
         AuralivaUITests: [test]
     test:
+      # Existing unit tests check Simplified Chinese messages. Device builds default to English.
+      commandLineArguments:
+        "-auralivaLanguage zh-Hans": true
       targets:
         - AuralivaTests
         - AuralivaUITests

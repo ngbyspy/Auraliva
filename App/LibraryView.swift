@@ -14,6 +14,7 @@ struct LibraryView: View {
     @State private var playerZoom = PlayerZoomAnchor()
     @State private var showSources = false
     @State private var showSettings = false
+    @AppStorage(AppLanguage.key) private var language: AppLanguage = .english
     @State private var importKind: ImportKind = .files
     @State private var pickerPresented = false
     @State private var playlistName = ""
@@ -35,6 +36,9 @@ struct LibraryView: View {
         let _ = commands.update(actions: actions, openPlayer: { showPlayer = true })
         LibraryTabs(library: library, player: player, nav: nav, commands: commands,
                     zoom: playerZoom, hasCurrent: player.current != nil, usesFrontPlayer: usesFrontPlayer)
+            // Rebuild UIKit-backed menus and the popup on an explicit language change.
+            // Library, navigation paths, player and playback queue live above this boundary.
+            .id(language)
             .background {
                 if !usesFrontPlayer {
                     PlayerPresentation(isPresented: $showPlayer, anchor: playerZoom,
@@ -45,6 +49,7 @@ struct LibraryView: View {
                         }, onClose: { showPlayer = false }, presentationSettled: playerSettled)
                         .background { NowPlayingBackground(library: library, player: player).ignoresSafeArea() }
                         .environment(\.colorScheme, .dark)
+                        .environment(\.locale, language.locale)
                     }
                 }
             }
@@ -107,7 +112,7 @@ struct LibraryView: View {
                 get: { !pendingDelete.isEmpty }, set: { if !$0 { pendingDelete = [] } }
             ), titleVisibility: .visible) {
                 if pendingDelete.count == 1, let track = pendingDelete.first {
-                    Button(RemovalNotice.deletesAppCopy(track) ? "删除副本" : "从资料库中删除", role: .destructive) {
+                    Button(RemovalNotice.deletesAppCopy(track) ? appText("删除副本") : appText("从资料库中删除"), role: .destructive) {
                         remove(pendingDelete)
                     }
                 } else if !pendingDelete.isEmpty {
@@ -141,7 +146,7 @@ struct LibraryView: View {
                 }
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: library.coverProgress == nil)
             }
-            .alert(library.coverReport?.title ?? "更新封面", isPresented: Binding(
+            .alert(library.coverReport?.title ?? appText("更新封面"), isPresented: Binding(
                 get: { !showSources && library.coverReport?.items.count == 1 },
                 set: { if !$0 { library.coverReport = nil } }
             )) { Button("好") { library.coverReport = nil } }
@@ -341,8 +346,8 @@ private struct LibraryTabs: View {
             Tab("收藏", systemImage: "star.fill", value: AppTab.favorites) { browser(.favorites) }
             Tab(value: AppTab.search, role: .search) { browser(.search) }
         }
-        .searchReselect(title: "搜索") { nav.searchFieldFocused = true }
-        .tabReselect(title: "歌单") { returnToPlaylistHome() }
+        .searchReselect(title: appText("搜索")) { nav.searchFieldFocused = true }
+        .tabReselect(title: appText("歌单")) { returnToPlaylistHome() }
     }
 
     private var legacyTabs: some View {
@@ -352,8 +357,8 @@ private struct LibraryTabs: View {
             browser(.favorites).tabItem { Label("收藏", systemImage: "star.fill") }.tag(AppTab.favorites)
             browser(.search).tabItem { Label("搜索", systemImage: "magnifyingglass") }.tag(AppTab.search)
         }
-        .searchReselect(title: "搜索") { nav.searchFieldFocused = true }
-        .tabReselect(title: "歌单") { returnToPlaylistHome() }
+        .searchReselect(title: appText("搜索")) { nav.searchFieldFocused = true }
+        .tabReselect(title: appText("歌单")) { returnToPlaylistHome() }
     }
 
     private func browser(_ root: AppTab) -> some View {
@@ -458,7 +463,7 @@ private struct LibraryBrowser: View {
 
     private var favoritesStack: some View {
         NavigationStack(path: $nav.favoritesPath) {
-            page(library.favoriteTracks, title: "收藏", kind: .favorites, showsBack: false)
+            page(library.favoriteTracks, title: appText("收藏"), kind: .favorites, showsBack: false)
                 .navigationDestination(for: LibraryRoute.self) { route in destination(route) }
                 .navigationDestination(for: DetailZoomRoute.self) { detail in
                     destination(detail.route)
@@ -511,7 +516,7 @@ private struct LibraryBrowser: View {
                         Section("艺术家") {
                             ForEach(results.artists, id: \.self) { artist in
                                 let tracks = results.tracksByArtist[artist] ?? []
-                                browseRow(title: artist, subtitle: "\(tracks.count) 首歌曲", artwork: tracks.first,
+                                browseRow(title: displayedArtist(artist), subtitle: songCount(tracks.count), artwork: tracks.first,
                                           groups: collectionGroups(tracks, order: .title)) {
                                     actions.open(.artist(artist))
                                 }
@@ -521,7 +526,7 @@ private struct LibraryBrowser: View {
                     if !results.albums.isEmpty {
                         Section("专辑") {
                             ForEach(results.albums) { album in
-                                browseRow(title: album.name, subtitle: album.artist,
+                                browseRow(title: album.name, subtitle: displayedAlbumArtist(album.artist),
                                           artwork: album.tracks.first { $0.artworkFilename != nil } ?? album.tracks.first,
                                           groups: collectionGroups(album.tracks, artist: artistRoute(for: album), cover: LibraryStore.coverTarget(album.tracks))) {
                                     actions.open(.album(album.id))
@@ -538,7 +543,7 @@ private struct LibraryBrowser: View {
                                             .frame(width: 48, height: 48)
                                         VStack(alignment: .leading, spacing: 4) {
                                             Text(playlist.name).foregroundStyle(.primary)
-                                            Text("\(playlist.trackIDs.count) 首歌曲")
+                                            Text(songCount(playlist.trackIDs.count))
                                                 .font(.subheadline).foregroundStyle(.secondary)
                                         }
                                         Spacer(minLength: 0)
@@ -566,7 +571,7 @@ private struct LibraryBrowser: View {
                                     }
                                     .swipeActions(edge: .leading, allowsFullSwipe: false) {
                                         Button { library.toggleFavorite(track) } label: {
-                                            Label(track.favorite ? "取消收藏" : "收藏", systemImage: "star")
+                                            Label(track.favorite ? appText("取消收藏") : appText("设为收藏"), systemImage: "star")
                                         }
                                         .tint(MusicTheme.accent)
                                     }
@@ -613,13 +618,13 @@ private struct LibraryBrowser: View {
         var entries: [MenuAction] = []
         let missing = library.tracks.filter { $0.available && $0.artworkFilename == nil }.count
         if missing > 0 {
-            entries.append(MenuAction(id: "update-covers", title: "更新缺失封面（\(missing) 首）", symbol: "photo.badge.arrow.down") {
+            entries.append(MenuAction(id: "update-covers", title: appText("更新缺失封面（%@ 首）", "\(missing)"), symbol: "photo.badge.arrow.down") {
                 library.startCoverUpdate(library.coverTargets)
             })
         }
         let batch = library.batchFillTargets.count
         if batch > 0 {
-            entries.append(MenuAction(id: "batch-fill", title: "勾选补全（\(batch) 首）", symbol: "checklist") {
+            entries.append(MenuAction(id: "batch-fill", title: appText("勾选补全（%@ 首）", "\(batch)"), symbol: "checklist") {
                 actions.batchFill()
             })
         }
@@ -630,13 +635,13 @@ private struct LibraryBrowser: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(spacing: 0) {
-                    libraryLink("艺术家", icon: "music.mic", route: .artists)
+                    libraryLink(appText("艺术家"), icon: "music.mic", route: .artists)
                     Divider().padding(.leading, 48)
-                    libraryLink("专辑", icon: "square.stack", route: .albums)
+                    libraryLink(appText("专辑"), icon: "square.stack", route: .albums)
                     Divider().padding(.leading, 48)
-                    libraryLink("歌曲", icon: "music.note", route: .songs)
+                    libraryLink(appText("歌曲"), icon: "music.note", route: .songs)
                     Divider().padding(.leading, 48)
-                    libraryLink("最近播放", icon: "clock", route: .recent)
+                    libraryLink(appText("最近播放"), icon: "clock", route: .recent)
                 }
                 if library.importing { scanProgress }
                 if library.tracks.isEmpty {
@@ -649,7 +654,7 @@ private struct LibraryBrowser: View {
                     HStack {
                         Text("最近添加").font(.title2.bold())
                         Spacer()
-                        Text("\(library.recentAlbums.count) 张专辑").font(.caption).foregroundStyle(.secondary)
+                        Text(albumCount(library.recentAlbums.count)).font(.caption).foregroundStyle(.secondary)
                     }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 18)], spacing: 24) {
                         ForEach(library.recentAlbums, id: \.id) { album in
@@ -660,7 +665,7 @@ private struct LibraryBrowser: View {
                                 VStack(alignment: .leading, spacing: 8) {
                                     artwork
                                     Text(album.name).font(.subheadline).lineLimit(1).foregroundStyle(.primary)
-                                    Text(album.artist).font(.caption).lineLimit(1).foregroundStyle(.secondary)
+                                    Text(displayedAlbumArtist(album.artist)).font(.caption).lineLimit(1).foregroundStyle(.secondary)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .contentShape(Rectangle())
@@ -669,7 +674,7 @@ private struct LibraryBrowser: View {
                             .tint(.primary)
                             .modifier(ActionsContext(
                                 sections: collectionGroups(album.tracks, artist: artistRoute(for: album), cover: LibraryStore.coverTarget(album.tracks)),
-                                preview: MediaPreview(title: album.name, subtitle: album.artist, artwork: album.tracks.first, root: library.root)
+                                preview: MediaPreview(title: album.name, subtitle: displayedAlbumArtist(album.artist), artwork: album.tracks.first, root: library.root)
                             ))
                         }
                     }
@@ -705,18 +710,18 @@ private struct LibraryBrowser: View {
 
     @ViewBuilder private func destination(_ route: LibraryRoute) -> some View {
         switch route {
-        case .songs: page(library.tracks, title: "歌曲", kind: .songs, showsBack: true)
+        case .songs: page(library.tracks, title: appText("歌曲"), kind: .songs, showsBack: true)
         case .artists: artistIndex
         case .artist(let artist):
-            page(library.tracks(forArtist: artist), title: artist, kind: .artist, showsBack: true)
+            page(library.tracks(forArtist: artist), title: displayedArtist(artist), kind: .artist, showsBack: true)
         case .albums: albumIndex
         case .album(let id):
-            page(library.tracks.filter { $0.albumID == id }, title: library.tracks.first { $0.albumID == id }?.albumTitle ?? "专辑", kind: .album, showsBack: true)
-        case .recent: page(library.recentlyPlayed, title: "最近播放", kind: .recent, showsBack: true)
+            page(library.tracks.filter { $0.albumID == id }, title: library.tracks.first { $0.albumID == id }?.albumTitle ?? appText("单张专辑"), kind: .album, showsBack: true)
+        case .recent: page(library.recentlyPlayed, title: appText("最近播放"), kind: .recent, showsBack: true)
         case .playlist(let id):
             let playlist = library.snapshot.playlists.first { $0.id == id }
             page(library.tracks(for: playlist?.trackIDs ?? []),
-                 title: playlist?.name ?? "歌单", kind: .playlist, playlist: playlist, showsBack: true)
+                 title: playlist?.name ?? appText("单个歌单"), kind: .playlist, playlist: playlist, showsBack: true)
         }
     }
 
@@ -725,7 +730,7 @@ private struct LibraryBrowser: View {
         let artists = library.artistNames.filter { search.matches($0) }
         return List(artists, id: \.self) { artist in
             let tracks = library.tracks(forArtist: artist)
-            browseRow(title: artist, subtitle: "\(tracks.count) 首歌曲", artwork: tracks.first, groups: collectionGroups(tracks, order: .title)) {
+            browseRow(title: displayedArtist(artist), subtitle: songCount(tracks.count), artwork: tracks.first, groups: collectionGroups(tracks, order: .title)) {
                 actions.open(.artist(artist))
             }
         }
@@ -754,14 +759,14 @@ private struct LibraryBrowser: View {
                         VStack(alignment: .leading, spacing: 6) {
                             artwork
                             Text(album.name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(2)
-                            Text(album.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            Text(displayedAlbumArtist(album.artist)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("album-card-\(album.id)")
                     .modifier(ActionsContext(sections: collectionGroups(album.tracks, artist: artistRoute(for: album), cover: LibraryStore.coverTarget(album.tracks)),
-                        preview: MediaPreview(title: album.name, subtitle: album.artist, artwork: album.tracks.first, root: library.root)))
+                        preview: MediaPreview(title: album.name, subtitle: displayedAlbumArtist(album.artist), artwork: album.tracks.first, root: library.root)))
                 }
             }
             .padding(22)
@@ -838,30 +843,30 @@ private struct LibraryBrowser: View {
                                   order: LibrarySort = .album) -> [MenuGroup] {
         let ordered = order.sorted(tracks)
         var go: [MenuAction] = [
-            MenuAction(id: "add", title: "添加到歌单", symbol: "text.badge.plus") { actions.addToPlaylist(ordered) }
+            MenuAction(id: "add", title: appText("添加到歌单"), symbol: "text.badge.plus") { actions.addToPlaylist(ordered) }
         ]
         if let artist {
-            go.append(MenuAction(id: "artist", title: "前往艺术家", symbol: "music.mic") { actions.open(.artist(artist)) })
+            go.append(MenuAction(id: "artist", title: appText("前往艺术家"), symbol: "music.mic") { actions.open(.artist(artist)) })
         }
         if let cover {
-            go.append(MenuAction(id: "update-cover", title: "更新封面", symbol: "photo.badge.arrow.down") {
+            go.append(MenuAction(id: "update-cover", title: appText("更新封面"), symbol: "photo.badge.arrow.down") {
                 library.startCoverUpdate([cover])
             })
         }
         var groups = [
             MenuGroup(id: "play", entries: [
-                MenuAction(id: "play", title: "播放", symbol: "play.fill") { player.play(ordered, shuffled: false) },
-                MenuAction(id: "shuffle", title: "随机播放", symbol: "shuffle") { player.play(ordered, shuffled: true) }
+                MenuAction(id: "play", title: appText("播放"), symbol: "play.fill") { player.play(ordered, shuffled: false) },
+                MenuAction(id: "shuffle", title: appText("随机播放"), symbol: "shuffle") { player.play(ordered, shuffled: true) }
             ]),
             MenuGroup(id: "queue", entries: [
-                MenuAction(id: "next", title: "下一首播放", symbol: "text.insert") { player.enqueue(ordered, next: true) },
-                MenuAction(id: "later", title: "稍后播放", symbol: "text.append") { player.enqueue(ordered, next: false) }
+                MenuAction(id: "next", title: appText("下一首播放"), symbol: "text.insert") { player.enqueue(ordered, next: true) },
+                MenuAction(id: "later", title: appText("稍后播放"), symbol: "text.append") { player.enqueue(ordered, next: false) }
             ]),
             MenuGroup(id: "go", entries: go)
         ]
         if !ordered.isEmpty {
             groups.append(MenuGroup(id: "delete", entries: [
-                MenuAction(id: "delete", title: "从资料库中删除", symbol: "trash", role: .destructive) { actions.delete(ordered) }
+                MenuAction(id: "delete", title: appText("从资料库中删除"), symbol: "trash", role: .destructive) { actions.delete(ordered) }
             ]))
         }
         return groups
@@ -946,8 +951,8 @@ struct MiniPlayer: View {
     @ObservedObject var player: PlayerStore
     var compact: Bool
     var open: () -> Void
-    private var title: String { player.current?.title ?? "未在播放" }
-    private var artist: String { player.current?.artist ?? "" }
+    private var title: String { player.current?.title ?? appText("未在播放") }
+    private var artist: String { player.current.map { displayedArtist($0.artist) } ?? "" }
 
     var body: some View {
         AccessoryMiniPlayer(compact: compact, title: title, artist: artist, track: player.current,
@@ -995,7 +1000,7 @@ private struct AccessoryMiniPlayer: View {
             }
             .buttonStyle(.borderless)
             .tint(.primary)
-            .accessibilityLabel(playing ? "暂停" : "播放")
+            .accessibilityLabel(playing ? appText("暂停") : appText("播放"))
             if !compact {
                 Button(action: skip) {
                     Image(systemName: "forward.fill").frame(width: 44, height: 44)

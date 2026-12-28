@@ -78,7 +78,7 @@ import UIKit
 
     private func convert(_ track: Track) -> PlayerTrack {
         let url = track.artworkFilename.map { library.root.appendingPathComponent($0) }
-        return PlayerTrack(id: track.id.uuidString, title: track.title, artists: track.artist,
+        return PlayerTrack(id: track.id.uuidString, title: track.title, artists: displayedArtist(track.artist),
                            albumTitle: track.albumTitle, coverURL: url,
                            duration: track.duration.isFinite ? max(0, track.duration) : 0,
                            artworkLoadID: track.artworkFilename)
@@ -295,7 +295,7 @@ import UIKit
         audioQuality: { [weak self] id in
             guard let self, let item = self.track(id) else { return nil }
             let format = (item.filename as NSString).pathExtension.uppercased()
-            return PlayerAudioQuality(title: format.isEmpty ? "本地文件" : format,
+            return PlayerAudioQuality(title: format.isEmpty ? appText("本地文件") : format,
                                       detail: self.store.pathAssessment?.detail, kind: .localFile)
         }
     )
@@ -377,6 +377,7 @@ struct FrontPlayerHost: ViewModifier {
                     artworkTransition: FrontAMPopupArtworkTransition()
                 )
                 .environment(\.scenePhase, phase)
+                .environment(\.locale, AppLanguage.current.locale)
             })
             .environment(session.player)
             .environment(session.services.actions)

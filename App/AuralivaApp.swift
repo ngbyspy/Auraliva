@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct AuralivaApp: App {
+    @AppStorage(AppLanguage.key) private var language: AppLanguage = .english
     @StateObject private var library: LibraryStore
     @StateObject private var player: PlayerStore
     @Environment(\.scenePhase) private var scenePhase
@@ -20,7 +21,12 @@ struct AuralivaApp: App {
     }
 
     init() {
-        if ScreenshotFixture.enabled { ScreenshotFixture.install() }
+        if ScreenshotFixture.enabled {
+            if ProcessInfo.processInfo.arguments.contains("-resetLanguageFixture") {
+                UserDefaults.standard.removeObject(forKey: AppLanguage.key)
+            }
+            ScreenshotFixture.install()
+        }
         let library = LibraryStore()
         _library = StateObject(wrappedValue: library)
         _player = StateObject(wrappedValue: PlayerStore(library: library))
@@ -29,6 +35,7 @@ struct AuralivaApp: App {
     var body: some Scene {
         WindowGroup {
             LibraryView(library: library, player: player, usesFrontPlayer: usesFrontPlayer)
+                .environment(\.locale, language.locale)
                 .tint(MusicTheme.accent)
                 .onAppear { library.startCatalogMigration(); library.startAlbumLookup() }
                 .onChange(of: library.catalogRevision) { _, _ in player.reconcileLibrary() }
