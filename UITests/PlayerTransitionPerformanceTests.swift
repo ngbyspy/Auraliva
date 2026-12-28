@@ -53,7 +53,7 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
         XCTAssertTrue(search.isHittable)
         XCTAssertGreaterThan(search.frame.minX, play.frame.midX)
         XCTAssertEqual(search.frame.midY, play.frame.midY, accuracy: 5)
-        search.tap()
+        app.tapTab(search)
         XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 5))
     }
 

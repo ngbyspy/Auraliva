@@ -10,6 +10,33 @@ extension XCUIApplication {
     var librarySearchTab: XCUIElement {
         buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "搜索", "Search")).firstMatch
     }
+
+    /// Tap a tab at its recorded frame center. On the iOS 27 simulator the
+    /// tab's accessibility activation point selects the neighbouring tab
+    /// (run 52265515136: tapping 收藏 opened 歌单, tapping 搜索 opened 收藏).
+    /// The recorded frame still matches the visible tab. A minimized tab bar
+    /// exposes only the selected tab and Search; tap the collapsed selected
+    /// tab once to expand it before looking for the requested tab.
+    func tapTab(_ button: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        if !button.exists {
+            let collapsed = tabBars.buttons.matching(NSPredicate(format: "value == %@", "Collapsed")).firstMatch
+            if collapsed.exists {
+                tapFrameCenter(collapsed, file: file, line: line)
+            }
+        }
+        XCTAssertTrue(button.waitForExistence(timeout: 20), "Tab must exist", file: file, line: line)
+        tapFrameCenter(button, file: file, line: line)
+    }
+
+    private func tapFrameCenter(_ element: XCUIElement, file: StaticString, line: UInt) {
+        let frame = element.frame
+        XCTAssertTrue(frame.origin.x.isFinite && frame.origin.y.isFinite
+                      && frame.width.isFinite && frame.height.isFinite
+                      && frame.width > 0 && frame.height > 0,
+                      "Element must have a finite, nonempty frame", file: file, line: line)
+        coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
+    }
 }
 
 final class GlassScreenshots: XCTestCase {
@@ -124,7 +151,7 @@ final class GlassScreenshots: XCTestCase {
                                "-frontSearchBarEnabled", newSearch ? "YES" : "NO"]
         app.launchInChinese()
         XCTAssertTrue(app.librarySearchTab.waitForExistence(timeout: 20))
-        app.librarySearchTab.tap()
+        app.tapTab(app.librarySearchTab)
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 8))
         search.tap()
@@ -156,7 +183,7 @@ final class GlassScreenshots: XCTestCase {
         app.launchArguments = ["-screenshotMode", "-searchScreenshotLibrary"]
         app.launchInChinese()
         XCTAssertTrue(app.tabBars.buttons["收藏"].waitForExistence(timeout: 20))
-        app.tabBars.buttons["收藏"].tap()
+        app.tapTab(app.tabBars.buttons["收藏"])
         let list = app.descendants(matching: .any)["collection-list"]
         XCTAssertTrue(list.staticTexts["Apologize"].waitForExistence(timeout: 8))
         save("favorites-search-at-rest")
@@ -338,7 +365,7 @@ final class GlassScreenshots: XCTestCase {
         XCTAssertTrue(back.waitForExistence(timeout: 5))
         back.tap()
 
-        app.tabBars.buttons["歌单"].tap()
+        app.tapTab(app.tabBars.buttons["歌单"])
         let playlist = app.descendants(matching: .any)["playlist-深夜"]
         if !playlist.waitForExistence(timeout: 8) {
             app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "深夜")).firstMatch.tap()
@@ -633,7 +660,7 @@ final class GlassScreenshots: XCTestCase {
         let album = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "album-card-")).firstMatch
         XCTAssertTrue(album.waitForExistence(timeout: 8))
         try checkRepeatedCardReturn(app, cell: album, backTitle: "专辑")
-        app.tabBars.buttons["歌单"].tap()
+        app.tapTab(app.tabBars.buttons["歌单"])
         let playlist = app.buttons["playlist-深夜"]
         XCTAssertTrue(playlist.waitForExistence(timeout: 8))
         try checkRepeatedCardReturn(app, cell: playlist, backTitle: "歌单")
@@ -693,7 +720,7 @@ final class GlassScreenshots: XCTestCase {
         save("album-scrolled-continuity")
         try assertCollectionBackground(albumList)
         app.navigationBars.buttons["专辑"].tap()
-        app.tabBars.buttons["歌单"].tap()
+        app.tapTab(app.tabBars.buttons["歌单"])
         let playlist = app.descendants(matching: .any)["playlist-深夜"]
         XCTAssertTrue(playlist.waitForExistence(timeout: 8))
         playlist.tap()
@@ -712,7 +739,7 @@ final class GlassScreenshots: XCTestCase {
         _ = try readyMini(in: app)
         for (tab, name) in [("收藏", "favorites-glass"), ("搜索", "search-glass")] {
             let button = tab == "搜索" ? app.librarySearchTab : app.tabBars.buttons[tab]
-            button.tap()
+            app.tapTab(button)
             let mini = try readyMini(in: app)
             let freshMini = try readySettledMini(in: app)
             assertMiniIsHittable(freshMini)
