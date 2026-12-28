@@ -48,6 +48,13 @@ final class PlayerStore: NSObject, ObservableObject {
     private let library: LibraryStore
     private let engine = EnginePlayer()
     var isLoading: Bool { engine.isLoading }
+    /// Only populated while the engine is fading out the previous file.
+    /// current and playbackGeneration still describe the last successful load.
+    @Published private(set) var pendingQueueSelection: (track: Track, autoplay: Bool)?
+
+    private func clearPendingSelection() {
+        if pendingQueueSelection != nil { pendingQueueSelection = nil }
+    }
     var loadedDuration: Double { engine.duration }
     private(set) var playbackGeneration: UInt64 = 0
     private var timer: Timer?
@@ -116,6 +123,7 @@ final class PlayerStore: NSObject, ObservableObject {
         let switching = current != nil
         pause(discardingPreload: false)
         engine.prepareForLoad { [self] in
+            defer { clearPendingSelection() }
             do {
                 let newAccess: URL?
                 if let id = track.folderID {
@@ -247,6 +255,7 @@ final class PlayerStore: NSObject, ObservableObject {
     private func pause(discardingPreload: Bool) {
         position = engine.hasFile ? engine.currentTime : position
         engine.pause()
+        clearPendingSelection()
         if discardingPreload { invalidatePreload(.pause) }
         playing = false
         if let current {
@@ -259,6 +268,7 @@ final class PlayerStore: NSObject, ObservableObject {
     func stopIfCurrent(_ track: Track) {
         guard current?.id == track.id else { return }
         engine.stop()
+        clearPendingSelection()
         releaseNextAccess()
         playing = false
         accessRoot?.stopAccessingSecurityScopedResource(); accessRoot = nil
@@ -273,6 +283,7 @@ final class PlayerStore: NSObject, ObservableObject {
         guard engine.hasFile, time.isFinite else { return }
         position = min(max(0, time), engine.duration)
         engine.seek(to: position)
+        clearPendingSelection()
         releaseNextAccess()
         library.remember(id: current?.id, position: position)
         updateNowPlaying()
@@ -399,6 +410,15 @@ final class PlayerStore: NSObject, ObservableObject {
         }
     }
 
+    func selectQueueTrack(_ track: Track) {
+        guard track.available else { return }
+        // load temporarily pauses the old file. A second swipe during the fade
+        // should inherit the user's intent, not that temporary pause.
+        let autoplay = pendingQueueSelection?.autoplay ?? playing
+        load(track, autoplay: autoplay, keepTransport: true)
+        if isLoading { pendingQueueSelection = (track, autoplay) }
+    }
+
     func skip(backwards: Bool = false) {
         if backwards && position > 3 { seek(0); return }
         let id = PlaybackQueue(ids: queuedTracks.map(\.id), repeatAll: repeatMode != .off)
@@ -410,6 +430,7 @@ final class PlayerStore: NSObject, ObservableObject {
 
     private func invalidatePreload(_ reason: GaplessQueueState.Invalidation) {
         engine.invalidatePreload(reason)
+        if !isLoading { clearPendingSelection() }
         releaseNextAccess()
     }
 

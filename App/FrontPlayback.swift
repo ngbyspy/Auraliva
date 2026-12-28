@@ -24,8 +24,10 @@ import UIKit
     private(set) var lyricsRevision = 0
     private(set) var favorites = Set<UUID>()
     private(set) var tracks = [PlayerTrack]()
-    private(set) var currentTrack: PlayerTrack?
+    private var unqueuedTrack: PlayerTrack?
     private(set) var currentQueueIndex = -1
+    // Like NeoMusic's ReferencePlayerState, all three swipe slots use one index.
+    var currentTrack: PlayerTrack? { item(at: currentQueueIndex)?.track ?? unqueuedTrack }
     private(set) var playbackGeneration: UInt64 = 0
     private var playing = false
     private(set) var isLoading = false
@@ -34,8 +36,19 @@ import UIKit
     private(set) var timelineAnchor = PlayerTimelineAnchor.zero
     private(set) var isShuffled = false
     private(set) var repeatMode = PlayerRepeatMode.off
-    private(set) var upcomingQueueEntries = [PlayerQueueEntry]()
-    private(set) var upcoming = [PlayerAdjacentTrack]()
+    @ObservationIgnored private var queuePresentation: (version: PlayerQueueVersion, entries: [PlayerQueueEntry])?
+    var upcomingQueueEntries: [PlayerQueueEntry] {
+        let version = upcomingQueueVersion
+        if let queuePresentation, queuePresentation.version == version { return queuePresentation.entries }
+        let entries = tracks.indices.dropFirst(currentQueueIndex + 1).map {
+            PlayerQueueEntry(id: rowIDs[$0], queueIndex: $0, song: tracks[$0])
+        }
+        queuePresentation = (version, entries)
+        return entries
+    }
+    var upcoming: [PlayerAdjacentTrack] {
+        tracks.indices.dropFirst(currentQueueIndex + 1).compactMap(item(at:))
+    }
     let isCrossfadeEnabled = false
     let canAutomaticallyContinue = false
     let isAutomaticContinuationEnabled = false
@@ -73,12 +86,6 @@ import UIKit
 
     func refresh() {
         scheduled = false
-        let current = store.current
-        let priorIndex = currentQueueIndex
-        let priorRevision = revision
-        let priorGeneration = playbackGeneration
-        let priorPlaying = playing
-        let priorDuration = duration
         if queueDirty {
             queueDirty = false
             favorites = Set(library.tracks.lazy.filter(\.favorite).map(\.id))
@@ -93,37 +100,49 @@ import UIKit
                 revision &+= 1
             }
         }
-        let index = current.flatMap { queueIDs.firstIndex(of: $0.id) } ?? -1
-        currentQueueIndex = index
-        currentTrack = current.map(convert)
-        if activeLyrics != current?.lyrics {
-            activeLyrics = current?.lyrics
-            lyricsRevision &+= 1
-        }
-        playbackGeneration = store.playbackGeneration
-        playing = store.playing
-        isLoading = store.isLoading
-        issue = store.errorMessage
-        duration = current == nil ? 0 : (store.loadedDuration > 0 ? store.loadedDuration : currentTrack?.duration ?? 0)
+        syncSelection()
         isShuffled = store.shuffle
         switch store.repeatMode {
         case .off: repeatMode = .off
         case .one: repeatMode = .one
         case .all: repeatMode = .all
         }
-        if index != priorIndex || revision != priorRevision {
-            let indices = tracks.indices.dropFirst(index + 1)
-            upcoming = indices.map { PlayerAdjacentTrack(index: $0, track: tracks[$0]) }
-            upcomingQueueEntries = indices.map {
-                PlayerQueueEntry(id: rowIDs[$0], queueIndex: $0, song: tracks[$0])
-            }
+    }
+
+    /// Update only the selected item and its clock. Queue projection is lazy,
+    /// and an unrelated Combine update during fade-out keeps the chosen item.
+    private func syncSelection() {
+        let pending = store.pendingQueueSelection
+        let current = pending?.track ?? store.current
+        let previousGeneration = playbackGeneration
+        let previousLoading = isLoading
+        let previousPlaying = playing
+        let previousDuration = duration
+        if !queueIDs.indices.contains(currentQueueIndex) || queueIDs[currentQueueIndex] != current?.id {
+            currentQueueIndex = current.flatMap { queueIDs.firstIndex(of: $0.id) } ?? -1
         }
-        if priorGeneration != playbackGeneration || priorPlaying != playing || priorDuration != duration {
+        unqueuedTrack = currentQueueIndex < 0 ? current.map(convert) : nil
+        if activeLyrics != current?.lyrics {
+            activeLyrics = current?.lyrics
+            lyricsRevision &+= 1
+        }
+        playbackGeneration = pending == nil ? store.playbackGeneration : store.playbackGeneration &+ 1
+        playing = pending?.autoplay ?? store.playing
+        isLoading = store.isLoading
+        issue = store.errorMessage
+        duration = pending == nil && current != nil && store.loadedDuration > 0
+            ? store.loadedDuration : (currentTrack?.duration ?? 0)
+        if pending != nil || previousLoading != isLoading || previousGeneration != playbackGeneration
+            || previousPlaying != playing || previousDuration != duration {
             anchor(at: store.position)
         }
     }
 
     private func anchor(at position: Double) {
+        if store.pendingQueueSelection != nil {
+            timelineAnchor = PlayerTimelineAnchor(baseElapsed: 0, rate: 0, duration: duration)
+            return
+        }
         timelineAnchor = PlayerTimelineAnchor(baseElapsed: position, rate: store.playing ? 1 : 0, duration: duration)
     }
 
@@ -136,7 +155,7 @@ import UIKit
         }
     }
     private var currentIsValid: Bool {
-        guard let current = store.current, current.available else { return false }
+        guard store.pendingQueueSelection == nil, let current = store.current, current.available else { return false }
         return current.id.uuidString == currentTrack?.id && playbackGeneration == store.playbackGeneration
     }
     private var queueIsValid: Bool {
@@ -147,6 +166,11 @@ import UIKit
     var canPlayNext: Bool { currentTrack != nil }
     var canPlayPrevious: Bool { currentTrack != nil }
 
+    private func item(at index: Int) -> PlayerAdjacentTrack? {
+        guard tracks.indices.contains(index) else { return nil }
+        return PlayerAdjacentTrack(index: index, track: tracks[index])
+    }
+
     private func adjacent(_ delta: Int) -> PlayerAdjacentTrack? {
         guard tracks.indices.contains(currentQueueIndex), tracks.count > 1 else { return nil }
         var index = currentQueueIndex + delta
@@ -154,7 +178,7 @@ import UIKit
             guard repeatMode != .off else { return nil }
             index = delta < 0 ? tracks.count - 1 : 0
         }
-        return PlayerAdjacentTrack(index: index, track: tracks[index])
+        return item(at: index)
     }
     var previousInOrder: PlayerAdjacentTrack? { adjacent(-1) }
     var nextInOrder: PlayerAdjacentTrack? { adjacent(1) }
@@ -177,8 +201,18 @@ import UIKit
         store.playLyric(in: current, at: seconds)
     }
     func skip(toQueueIndex index: Int) {
-        guard queueIsValid, queueIDs.indices.contains(index), let track = library.track(queueIDs[index]) else { return }
-        store.load(track, autoplay: store.playing, keepTransport: true)
+        guard !queueDirty, hasUniqueQueueIDs, queueIDs.indices.contains(index),
+              let track = library.track(queueIDs[index]), track.available else { return }
+        if let pending = store.pendingQueueSelection {
+            guard pending.track.id.uuidString == currentTrack?.id,
+                  playbackGeneration == store.playbackGeneration &+ 1 else { return }
+        } else if !currentIsValid { return }
+
+        // panEnded has already assigned the outgoing slot. Commit the index
+        // first, then reconcile a synchronous failure or deferred audio load.
+        currentQueueIndex = index
+        store.selectQueueTrack(track)
+        syncSelection()
     }
     func playFromQueue(at index: Int) {
         guard queueIsValid, index > currentQueueIndex, queueIDs.indices.contains(index),

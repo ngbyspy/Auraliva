@@ -101,6 +101,7 @@ final class MiniAccessoryStabilityTests: XCTestCase {
             let started = CACurrentMediaTime()
             source.skip(toQueueIndex: target)
             let selected = CACurrentMediaTime()
+            XCTAssertEqual(source.currentQueueIndex, target, "The swipe callback must publish its target before refresh")
             source.refresh()
             XCTAssertEqual(source.currentQueueIndex, target)
             XCTAssertEqual(store.current?.id, catalog.tracks[target].id)
@@ -144,6 +145,113 @@ final class MiniAccessoryStabilityTests: XCTestCase {
         XCTAssertEqual(restored.playback.currentID, tracks[2].id)
         XCTAssertEqual(restored.playback.position, 0.25, accuracy: 0.001)
         XCTAssertEqual(restored.playback.queueIDs, tracks.map(\.id))
+    }
+
+    // The clip shows three left swipes, then the reverse. Check exactly what
+    // FrontAM reads after panEnded, before refresh() or another main-actor turn.
+    func testPausedSwipeShowsDestinationAndBothNeighborsOnReturn() throws {
+        let (root, library, tracks) = try fixture(swipeSeries: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = PlayerStore(library: library)
+        defer { store.pause() }
+        store.load(tracks[0], autoplay: false, context: tracks)
+        store.repeatMode = .off
+        let session = FrontPlayerSession(library: library, store: store)
+        let player = session.player
+        for index in [1, 2, 3, 2, 1, 0] {
+            let outgoing = try XCTUnwrap(player.presentedTrack)
+            let neighbor = index > player.currentQueueIndex ? player.nextInOrder : player.previousInOrder
+            let incoming = try XCTUnwrap(neighbor)
+            XCTAssertEqual(incoming.index, index)
+            player.skip(toQueueIndex: incoming.index)
+            XCTAssertNotEqual(player.presentedTrack, outgoing)
+            XCTAssertEqual(player.presentedTrack, incoming.track)
+            XCTAssertEqual(player.currentQueueIndex, index)
+            XCTAssertEqual(player.presentedTrack?.id, tracks[index].id.uuidString)
+            XCTAssertEqual(player.presentedTrack?.artists, tracks[index].artist)
+            XCTAssertEqual(player.previousInOrder?.track, index > 0 ? player.tracks[index - 1] : nil)
+            XCTAssertEqual(player.nextInOrder?.track, index + 1 < tracks.count ? player.tracks[index + 1] : nil)
+            XCTAssertEqual(player.upcoming.map(\.index), Array((index + 1)..<tracks.count))
+            XCTAssertEqual(player.upcomingQueueEntries.map(\.queueIndex), player.upcoming.map(\.index))
+            XCTAssertFalse(player.isPlaying)
+            XCTAssertEqual(player.progress, 0)
+            XCTAssertEqual(player.playbackGeneration, store.playbackGeneration)
+        }
+        let key = player.currentTrackTransitionKey
+        flushMainQueue()
+        XCTAssertEqual(player.currentTrackTransitionKey, key)
+    }
+
+    func testSwipeDuringFadeKeepsNewestDestinationAndPlaybackIntent() throws {
+        let (root, library, tracks) = try fixture(swipeSeries: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = PlayerStore(library: library)
+        defer { store.pause(); library.flushPlayHistory() }
+        store.load(tracks[0], context: tracks)
+        let session = FrontPlayerSession(library: library, store: store)
+        let player = session.player
+        waitUntil("render clock advances before switching") { store.playing && store.position > 0 }
+        player.skip(toQueueIndex: 1)
+        XCTAssertTrue(store.isLoading)
+        XCTAssertEqual(store.current?.id, tracks[0].id)
+        XCTAssertEqual(player.presentedTrack?.id, tracks[1].id.uuidString)
+        XCTAssertEqual(player.progress, 0)
+        XCTAssertEqual(player.duration, tracks[1].duration)
+        XCTAssertTrue(player.isPlaying)
+        session.source.refresh() // an unrelated update must not restore the outgoing song
+        XCTAssertEqual(player.presentedTrack?.id, tracks[1].id.uuidString)
+        for index in [2, 1, 2] {
+            player.skip(toQueueIndex: index)
+            XCTAssertEqual(player.currentQueueIndex, index)
+            XCTAssertEqual(player.presentedTrack?.id, tracks[index].id.uuidString)
+            XCTAssertEqual(player.previousInOrder?.track.id, tracks[index - 1].id.uuidString)
+            XCTAssertTrue(player.isPlaying)
+        }
+        let key = player.currentTrackTransitionKey
+        waitUntil("last selection loads") { !player.isLoading && store.current?.id == tracks[2].id }
+        XCTAssertTrue(store.playing)
+        XCTAssertEqual(player.currentTrackTransitionKey, key)
+        XCTAssertEqual(library.track(tracks[1].id)?.playCount, 0)
+        XCTAssertEqual(library.track(tracks[2].id)?.playCount, 1)
+    }
+
+    func testCancelledSwipeLoadRestoresTheLoadedTrack() throws {
+        let (root, library, tracks) = try fixture(swipeSeries: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = PlayerStore(library: library)
+        defer { store.pause(); library.flushPlayHistory() }
+        store.load(tracks[0], context: tracks)
+        let player = FrontPlayerSession(library: library, store: store).player
+        waitUntil("render clock advances before switching") { store.playing && store.position > 0 }
+        let key = player.currentTrackTransitionKey
+        player.skip(toQueueIndex: 1)
+        XCTAssertEqual(player.presentedTrack?.id, tracks[1].id.uuidString)
+        XCTAssertTrue(store.isLoading)
+        store.pause() // transport interruption replaces the queued load
+        flushMainQueue()
+        XCTAssertEqual(player.currentTrackTransitionKey, key)
+        XCTAssertFalse(player.isLoading)
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertEqual(library.track(tracks[1].id)?.playCount, 0)
+    }
+
+    func testSwipeFailureKeepsPlayableTrackAndAllowsAnotherSelection() throws {
+        let (root, library, tracks) = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = PlayerStore(library: library)
+        defer { store.pause() }
+        store.load(tracks[0], autoplay: false, context: tracks)
+        store.repeatMode = .all
+        let player = FrontPlayerSession(library: library, store: store).player
+        let key = player.currentTrackTransitionKey
+        try FileManager.default.removeItem(at: library.url(for: tracks[1]))
+        player.skip(toQueueIndex: 1)
+        XCTAssertEqual(player.currentTrackTransitionKey, key)
+        XCTAssertNotNil(player.issue)
+        XCTAssertFalse(player.isLoading)
+        player.skip(toQueueIndex: try XCTUnwrap(player.previousInOrder).index)
+        XCTAssertEqual(player.presentedTrack?.id, tracks[2].id.uuidString)
+        XCTAssertEqual(player.nextInOrder?.track.id, tracks[0].id.uuidString)
     }
 
     func testFrontPlayerUsesUpcomingOffsetsAndRejectsStaleAbsoluteIndices() throws {
@@ -304,7 +412,7 @@ final class MiniAccessoryStabilityTests: XCTestCase {
         XCTAssertEqual(MiniAccessoryProbe.instances(for: player).count, 1, "\(trigger) replaced the mini", file: file, line: line)
     }
 
-    private func fixture() throws -> (URL, LibraryStore, [Track]) {
+    private func fixture(swipeSeries: Bool = false) throws -> (URL, LibraryStore, [Track]) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 8000, channels: 1))
@@ -312,14 +420,18 @@ final class MiniAccessoryStabilityTests: XCTestCase {
         buffer.frameLength = 8000
         for frame in 0..<Int(buffer.frameLength) { buffer.floatChannelData![0][frame] = 0 }
         var tracks: [Track] = []
-        for name in ["First", "Second", "Third"] {
+        let names = swipeSeries ? ["Gunjou", "夜に駆ける", "Tori No Uta", "Leave It to Fate"] : ["First", "Second", "Third"]
+        let artists = ["YOASOBI", "YOASOBI", "Lia & VISUAL ARTS / Key", "Kobaryo"]
+        for (index, name) in names.enumerated() {
+            let seconds = swipeSeries ? 10 - index : 1
+            let artist = swipeSeries ? artists[index] : "Artist"
             let filename = name + ".wav"
             do {
                 let file = try AVAudioFile(forWriting: root.appendingPathComponent(filename), settings: format.settings)
-                try file.write(from: buffer)
+                for _ in 0..<seconds { try file.write(from: buffer) }
             }
-            tracks.append(Track(id: UUID(), filename: filename, title: name, artist: "Artist", album: "Album",
-                                duration: 1, sampleRate: 8000, bitDepth: 16))
+            tracks.append(Track(id: UUID(), filename: filename, title: name, artist: artist, album: "Album",
+                                duration: Double(seconds), sampleRate: 8000, bitDepth: 16))
         }
         var snapshot = LibrarySnapshot()
         snapshot.tracks = tracks
