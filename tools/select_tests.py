@@ -61,7 +61,8 @@ MAPPING = {
     "App/PlayerStore.swift": (PLAYBACK | PLAYER_INTEGRATION, False),
     "App/LibraryStore.swift": (LIBRARY | {"MusicBrainzTests"}, False),
     # AudioScanner also owns relativePath (PlaybackQueueTests), tags and covers.
-    "App/AudioScanner.swift": (LIBRARY | {"PlaybackQueueTests", "ArtistTagTests"}, False),
+    "App/AudioScanner.swift": (LIBRARY | {"PlaybackQueueTests", "ArtistTagTests",
+                                          "M4AAudioInfoTests"}, False),
     "App/M4AAudioInfo.swift": (LIBRARY | {"PlaybackQueueTests", "ArtistTagTests",
                                           "M4AAudioInfoTests"}, False),
     "App/FLACComments.swift": (LIBRARY | {"ArtistTagTests"}, False),

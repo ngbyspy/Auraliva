@@ -34,6 +34,8 @@ class SelectionTests(unittest.TestCase):
             self.assertIn(f"-only-testing:AuralivaTests/{name}", result["only_testing"])
         self.assertIn("-only-testing:AuralivaTests/M4AAudioInfoTests",
                       select_tests(["App/Track.swift"])["only_testing"])
+        self.assertIn("-only-testing:AuralivaTests/M4AAudioInfoTests",
+                      select_tests(["App/AudioScanner.swift"])["only_testing"])
 
     def test_new_search_bar_selection(self):
         for path in ("App/LibrarySearchBar.swift", "App/SettingsView.swift"):

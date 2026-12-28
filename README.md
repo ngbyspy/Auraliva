@@ -63,7 +63,7 @@ Auraliva 基于 SwiftUI 和 AVFoundation，从 0.5.0 开始，最低系统为 iO
 
 普通多文件导入仍复制到 App 内，使用流式 SHA-256 防止同一内容重复导入。直接索引模式的不同路径文件不会跨文件夹做内容去重，以免扫描大曲库时读取全部音频。
 
-支持 FLAC、ALAC/M4A、WAV、AIFF、CAF、MP3、AAC，实际解码能力由设备系统决定。M4A 按样本描述区分 AAC 与 ALAC，不按扩展名认定无损；AAC 编码的 M4A 仍按有损源处理。iCloud / 第三方文件提供器可能需要下载或重新授权；建议优先本机离线目录。系统沙盒不允许无授权扫描整台手机。
+支持 FLAC、ALAC/M4A、WAV、AIFF、CAF、MP3、AAC，实际解码能力由设备系统决定。M4A 按样本描述区分 AAC、ALAC 与杜比：ALAC 为无损，E-AC-3 JOC 识别为 Dolby Atmos，普通 E-AC-3 为 Dolby Digital Plus，AC-3 为 Dolby Digital；AAC 编码的 M4A 仍按有损源处理。iCloud / 第三方文件提供器可能需要下载或重新授权；建议优先本机离线目录。系统沙盒不允许无授权扫描整台手机。
 
 ## 验证与限制
 

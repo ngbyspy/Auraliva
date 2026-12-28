@@ -114,6 +114,6 @@ extension Track {
     var isLosslessSource: Bool {
         let ext = (filename as NSString).pathExtension.lowercased()
         let lossless: Set<String> = ["flac", "alac", "wav", "aiff", "aif", "caf"]
-        return lossless.contains(ext) || (ext == "m4a" && bitDepth >= 16)
+        return lossless.contains(ext) || codec == "alac" || (ext == "m4a" && bitDepth >= 16)
     }
 }

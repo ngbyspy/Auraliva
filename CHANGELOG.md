@@ -12,6 +12,7 @@
 
 ### 修复
 
+- M4A 中的杜比音轨现在按样本描述识别：E-AC-3 JOC 显示 Dolby Atmos，普通 E-AC-3 显示 Dolby Digital Plus，AC-3 显示 Dolby Digital，不再只显示 M4A。识别的是实际编码；E-AC-3/AC-3 仍属有损源，播放路径说明保持不变。待 iPad 验证。
 - FrontAM 播放页现在解析 Enhanced LRC（A2）的 `<mm:ss.xx>` 逐字时间标签，按词扫亮，不再把标签显示成普通文本。解析由 MelismaKit 1.3.0 的 MelismaFormats 完成；普通行级 LRC、LRC offset 和纯文本行为不变，旧播放页仍按整行高亮。
 - M4A 容器中的 ALAC 现在按实际编码识别为无损，不再仅凭扩展名显示为有损；质量标签显示 Lossless，点按可看到 ALAC、位深和采样率。AAC 编码的 M4A 仍按有损源处理。
 - Dev Build 9.2 针对横滑切歌时旧歌闪回、两侧重复显示同一首歌及歌名和歌手错配，松手确认后立即按选中位置读取当前歌和前后两首。继续使用 FrontAM 原版弹簧与 9.1 的后台保存。待 iPad 复测。
