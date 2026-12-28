@@ -21,13 +21,16 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
         XCTAssertTrue(next.wait(for: \.isHittable, toEqual: true, timeout: 5), next.debugDescription)
         XCTAssertEqual(elements.matching(identifier: "mini-player").count, 0)
         let restingY = play.frame.midY
+        print("Resting popup: play \(play.frame), next \(next.frame), title \(title.frame)")
         for compact in [false, true] {
             if compact {
                 list.swipeUp()
                 let inline = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                     play.exists && play.frame.midY > restingY && !next.isHittable
                 }, object: nil)
-                wait(for: [inline], timeout: 5)
+                let result = XCTWaiter.wait(for: [inline], timeout: 5)
+                if result != .completed { print("Inline popup: \(app.debugDescription)") }
+                XCTAssertEqual(result, .completed)
             }
             XCTAssertEqual(controls.count, 1)
             XCTAssertTrue(title.isHittable)
