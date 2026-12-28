@@ -6,6 +6,8 @@
     uv run --locked tools/ci.py ipa [--channel standard|dev]
 
 Only the Python checks run locally. The two cloud tasks are independent.
+`test` runs the full suite only with an explicit --full; without --full or
+--only it records a check-only plan and never starts the simulator.
 """
 import argparse
 import contextlib
@@ -106,8 +108,10 @@ def build_number(channel=None):
 
 # ---- manual simulator test plan -------------------------------------------
 
-def make_plan(only=()):
+def make_plan(only=(), full=False):
     plan = dict(schema=1, head=git('rev-parse', 'HEAD'), tree=git('rev-parse', 'HEAD^{tree}'))
+    if full and only:
+        raise Failure('--full 与 --only 不能同时使用')
     if only:
         bad = [s for s in only if not SELECTOR.fullmatch(s)]
         if bad:
@@ -118,9 +122,14 @@ def make_plan(only=()):
                     only_testing=[f'-only-testing:{s}' for s in unit], ui=bool(ui),
                     ui_testing=[f'-only-testing:{s}' for s in ui])
         return plan
-    selection = select_tests.full_selection('完整全量')
-    plan.update(full=True, reason=selection['reason'], only_testing=selection['only_testing'],
-                ui=selection['screenshots'], ui_testing=['-only-testing:AuralivaUITests'])
+    if full:
+        selection = select_tests.full_selection('用户明确要求全量')
+        plan.update(full=True, reason=selection['reason'],
+                    only_testing=selection['only_testing'], ui=selection['screenshots'],
+                    ui_testing=selection['ui_testing'])
+        return plan
+    plan.update(full=False, reason='未指定测试范围；只做静态检查和 Python 工具测试',
+                only_testing=[], ui=False, ui_testing=[])
     return plan
 
 
@@ -362,12 +371,15 @@ def cmd_check(_):
 
 
 def cmd_test(args):
-    plan = make_plan(only=args.only)
+    plan = make_plan(only=args.only, full=args.full)
     summary(describe(plan, '手动测试范围'))
     write_json(PLAN, plan)
     proof = execute(plan)
     write_json(PROOF, proof)
-    summary(f'测试通过：单元 {proof["unit_passed"]} 项，界面 {proof["ui_passed"]} 项；只验证，不发布')
+    if proof.get('check_only'):
+        summary('未运行模拟器测试：只完成静态检查和 Python 工具测试；只验证，不发布')
+    else:
+        summary(f'测试通过：单元 {proof["unit_passed"]} 项，界面 {proof["ui_passed"]} 项；只验证，不发布')
 
 
 def cmd_ipa(args):

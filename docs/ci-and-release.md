@@ -27,16 +27,38 @@ Auraliva 使用项目仓库 [ngbyspy/Auraliva](https://github.com/ngbyspy/Aurali
 | 本机检查和 Python 工具测试 | `uv run --locked tools/ship.py check` |
 | 正式和日常 IPA | `uv run --locked tools/ship.py ipa` |
 | 高风险测试 IPA | `uv run --locked tools/ship.py ipa --channel dev` |
-| 单元及界面测试 | `uv run --locked tools/ship.py test --full` |
+| 全量单元及界面测试（需用户明确要求） | `uv run --locked tools/ship.py test --full` |
 | 指定测试类 | `uv run --locked tools/ship.py test --only AuralivaTests/PlaybackQueueTests` |
+| 只做云端静态检查和工具测试 | `uv run --locked tools/ship.py test` |
 
 ## 测试和验收
 
 [Minidisc 体验包](../.github/workflows/minidisc.yml)仅手动运行，固定检出公开仓库的 b5bc777 版本，沿用自己的 iPhone 设备族和 iOS 26.1 部署目标。该工作流独立检出 Minidisc，见[源码及声明](source.md#minidisc)。重签安装后，CarPlay 和 Siri 可能因缺少授权而不可用。
 
-[Auraliva CI](https://github.com/ngbyspy/Auraliva/actions/workflows/ci.yml) 单独手动运行 iOS 27 iPhone 模拟器测试。指定测试时取消 `full`，将目标、类或方法填到 `only`，多个选择器用空格分隔。未指定范围时默认全量。测试结果、日志及截图作为测试任务的产物保存。可用 [select_tests.py](../tools/select_tests.py) 根据变更路径获取选测建议。
+[Auraliva CI](https://github.com/ngbyspy/Auraliva/actions/workflows/ci.yml) 单独手动运行 iOS 27 iPhone 模拟器测试。全量测试默认不执行，只有明确勾选 `full` 才会运行全部单元和界面测试。只跑指定测试时保持 `full` 关闭，将 `Target/Class[/method]` 填到 `only`，多个选择器用空格分隔。`full` 未勾选且 `only` 为空时，只执行静态检查和 Python 工具测试，并在任务摘要中明确提示，不运行模拟器测试。测试结果、日志及截图作为测试任务的产物保存。可用 [select_tests.py](../tools/select_tests.py) 根据变更路径获取选测建议；选测结果中的 `recommend_full` 只是建议，工具不会自动提交全量 CI。
 
-Auraliva 从 0.5.0 开始要求 iOS / iPadOS 27.0，保留 iPhone、iPad 两种设备族。打包任务不运行 XCTest。iPadOS 27 真机布局、图标裁切和实际播放需要独立验收，见[真机检查](device-verification.md)和[适配计划](auraliva-phase-one.md)。
+Auraliva 从 0.5.0 开始要求 iOS / iPadOS 27.0，保留 iPhone、iPad 两种设备族。打包任务不运行 XCTest，IPA 工作流与模拟器 CI 相互独立，提交 IPA 不会触发全量测试。iPadOS 27 真机布局、图标裁切和实际播放需要独立验收，见[真机检查](device-verification.md)和[适配计划](auraliva-phase-one.md)。
+
+## 测试范围
+
+全量 CI 默认不执行。提交全量 CI 前必须获得用户针对该次任务的明确授权；要求修改功能、修复问题、提交编译、发布正式版、合并分支或按照协议发布，不等于授权执行全量 CI。
+
+- 文档、许可证、README、鸣谢和更新日志只做静态检查与 Python 工具测试，不运行模拟器测试。
+- 版本号、构建号、打包文件名、许可证复制、IPA 压缩和校验、发布说明运行相关 Python 工具测试与静态检查，不运行应用单元测试及 UI 测试。
+- 图标、翻译、文字、颜色和简单布局做资源检查及必要的针对性测试，不默认执行全量 CI。
+- 播放器动画、手势、弹簧参数、搜索栏、设置项和一般功能修改按实际影响选择相关测试，优先低成本、针对性验证，不因涉及播放器就升级为全量 CI。
+- 一般业务逻辑修复优先运行相关单元测试及回归测试，必要时运行指定 UI 测试。
+- 播放引擎大规模重构、数据库迁移、底层架构调整或可能影响整个应用的工程配置可以建议全量 CI，但必须说明原因并等待用户明确同意。
+- 修改测试框架、CI 工具和选测机制优先通过 Python 工具测试、模拟输入和静态检查验证，不因修改 CI 工具本身就强制运行全量 CI。
+- 未知或无法判断影响范围的改动必须说明风险并提供建议，不直接自动升级为全量 CI。
+
+## Dev 转正式版
+
+Dev 已经通过测试或真机验收的功能原样合入正式版时复用已有验证结果，不因切换分支、合并提交、提升版本号、修改 CHANGELOG、修改 Bundle ID 或切换正式版图标而重复执行全量测试。转正式版前检查实际代码差异；合并冲突导致业务代码变化或正式版与 Dev 存在实际功能差异时，只验证变化部分。用户真机验收与自动化测试必须分别如实记录，不得把真机验收写成自动化测试通过。用户确认 Dev 转正后，可以直接完成合并和正式 IPA 提交，不要求重新走一遍完整 Dev 测试流程。
+
+## CI 与 IPA
+
+模拟器 CI 与 IPA 打包相互独立，提交 IPA 不会自动触发全量 CI。GitHub 执行机失联、网络异常或额度不足等 CI 环境故障必须与应用代码故障分开记录；未经授权不得重复提交全量 CI。禁止通过删除测试、放宽断言或增加超时时间伪造通过。
 
 ## Dev 版动画诊断
 

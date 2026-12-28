@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       full:
-        description: '全量（only 留空时也按全量）'
+        description: '明确运行全量单元和界面测试（默认否；不勾选且 only 为空时只做工具检查）'
         type: boolean
-        default: true
+        default: false
       only:
-        description: '只跑指定测试：Target/Class[/method]，空格分隔；例 AuralivaUITests/GlassScreenshots'
+        description: '只跑指定测试：Target/Class[/method]，空格分隔；未勾选 full 时生效；例 AuralivaUITests/GlassScreenshots'
         default: ''
 permissions:
   contents: read
@@ -24,17 +24,26 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.0
       - name: Static checks and tool tests
         run: uv run --locked tools/ci.py check
-      - name: Run tests (verify only)
+      - name: Run selected tests (verify only)
         env:
           FULL: ${{ inputs.full }}
           ONLY: ${{ inputs.only }}
         run: |
           set -euo pipefail
-          if [ -n "${ONLY}" ] && [ "${FULL}" != "true" ]; then
+          if [ "${FULL}" = "true" ]; then
+            echo "明确选择全量测试"
+            uv run --locked tools/ci.py test --full
+          elif [ -n "${ONLY}" ]; then
             read -r -a selectors <<< "${ONLY}"
             uv run --locked tools/ci.py test --only "${selectors[@]}"
           else
-            uv run --locked tools/ci.py test --full
+            echo "::notice::未指定有效测试范围：只完成静态检查和 Python 工具测试，未运行模拟器测试。"
+            {
+              echo "## Auraliva CI"
+              echo "- 未指定有效测试范围（full 未勾选且 only 为空）。"
+              echo "- 只执行了静态检查和 Python 工具测试，未运行模拟器测试。"
+              echo "- 如需全量测试，请重新手动运行并明确勾选 full；如需指定测试，请填写 only。"
+            } >> "${GITHUB_STEP_SUMMARY}"
           fi
       - name: Keep logs, results and screenshots
         if: always()

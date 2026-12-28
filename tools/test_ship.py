@@ -26,6 +26,34 @@ class DispatchTests(unittest.TestCase):
                 self.assertEqual(ship.main(['ipa']), 1)
                 dispatch.assert_not_called()
 
+    def test_test_without_scope_does_not_request_full(self):
+        with (patch.object(ship, 'require_pushed', return_value='develop'),
+              patch.object(ship.subprocess, 'run') as run, redirect_stdout(io.StringIO()) as output):
+            self.assertEqual(ship.main(['test']), 0)
+        run.assert_called_once_with(['gh', 'workflow', 'run', 'ci.yml', '-R', 'ngbyspy/Auraliva',
+                                     '--ref', 'develop', '-f', 'full=false', '-f', 'only='],
+                                    cwd=ship.ROOT, check=True)
+        self.assertIn('未指定测试范围', output.getvalue())
+
+    def test_test_explicit_full_and_only_scopes(self):
+        cases = [
+            (['--full'], 'full=true', 'only='),
+            (['--only', 'AuralivaTests/PlaybackQueueTests'],
+             'full=false', 'only=AuralivaTests/PlaybackQueueTests'),
+            (['--only', 'AuralivaUITests/GlassScreenshots', 'AuralivaTests/PlaybackQueueTests'],
+             'full=false', 'only=AuralivaUITests/GlassScreenshots AuralivaTests/PlaybackQueueTests'),
+        ]
+        for extra, full, only in cases:
+            with self.subTest(extra=extra), \
+                    patch.object(ship, 'require_pushed', return_value='develop'), \
+                    patch.object(ship.subprocess, 'run') as run, \
+                    redirect_stdout(io.StringIO()):
+                self.assertEqual(ship.main(['test', *extra]), 0)
+                run.assert_called_once_with(
+                    ['gh', 'workflow', 'run', 'ci.yml', '-R', 'ngbyspy/Auraliva',
+                     '--ref', 'develop', '-f', full, '-f', only],
+                    cwd=ship.ROOT, check=True)
+
 
 class VersionTests(unittest.TestCase):
     def setUp(self):

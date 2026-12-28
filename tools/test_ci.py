@@ -279,9 +279,17 @@ class ExecutionTests(unittest.TestCase):
             spawn.return_value.terminate.assert_called_once()
             spawn.return_value.wait.assert_called_once_with(timeout=30)
 
+    def test_default_plan_is_check_only(self):
+        with patch.object(ci, 'git', return_value=REVISION):
+            plan = ci.make_plan()
+        self.assertFalse(plan['full'])
+        self.assertEqual(plan['only_testing'], [])
+        self.assertFalse(plan['ui'])
+        self.assertEqual(plan['ui_testing'], [])
+
     def test_empty_plan_does_not_start_simulator_or_count_as_passing_tests(self):
-        plan = ci.make_plan()
-        plan.update(only_testing=[], ui=False)
+        with patch.object(ci, 'git', return_value=REVISION):
+            plan = ci.make_plan()
         with patch.object(ci, 'prepare') as prepare:
             proof = ci.execute(plan)
         prepare.assert_not_called()
@@ -294,10 +302,36 @@ class ExecutionTests(unittest.TestCase):
                 ci.execute(ci.make_plan(only=['AuralivaTests']))
 
     def test_full_plan_uses_both_targets(self):
-        plan = ci.make_plan()
+        with patch.object(ci, 'git', return_value=REVISION):
+            plan = ci.make_plan(full=True)
         self.assertTrue(plan['full'])
         self.assertEqual(plan['only_testing'], ['-only-testing:AuralivaTests'])
         self.assertEqual(plan['ui_testing'], ['-only-testing:AuralivaUITests'])
+
+    def test_full_and_only_are_mutually_exclusive(self):
+        with patch.object(ci, 'git', return_value=REVISION), self.assertRaises(ci.Failure):
+            ci.make_plan(only=['AuralivaTests'], full=True)
+
+    def test_cmd_test_without_scope_records_check_only(self):
+        proof = dict(schema=1, sha=REVISION, tree=REVISION, unit_passed=0, ui_passed=0,
+                     check_only=True)
+        with (patch.object(ci, 'require_cloud'), patch.object(ci, 'git', return_value=REVISION),
+              patch.object(ci, 'write_json'), patch.object(ci, 'summary') as summary,
+              patch.object(ci, 'execute', return_value=proof) as execute):
+            self.assertEqual(ci.main(['test']), 0)
+        plan = execute.call_args.args[0]
+        self.assertFalse(plan['full'])
+        self.assertEqual(plan['only_testing'], [])
+        self.assertIn('未运行模拟器测试', summary.call_args.args[0])
+
+    def test_cmd_test_passes_explicit_full_to_plan(self):
+        proof = dict(schema=1, sha=REVISION, tree=REVISION, unit_passed=0, ui_passed=0,
+                     check_only=True)
+        with (patch.object(ci, 'require_cloud'), patch.object(ci, 'git', return_value=REVISION),
+              patch.object(ci, 'write_json'), patch.object(ci, 'summary'),
+              patch.object(ci, 'execute', return_value=proof) as execute):
+            self.assertEqual(ci.main(['test', '--full']), 0)
+        self.assertTrue(execute.call_args.args[0]['full'])
 
 
 class NotesTests(unittest.TestCase):
@@ -399,6 +433,17 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('steps.package.outputs.path', ipa)
         self.assertIn('dist/SHA256SUMS.txt', ipa)
         self.assertIn('if-no-files-found: error', ipa)
+
+    def test_ci_workflow_full_is_opt_in(self):
+        tests = (ROOT / '.github/workflows/ci.yml').read_text()
+        self.assertIn('default: false', tests)
+        self.assertNotIn('default: true', tests)
+        self.assertIn('if [ "${FULL}" = "true" ]; then', tests)
+        self.assertIn('tools/ci.py test --full', tests)
+        self.assertIn('tools/ci.py test --only', tests)
+        self.assertIn('未指定有效测试范围', tests)
+        self.assertIn('未运行模拟器测试', tests)
+        self.assertNotIn('only 留空时也按全量', tests)
 
     def test_requires_our_own_manually_started_macos_job(self):
         env = dict(GITHUB_REPOSITORY='ngbyspy/Auraliva', GITHUB_ACTIONS='true',

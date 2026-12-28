@@ -4,6 +4,8 @@
     uv run --locked tools/ship.py check
     uv run --locked tools/ship.py test [--full | --only Target/Class[/method] ...]
     uv run --locked tools/ship.py ipa [--channel standard|dev]
+
+`test` without --full or --only only runs static checks and Python tool tests.
     uv run --locked tools/ship.py version patch|minor|major|X.Y.Z
 """
 import argparse
@@ -56,7 +58,9 @@ def check(_):
 
 def test(args):
     branch = require_pushed()
-    dispatch('ci.yml', branch, [('full', str(args.full or not args.only).lower()),
+    if not args.full and not args.only:
+        print('未指定测试范围：本次只做静态检查和 Python 工具测试，不运行模拟器测试。')
+    dispatch('ci.yml', branch, [('full', str(args.full).lower()),
                                 ('only', ' '.join(args.only))])
 
 

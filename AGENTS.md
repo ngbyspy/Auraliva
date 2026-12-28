@@ -17,6 +17,41 @@
 
 本仓库约定文档中的 MUST、MUST NOT、SHOULD、SHOULD NOT、MAY 按 RFC 2119 与 RFC 8174 解释，且仅在以全大写出现时具有该含义。
 
+## 全量 CI 授权（最高优先级）
+
+- 全量 CI 默认 MUST NOT 执行。任何助手在提交全量 CI 前，MUST 获得用户针对该次任务的明确授权。
+- 用户要求「修改功能」「修复问题」「提交编译」「发布正式版」「合并分支」「按照协议发布」等，MUST NOT 视为授权执行全量 CI。
+- MUST NOT 擅自将全量 CI 作为合并、发布或打包的强制前置条件，MUST NOT 通过后台任务、自动重试或其他工作流绕过授权。
+- 未经用户针对该次任务明确授权 MUST NOT 重复提交全量 CI。
+- 模拟器 CI 与 IPA 打包 MUST 保持独立；提交 IPA MUST NOT 自动触发全量 CI。
+- 测试环境故障（GitHub 执行机失联、网络异常、额度不足等）MUST 与应用代码故障分开记录，MUST NOT 直接认定为应用代码故障。
+- MUST NOT 通过删除测试、放宽断言、增加超时时间等方式伪造测试通过。已知真实业务测试失败 MUST 如实报告，MUST NOT 隐瞒。
+
+## 测试范围
+
+根据实际改动影响范围决定验证方式：
+
+1. 文档、许可证、README、鸣谢、更新日志：MUST 只做静态检查和 Python 工具测试，MUST NOT 运行模拟器测试。
+2. 版本号、构建号、打包文件名、许可证复制、IPA 压缩和校验、发布说明：MUST 运行相关 Python 工具测试和静态检查，MUST NOT 运行应用单元测试及 UI 测试。
+3. 图标、翻译、文字、颜色、简单布局：MUST 做资源检查和必要的针对性测试，MUST NOT 默认执行全量 CI。
+4. 播放器动画、手势、弹簧参数、搜索栏、设置项、一般功能修改：MUST 根据实际影响选择相关测试，优先使用低成本、针对性验证，MUST NOT 仅因涉及播放器就升级为全量 CI。
+5. 一般业务逻辑修复：SHOULD 优先运行相关单元测试及回归测试，必要时运行指定 UI 测试。
+6. 播放引擎大规模重构、数据库迁移、底层架构调整、可能影响整个应用的工程配置：MAY 建议全量 CI，但 MUST 说明原因并等待用户针对该次任务明确同意。
+7. 修改测试框架、CI 工具和选测机制：MUST 优先通过 Python 工具测试、模拟输入和静态检查验证，MUST NOT 仅因修改 CI 工具本身就强制运行全量 CI。
+8. 未知或无法判断影响范围的改动：MUST 说明风险并提供建议，MUST NOT 直接自动升级为全量 CI。
+
+`tools/select_tests.py` 的 `recommend_full` 只是建议，MUST NOT 自动作为全量 CI 执行；只有用户针对该次任务明确授权时才可使用 `--full`。
+
+## Dev 转正式版
+
+- 已经通过测试或真机验收的 Dev 功能，原样合入正式版时 MUST 复用已有验证结果。
+- MUST NOT 仅因切换分支、合并提交、提升版本号、修改 CHANGELOG、修改 Bundle ID 或切换正式版图标而重复执行全量测试。
+- 转正式版前 MUST 检查实际代码差异，确认没有引入意外业务逻辑变化。
+- 如果合并冲突导致业务代码变化，MUST 仅针对变化部分进行必要验证。
+- 如果正式版与 Dev 版存在实际功能差异，MUST 针对差异验证。
+- MUST NOT 将用户真机验收虚报为自动化测试通过；两者 MUST 分别如实记录。
+- 用户确认 Dev 转正后，MAY 直接完成合并和正式 IPA 提交，MUST NOT 要求重新走一遍完整 Dev 测试流程。
+
 ## 沟通与授权
 
 - 说明用户能看到的变化 MUST 用白话中文。代码存在、CI 通过、可以安装、手机验收是四件不同的事，MUST 分开说明，MUST NOT 互相代替。
@@ -26,14 +61,14 @@
 
 ## 改动与测试
 
-- 一件事 MUST 一个分支、一个 PR，MUST 只经 PR 合并进 main；MUST NOT 直接推 main。合并前 MUST 手动运行并通过相关 Auraliva CI 测试。
-- 本机 MUST NOT 编译 App、跑 Swift 测试或模拟器；本机只跑 `uv run tools/ship.py check` 和 Python 工具测试。指定测试 SHOULD 用 `ship.py test --only Target/Class[/method]`。
+- 一件事 MUST 一个分支、一个 PR，MUST 只经 PR 合并进 develop；MUST NOT 直接推 develop。合并前 MUST 按「测试范围」完成与改动相称的验证；全量 CI 仅在用户针对当次任务明确授权后运行。
+- 本机 MUST NOT 编译 App、跑 Swift 测试或模拟器；本机只跑 `uv run tools/ship.py check` 和 Python 工具测试。指定测试 SHOULD 用 `ship.py test --only Target/Class[/method]`。`ship.py test`、`ci.py test` 和 CI 工作流未指定范围时 MUST NOT 自动执行全量测试，只做工具检查或明确提示。
 - 每个 bug 修复 MUST 配一个修复前会失败的回归测试，SHOULD 放在能覆盖它的最低一层：能在单元测试验证的 SHOULD NOT 放界面测试。
-- 测试失败 MUST 修业务或测试的真实原因：MUST NOT 删测试、放宽断言、改时限，或靠反复重跑凑绿。测试尚未开始的环境故障 MAY 重跑。未跑、失败和中断 MUST 如实记录，MUST NOT 写成通过。已知失败 MUST 报告给用户，由用户决定是否继续。
+- 测试失败 MUST 修业务或测试的真实原因：MUST NOT 删测试、放宽断言、改时限，或靠反复重跑凑绿。测试尚未开始的环境故障 MAY 重跑；执行机失联、网络异常、额度不足等 MUST 按环境故障记录。未跑、失败和中断 MUST 如实记录，MUST NOT 写成通过。已知失败 MUST 报告给用户，由用户决定是否继续。
 - MUST NOT 用固定延时或「先等某个元素出现」的门掩盖时序问题；MUST 先用证据（`.xcresult`、截图、录屏）找到真实机制。
 - 同一页切换内容（分段、面板、图表点选、按钮或提示的出现与消失等）时，切换前后高度和位置 MUST 保持不变，避免内容跳动。改到这类界面时 MUST 配一个比较切换前后高度或位置的 UI 测试，并 SHOULD 按常用字号、较大字号与窄屏各看一次。
-- 用户可见改动按用户确认的范围使用 `ship.py ipa`，由用户在设备上验收。需要测试时另行手动发起 Auraliva CI。MUST NOT 把提交打包任务当成验收通过。
-- 改动 `tools/select_tests.py` 的对应关系时 MUST 同步更新 `tools/test_select_tests.py`；新增被选测依赖的源码文件 MUST 补映射。未映射的 App 源码走整个单元测试目标，不因此拉起整套 UI 测试，使用选测时 MUST 记录实际范围和未映射文件。只有文档的改动只跑静态检查与工具测试；工具、工作流、测试和工程配置改动仍走全量。
+- 用户可见改动按用户确认的范围使用 `ship.py ipa`，由用户在设备上验收。需要测试时另行手动发起 Auraliva CI。MUST NOT 把提交打包任务当成验收通过，MUST NOT 让 IPA 提交自动触发全量 CI。
+- 改动 `tools/select_tests.py` 的对应关系时 MUST 同步更新 `tools/test_select_tests.py`；新增被选测依赖的源码文件 MUST 补映射。未映射的 App 源码走整个单元测试目标，不因此拉起整套 UI 测试，使用选测时 MUST 记录实际范围和未映射文件。改动路径对应的验证方式 MUST 按上面的「测试范围」执行；`select_tests.py` 的 `recommend_full` 只是建议，MUST NOT 自动作为全量 CI 执行。
 
 ## 更新记录（CHANGELOG）
 
@@ -44,4 +79,4 @@
 
 ## 仓库维护
 
-- MUST NOT 删除 Release 和标签，MUST NOT 删除 main，MUST NOT 强推或重写 main 历史。PR 合并后 MUST 删除它的分支。
+- MUST NOT 删除 Release、标签、其他开发分支、历史 PR 或构建产物。MUST NOT 删除 develop 或上游 main，MUST NOT 强推或重写 develop 历史。PR 合并后 MUST 删除它自己的分支。
