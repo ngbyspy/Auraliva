@@ -142,6 +142,8 @@ def stage(checkout, package):
     resources = package / 'Sources/FrontAMPlayer/Resources'
     for src, dst in ((checkout / 'LICENSE', 'FrontAM-LICENSE.txt'),
                      (checkout / 'THIRD_PARTY_NOTICES.md', 'FrontAM-ThirdParty.txt'),
+                     (checkout / 'Vendor/LNPopupUI/LICENSE', 'LNPopupUI-LICENSE.txt'),
+                     (checkout / 'Vendor/LNPopupController/LICENSE', 'LNPopupController-LICENSE.txt'),
                      (CONFIG / 'README.md', 'Auraliva-FrontAM.txt')):
         shutil.copyfile(src, resources / dst)
     # The reference checkout on Windows may use CRLF. The pinned Git blobs use LF.
