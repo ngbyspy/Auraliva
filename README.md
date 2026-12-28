@@ -48,7 +48,7 @@ Auraliva 基于 SwiftUI 和 AVFoundation，从 0.5.0 开始，最低系统为 iO
 - 收藏、下一首播放、稍后播放；队列拖动排序和移除，单曲/列表循环、随机排序。循环和随机的开关在正在播放，不在列表页。
 - 进度拖动、系统音量、音频输出选择、后台和锁屏控制、耳机拔出与来电处理。
 - 同名 UTF-8 `.lrc` 歌词，歌曲行右侧用歌词图标标记已读到歌词的歌曲。歌词及换行文本居中显示。带时间戳时自动滚动并高亮当前句，点按整行跳到该句起点并开始播放（暂停时也会恢复播放）；无时间戳的文本只供阅读。新版播放页支持 Enhanced LRC（A2）的逐字时间标签并按词扫亮；旧播放页和完整歌词页仍按整行高亮。
-- 不包含 Apple Music 品牌、流媒体曲库、订阅、在线电台、联网歌词或 DRM 解密。
+- 不包含 Apple Music 曲库、订阅、在线电台、联网歌词或 DRM 解密。
 
 ## 本地文件夹扫盘
 
@@ -83,6 +83,6 @@ Auraliva 基于 SwiftUI 和 AVFoundation，从 0.5.0 开始，最低系统为 iO
 
 ## 许可证
 
-LosslessPlayer 与 Auraliva 自有代码沿用 [MIT 许可](LICENSE)。0.5.1 正式版和 Dev 版都链接了 FrontAM 播放器。分发完整应用还需遵守播放器的 [GPLv3](docs/licenses/GPL-3.0.txt) 和 MelismaKit（MelismaControls、MelismaFormats、MelismaModel）的 [AGPLv3](docs/licenses/AGPL-3.0.txt) 条款。详见[组件来源、修改记录和随包声明](Integration/FrontAM/README.md)。
+LosslessPlayer 与 Auraliva 自有代码沿用 [MIT 许可](LICENSE)。0.5.1 正式版和 Dev 版都链接了 FrontAM 播放器。分发完整应用还需遵守播放器的 [GPLv3](docs/licenses/GPL-3.0.txt) 和 MelismaKit（MelismaControls、MelismaFormats、MelismaModel）的 [AGPLv3](docs/licenses/AGPL-3.0.txt) 条款。Lossless 音质标记使用 Apple Music 的官方图形，版权归 Apple Inc. 所有。详见[组件来源、修改记录和随包声明](Integration/FrontAM/README.md)。
 
 每个 IPA 的对应源码可从该次 GitHub Actions 任务的提交获取。[源码索引](docs/source.md)列出了依赖版本、构建步骤和历史包对应的提交。
