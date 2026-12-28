@@ -196,6 +196,18 @@ class ProjectTests(unittest.TestCase):
             source = (ROOT / f'App/{path}.swift').read_text(encoding='utf8')
             self.assertNotRegex(source, 'PlayerMorph|FrontArtworkTarget|artworkInFlight|MiniCoverLayout')
 
+    def test_frontam_lossless_icon_patch(self):
+        path = 'Sources/FrontAMPlayer/NowPlaying/NowPlayingAudioQuality.swift'
+        self.assertEqual(ci.frontam.PATCHES['lossless-icon.patch'], {path})
+        diff = (ci.frontam.CONFIG / 'lossless-icon.patch').read_text(encoding='utf8')
+        for prefix in ('--- a/', '+++ b/'):
+            self.assertCountEqual([line[len(prefix):] for line in diff.splitlines()
+                                   if line.startswith(prefix)], [path])
+        self.assertIn('-        case .lossless: bars([0.28, 0.6, 1, 0.46, 0.82, 0.56, 0.28], width: 1.9, gap: 1.5)', diff)
+        self.assertIn('+        case .lossless: lossless()', diff)
+        self.assertIn('mark.strokedPath(StrokeStyle(lineWidth: 2.0, lineCap: .round, lineJoin: .round))', diff)
+        self.assertNotIn('+        case .standard', diff)
+
     def test_front_lyrics_use_melisma_formats(self):
         source = (ROOT / 'App/FrontLyrics.swift').read_text(encoding='utf8')
         self.assertIn('import MelismaFormats', source)
