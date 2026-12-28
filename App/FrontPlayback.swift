@@ -18,6 +18,7 @@ import UIKit
     @ObservationIgnored private var queueDirty = true
     @ObservationIgnored private var queueIDs = [UUID]()
     @ObservationIgnored private var rowIDs = [UUID]()
+    @ObservationIgnored private var hasUniqueQueueIDs = true
     @ObservationIgnored private var activeLyrics: String?
     private var revision: UInt64 = 0
     private(set) var lyricsRevision = 0
@@ -48,7 +49,7 @@ import UIKit
         // the changes to queue, current track and position made in a single load.
         store.objectWillChange.sink { [weak self] _ in self?.schedule() }.store(in: &subscriptions)
         store.$queueIDs.dropFirst().sink { [weak self] _ in self?.schedule(queue: true) }.store(in: &subscriptions)
-        library.$snapshot.dropFirst().sink { [weak self] _ in self?.schedule(queue: true) }.store(in: &subscriptions)
+        library.$catalogRevision.dropFirst().sink { [weak self] _ in self?.schedule(queue: true) }.store(in: &subscriptions)
         store.clock.$position.dropFirst().sink { [weak self] position in
             guard let self else { return }
             self.anchor(at: position)
@@ -87,6 +88,7 @@ import UIKit
                 queueIDs = playable.map(\.id)
                 var seen = Set<UUID>()
                 rowIDs = queueIDs.map { seen.insert($0).inserted ? $0 : UUID() }
+                hasUniqueQueueIDs = seen.count == queueIDs.count
                 tracks = mapped
                 revision &+= 1
             }
@@ -138,8 +140,9 @@ import UIKit
         return current.id.uuidString == currentTrack?.id && playbackGeneration == store.playbackGeneration
     }
     private var queueIsValid: Bool {
-        currentIsValid && !queueDirty && queueIDs == store.queuedTracks.map(\.id)
-            && Set(queueIDs).count == queueIDs.count
+        // Queue edits and catalog changes synchronously mark queueDirty.
+        // Do not rebuild the playable queue and a Set inside panEnded.
+        currentIsValid && !queueDirty && hasUniqueQueueIDs
     }
     var canPlayNext: Bool { currentTrack != nil }
     var canPlayPrevious: Bool { currentTrack != nil }

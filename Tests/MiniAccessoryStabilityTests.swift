@@ -113,9 +113,37 @@ final class MiniAccessoryStabilityTests: XCTestCase {
                 records.append((recorded - recording) * 1000)
             }
         }
+        library.flushPlayHistory()
         XCTAssertEqual(library.track(catalog.tracks[1].id)?.playCount, 4)
         XCTAssertEqual(library.track(catalog.tracks[0].id)?.playCount, 4)
         print("AURALIVA_PERF tracks=1000 samples=7 pausedSkipMedianMS=\(switches.sorted()[3]) recordPlayMedianMS=\(records.sorted()[3])")
+    }
+
+    func testPlayHistoryKeepsTheNextSwipeValidAndRealEditsInvalidateIt() throws {
+        let (root, library, tracks) = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = PlayerStore(library: library)
+        defer { store.pause(); library.flushPlayHistory() }
+        store.load(tracks[0], autoplay: false, context: tracks)
+        let source = FrontPlayback(store: store, library: library)
+        library.recordPlay(id: tracks[0].id)
+        // No refresh between a history update and panEnded selecting the visible neighbor.
+        source.skip(toQueueIndex: 1)
+        XCTAssertEqual(store.current?.id, tracks[1].id)
+        XCTAssertEqual(library.playback.currentID, tracks[1].id)
+        source.refresh()
+        library.toggleFavorite(tracks[2])
+        source.skip(toQueueIndex: 2)
+        XCTAssertEqual(store.current?.id, tracks[1].id)
+        source.refresh()
+        XCTAssertTrue(source.favorites.contains(tracks[2].id))
+        source.skip(toQueueIndex: 2)
+        XCTAssertEqual(store.current?.id, tracks[2].id)
+        store.seek(0.25)
+        let restored = LibraryStore(root: root)
+        XCTAssertEqual(restored.playback.currentID, tracks[2].id)
+        XCTAssertEqual(restored.playback.position, 0.25, accuracy: 0.001)
+        XCTAssertEqual(restored.playback.queueIDs, tracks.map(\.id))
     }
 
     func testFrontPlayerUsesUpcomingOffsetsAndRejectsStaleAbsoluteIndices() throws {

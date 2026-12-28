@@ -31,12 +31,15 @@ struct AuralivaApp: App {
             LibraryView(library: library, player: player, usesFrontPlayer: usesFrontPlayer)
                 .tint(MusicTheme.accent)
                 .onAppear { library.startCatalogMigration(); library.startAlbumLookup() }
-                .onChange(of: library.tracks) { _, _ in player.reconcileLibrary() }
+                .onChange(of: library.catalogRevision) { _, _ in player.reconcileLibrary() }
                 .onChange(of: scenePhase) { _, phase in
                     #if AURALIVA_DIAGNOSTICS
                     if phase != .active { AnimationDiagnostics.shared.stop() }
                     #endif
-                    if phase != .active { library.remember(id: player.current?.id, position: player.position) }
+                    if phase != .active {
+                        library.remember(id: player.current?.id, position: player.position)
+                        library.flushPlayHistory()
+                    }
                 }
         }
     }

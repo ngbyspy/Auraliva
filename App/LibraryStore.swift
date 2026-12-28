@@ -6,6 +6,10 @@ import UniformTypeIdentifiers
 @MainActor
 final class LibraryStore: ObservableObject {
     @Published private(set) var snapshot = LibrarySnapshot()
+    // History updates the library UI without changing the player's queue metadata.
+    @Published private(set) var catalogRevision: UInt64 = 0
+    private let catalogWrites = DispatchQueue(label: "auraliva.catalog-writes", qos: .utility)
+    private var queuedHistoryWrite: DispatchWorkItem?
     @Published var errorMessage: String?
     @Published private(set) var musicBrainzNotice: String?
     /// 更新封面 while it runs, and its report once it ends.
@@ -30,15 +34,12 @@ final class LibraryStore: ObservableObject {
     var tracks: [Track] { snapshot.tracks }
     /// ID → track index for render paths. Queues, playlists and pages used to
     /// linear-scan `tracks` for every ID on every view update — O(n²) on a
-    /// large library. The index is rebuilt wherever `snapshot` is replaced
-    /// (init and `persist`, the only two places), so it cannot go stale.
+    /// large library. Edits rebuild the index. History updates replace one entry.
     private(set) var trackByID: [UUID: Track] = [:]
     /// Library-wide groupings the home, album and artist pages render.
     /// These used to be recomputed inside `LibraryView.body` — album
     /// grouping with localized sorts, a full-library filter per artist
     /// row — whenever the player published (play, pause, track change).
-    /// They are rebuilt together with `trackByID` wherever `snapshot` is
-    /// replaced, so they cannot go stale either.
     private(set) var albumGroups: [AlbumGroup] = []
     /// `albumGroups` ordered most-recently-added first, for the home page.
     private(set) var recentAlbums: [AlbumGroup] = []
@@ -48,7 +49,7 @@ final class LibraryStore: ObservableObject {
     private var artistTracks: [String: [Track]] = [:]
     private(set) var favoriteTracks: [Track] = []
     private(set) var recentlyPlayed: [Track] = []
-    /// Search grouping for the current catalog and query. Cleared in `rebuildIndex`.
+    /// Invalidated on catalog edits and plays.
     private var cachedSearch: (query: String, results: SearchResults)?
     private let playbackCheckpoint = PlaybackCheckpoint()
     static let extensions = AudioScanner.extensions
@@ -177,11 +178,15 @@ final class LibraryStore: ObservableObject {
         do {
             var candidate = candidate
             candidate.version = LibrarySnapshot.currentVersion
-            rotateBackup()
-            try JSONEncoder().encode(candidate).write(to: indexURL, options: .atomic)
+            // Order edits after any in-flight play history write to the same file.
+            let file = indexURL, backup = backupURL
+            try catalogWrites.sync { try Self.writeCatalog(candidate, to: file, backup: backup) }
+            queuedHistoryWrite = nil
+            let tracksChanged = snapshot.tracks != candidate.tracks
             snapshot = candidate
             rebuildIndex()
             rebuildDerived()
+            if tracksChanged { catalogRevision &+= 1 }
             return true
         } catch { errorMessage = "资料库保存失败：\(error.localizedDescription)"; return false }
     }
@@ -189,10 +194,33 @@ final class LibraryStore: ObservableObject {
     /// Keeps the last known-good main file as `library.backup.json` before
     /// it is replaced. A file that no longer decodes never rotates in, so a
     /// corrupt main cannot overwrite a good backup.
-    private func rotateBackup() {
-        guard let data = try? Data(contentsOf: indexURL),
-              (try? JSONDecoder().decode(LibrarySnapshot.self, from: data)) != nil else { return }
-        try? data.write(to: backupURL, options: .atomic)
+    private nonisolated static func writeCatalog(_ candidate: LibrarySnapshot, to file: URL, backup: URL) throws {
+        if let data = try? Data(contentsOf: file),
+           (try? JSONDecoder().decode(LibrarySnapshot.self, from: data)) != nil {
+            try? data.write(to: backup, options: .atomic)
+        }
+        try JSONEncoder().encode(candidate).write(to: file, options: .atomic)
+    }
+
+    private func saveHistoryLater() {
+        // A newer snapshot contains all earlier plays. Pending work can be
+        // skipped, while an in-flight write always finishes in serial order.
+        queuedHistoryWrite?.cancel()
+        let item = DispatchWorkItem { @Sendable [weak self, value = snapshot, file = indexURL, backup = backupURL] in
+            do {
+                try Self.writeCatalog(value, to: file, backup: backup)
+            } catch {
+                let message = "资料库保存失败：\(error.localizedDescription)"
+                Task { @MainActor [weak self] in self?.errorMessage = message }
+            }
+        }
+        queuedHistoryWrite = item
+        catalogWrites.async(execute: item)
+    }
+
+    func flushPlayHistory() {
+        queuedHistoryWrite?.wait()
+        queuedHistoryWrite = nil
     }
 
     func remember(id: UUID?, position: Double) {
@@ -218,10 +246,8 @@ final class LibraryStore: ObservableObject {
         playbackCheckpoint.writeNow(playback, to: playbackURL)
     }
 
-    /// Periodic progress checkpoint. Memory updates immediately; the file is
-    /// written on a serial queue so the 5-second tick does not encode JSON
-    /// on the main thread. Pause, seek, and backgrounding still use
-    /// `remember`, which waits until the file is replaced.
+    /// Switches and ticks update memory immediately. Pause, seek and
+    /// backgrounding still wait for the latest position via remember().
     func checkpointPlayback(id: UUID?, position: Double) {
         playback.currentID = id
         playback.position = position.isFinite ? max(0, position) : 0
@@ -689,11 +715,34 @@ final class LibraryStore: ObservableObject {
     }
 
     func recordPlay(id: UUID) {
-        var s = snapshot
-        guard let i = s.tracks.firstIndex(where: { $0.id == id }) else { return }
-        s.tracks[i].playCount += 1
-        s.tracks[i].lastPlayed = Date()
-        persist(s)
+        guard let index = snapshot.tracks.firstIndex(where: { $0.id == id }) else { return }
+        var played = snapshot.tracks[index]
+        let now = Date()
+        played.playCount += 1
+        played.lastPlayed = now
+
+        // History does not change group membership or album/artist sort keys.
+        // Update each cached value, including both orderings of the albums.
+        func update(_ tracks: inout [Track]) {
+            if let i = tracks.firstIndex(where: { $0.id == id }) { tracks[i] = played }
+        }
+        let album = played.albumID
+        if let i = albumGroups.firstIndex(where: { $0.id == album }) { update(&albumGroups[i].tracks) }
+        if let i = recentAlbums.firstIndex(where: { $0.id == album }) { update(&recentAlbums[i].tracks) }
+        for name in played.artistNames {
+            update(&artistTracks[AudioTags.normalized(name), default: []])
+        }
+        if played.favorite { update(&favoriteTracks) }
+        recentlyPlayed.removeAll { $0.id == id }
+        let insertion = recentlyPlayed.firstIndex { ($0.lastPlayed ?? .distantPast) <= now } ?? recentlyPlayed.count
+        recentlyPlayed.insert(played, at: insertion)
+        trackByID[id] = played
+        cachedSearch = nil
+        var next = snapshot
+        next.version = LibrarySnapshot.currentVersion
+        next.tracks[index] = played
+        snapshot = next
+        saveHistoryLater()
     }
 
     func startImportPlaylists(_ urls: [URL]) {

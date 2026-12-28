@@ -113,6 +113,7 @@ final class PlayerStore: NSObject, ObservableObject {
 
     func load(_ track: Track, autoplay: Bool = true, at time: Double = 0, context: [Track]? = nil, keepTransport: Bool = false) {
         guard track.available else { errorMessage = "文件已移动或删除，请重新扫描文件夹"; return }
+        let switching = current != nil
         pause(discardingPreload: false)
         engine.prepareForLoad { [self] in
             do {
@@ -150,12 +151,13 @@ final class PlayerStore: NSObject, ObservableObject {
                 playbackGeneration &+= 1
                 current = track
                 position = min(max(0, time), engine.duration)
-                library.remember(id: track.id, position: position)
+                if switching { library.checkpointPlayback(id: track.id, position: position) }
+                else { library.remember(id: track.id, position: position) }
                 updateOutput()
                 updateNowPlaying()
                 if autoplay {
                     resume()
-                    if playing { library.recordPlay(id: track.id) }
+                    if playing { recordCurrentPlay() }
                 }
             } catch {
                 invalidatePreload(.trackChange)
@@ -247,7 +249,10 @@ final class PlayerStore: NSObject, ObservableObject {
         engine.pause()
         if discardingPreload { invalidatePreload(.pause) }
         playing = false
-        if let current { library.remember(id: current.id, position: position) }
+        if let current {
+            if discardingPreload { library.remember(id: current.id, position: position) }
+            else { library.checkpointPlayback(id: current.id, position: position) }
+        }
         updateNowPlaying()
     }
 
@@ -290,7 +295,6 @@ final class PlayerStore: NSObject, ObservableObject {
         let filtered = ids.filter { id in
             seen.insert(id).inserted && library.track(id)?.available == true
         }
-        // recordPlay updates library metadata and triggers reconciliation too.
         // An unchanged queue must not cancel the segment we just appended.
         if filtered != queueIDs { invalidatePreload(.queueChange) }
         ordering.queue = filtered
@@ -439,6 +443,13 @@ final class PlayerStore: NSObject, ObservableObject {
         }
     }
 
+    private func recordCurrentPlay() {
+        guard let id = current?.id else { return }
+        library.recordPlay(id: id)
+        // A play no longer triggers a whole-library reconciliation.
+        if let updated = library.track(id) { current = updated }
+    }
+
     private func advancePreloadedTrack(_ id: UUID) {
         guard let track = library.track(id), track.available else {
             invalidatePreload(.trackChange)
@@ -451,8 +462,8 @@ final class PlayerStore: NSObject, ObservableObject {
         playbackGeneration &+= 1
         current = track
         position = engine.currentTime
-        library.remember(id: id, position: position)
-        library.recordPlay(id: id)
+        library.checkpointPlayback(id: id, position: position)
+        recordCurrentPlay()
         updateOutput()
         updateNowPlaying()
         preloadNextTrack()

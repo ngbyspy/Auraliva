@@ -185,8 +185,7 @@ final class LibraryIndexAndPersistenceTests: XCTestCase {
         XCTAssertEqual(library.tracks(forArtist: artist).map(\.id), [track.id])
         XCTAssertTrue(library.favoriteTracks.isEmpty)
         XCTAssertTrue(library.recentlyPlayed.isEmpty)
-        // Mutations flow through persist, which rebuilds the collections:
-        // favorite, play history and removal must all show up (and clear).
+        // Both edits and incremental play history updates must reach cached views.
         library.toggleFavorite(track)
         XCTAssertEqual(library.favoriteTracks.map(\.id), [track.id])
         library.recordPlay(id: track.id)
@@ -196,6 +195,56 @@ final class LibraryIndexAndPersistenceTests: XCTestCase {
         XCTAssertTrue(library.artistNames.isEmpty)
         XCTAssertTrue(library.favoriteTracks.isEmpty)
         XCTAssertTrue(library.recentlyPlayed.isEmpty)
+    }
+
+    func testPlayHistoryUpdatesCachedCopiesWithoutInvalidatingQueueMetadata() throws {
+        let root = tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        var a = Track(id: UUID(), filename: "a.wav", title: "First", artist: "Ada", album: "One",
+                      duration: 10, sampleRate: 44100, bitDepth: 16)
+        a.favorite = true
+        a.artists = ["Ada", "Lin"]
+        var b = a
+        b.id = UUID()
+        b.title = "Second"
+        b.filename = "b.wav"
+        b.favorite = false
+        var original = LibrarySnapshot()
+        original.tracks = [a, b]
+        try JSONEncoder().encode(original).write(to: root.appendingPathComponent("library.json"))
+        let library = LibraryStore(root: root)
+        let revision = library.catalogRevision
+        XCTAssertEqual(library.searchResults(matching: "First").songs.first?.playCount, 0)
+        for id in [a.id, b.id, a.id] { library.recordPlay(id: id) }
+        XCTAssertEqual(library.catalogRevision, revision)
+        XCTAssertEqual(library.recentlyPlayed.map(\.id), [a.id, b.id])
+        XCTAssertEqual(library.track(a.id)?.playCount, 2)
+        XCTAssertEqual(library.favoriteTracks.first?.playCount, 2)
+        XCTAssertEqual(library.searchResults(matching: "First").songs.first?.playCount, 2)
+        XCTAssertEqual(library.albumGroups.first?.tracks.map(\.playCount), [2, 1])
+        XCTAssertEqual(library.recentAlbums.first?.tracks.map(\.playCount), [2, 1])
+        for artist in ["Ada", "Lin"] {
+            XCTAssertEqual(library.tracks(forArtist: artist).map(\.playCount), [2, 1])
+        }
+        library.flushPlayHistory()
+        let restored = LibraryStore(root: root)
+        XCTAssertEqual(restored.tracks.map(\.playCount), [2, 1])
+        XCTAssertEqual(restored.recentlyPlayed.map(\.id), [a.id, b.id])
+
+        // A history write queued before a user edit must not overwrite that edit.
+        for _ in 0..<8 { library.recordPlay(id: b.id) }
+        library.toggleFavorite(b)
+        XCTAssertNotEqual(library.catalogRevision, revision)
+        library.recordPlay(id: a.id)
+        library.flushPlayHistory()
+        let edited = LibraryStore(root: root)
+        XCTAssertEqual(edited.tracks.map(\.playCount), [3, 9])
+        XCTAssertEqual(edited.favoriteTracks.map(\.id), [a.id, b.id])
+        let backup = try Data(contentsOf: root.appendingPathComponent("library.backup.json"))
+        let previous = try JSONDecoder().decode(LibrarySnapshot.self, from: backup)
+        XCTAssertEqual(previous.tracks.map(\.playCount), [2, 9])
+        XCTAssertTrue(previous.tracks[1].favorite)
     }
 
     func testAlbumGroupLatestIsNewestAddedDate() {
