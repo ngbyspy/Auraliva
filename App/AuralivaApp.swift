@@ -37,6 +37,9 @@ struct AuralivaApp: App {
             LibraryView(library: library, player: player, usesFrontPlayer: usesFrontPlayer)
                 #if targetEnvironment(simulator)
                 .preferredColorScheme(screenshotAppearance)
+                .onAppear {
+                    if ScreenshotFixture.enabled { UIApplication.shared.isIdleTimerDisabled = true }
+                }
                 #endif
                 .environment(\.locale, language.locale)
                 .tint(MusicTheme.accent)

@@ -783,12 +783,17 @@ final class GlassScreenshots: XCTestCase {
         }
         for _ in 0..<2 {
             for upward in [true, false] {
-                // A full fling reached the list boundary and the next swipe
-                // opened the search drawer (52288988206). Exercise both
-                // directions in the list interior, away from either bounce.
-                let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: upward ? 0.75 : 0.30))
-                let end = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: upward ? 0.25 : 0.60))
-                start.press(forDuration: 0, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0)
+                // A full upward fling leaves the return distance dependent on
+                // deceleration (52288988206). A partial, slow reverse drag
+                // leaves the bar minimized mid-list (52297042889). Drag one
+                // half-screen up, then flick the same path back to the top.
+                let top = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+                let bottom = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+                if upward {
+                    bottom.press(forDuration: 0, thenDragTo: top, withVelocity: .slow, thenHoldForDuration: 0)
+                } else {
+                    top.press(forDuration: 0, thenDragTo: bottom, withVelocity: .fast, thenHoldForDuration: 0)
+                }
                 _ = try readyMini(in: app)
                 XCTAssertEqual(minis.count, 1, "Native minimization must retain one mini owner")
                 XCTAssertEqual(app.tabBars.count, 1)
