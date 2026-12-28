@@ -45,7 +45,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/LeoNatan/LNSwiftUIUtils.git", revision: "181a95b992f84d99a14c562c86e8ebef3cbcdca9"),
         .package(url: "https://github.com/LeoNatan/LNSystemMarqueeLabel", revision: "a87c80c36e8cc84f05a691da33c838a8e93015f6"),
-        .package(url: "https://github.com/kmgcc/melismakit.git", revision: "789f87a938ec155f43f879278bd81441ac66d8bc"),
+        .package(url: "https://github.com/kmgcc/melismakit.git", revision: "a8313e30cb41cde2d37487edbbe121c6defaf6fc"),
     ],
     targets: [
         .target(

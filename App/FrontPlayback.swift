@@ -309,6 +309,11 @@ import UIKit
     )
 
     static func lyrics(_ text: String?) async throws -> PlayerLyrics {
+#if canImport(MelismaFormats)
+        let result = await Task.detached(priority: .utility) { FrontLyrics.parse(text) }.value
+        try Task.checkCancellation()
+        return result
+#else
         let parsed = await ParsedLyrics.load(text)
         try Task.checkCancellation()
         let rows = parsed.lines(matching: text)
@@ -319,6 +324,7 @@ import UIKit
         // The text reader retains untimed lines. Never invent word timings.
         let plain = rows.map(\.text).joined(separator: "\n")
         return PlayerLyrics(lines: lines, plainText: plain, source: "Local")
+#endif
     }
 
     private lazy var lyricSource = PlayerLyricsSource(

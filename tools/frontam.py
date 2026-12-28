@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 
 REVISION = '967500f61747bb9fd3527be5b793ec68f91830a2'
+MELISMA_REVISION = 'a8313e30cb41cde2d37487edbbe121c6defaf6fc'
 UPSTREAM = 'https://github.com/Fab1e2000/FrontAM.git'
 CONFIG = Path(__file__).resolve().parents[1] / 'Integration/FrontAM'
 LOCAL_ADAPTATIONS = {
@@ -116,6 +117,27 @@ def verify_native_close(package):
         raise ValueError('The popup must always resize the matched artwork before applying the vertical offset')
 
 
+def update_melisma_notice(text):
+    """Keep the packaged MelismaKit notice in step with the pinned release."""
+    replacements = [
+        ('789f87a938ec155f43f879278bd81441ac66d8bc', MELISMA_REVISION),
+        ('`MelismaKit` 1.2.0', '`MelismaKit` 1.3.0'),
+        ('1.2.0, AGPL-3.0-only', '1.3.0, AGPL-3.0-only'),
+        ('MelismaKit (`MelismaControls`)',
+         'MelismaKit (`MelismaControls`, `MelismaFormats`, `MelismaModel`)'),
+    ]
+    for before, after in replacements:
+        if before not in text:
+            raise ValueError(f'FrontAM notice is missing {before!r}')
+        text = text.replace(before, after)
+    marker = 'Upstream notice from `MelismaKit`:'
+    if marker not in text:
+        raise ValueError('FrontAM notice is missing the MelismaKit notice')
+    note = ('Auraliva also links the `MelismaFormats` and `MelismaModel` products '
+            'of `MelismaKit` 1.3.0 for word-timed lyrics.\n\n')
+    return text.replace(marker, note + marker, 1)
+
+
 def stage_picker_search(checkout, package):
     """Expose the original AddPlaylistMusicView navigation behavior without its data model."""
     picker = checkout / 'Sources/FrontAMPages/Library/AddPlaylistMusicView.swift'
@@ -146,6 +168,9 @@ def stage(checkout, package):
                      (checkout / 'Vendor/LNPopupController/LICENSE', 'LNPopupController-LICENSE.txt'),
                      (CONFIG / 'README.md', 'Auraliva-FrontAM.txt')):
         shutil.copyfile(src, resources / dst)
+    notice = resources / 'FrontAM-ThirdParty.txt'
+    notice.write_text(update_melisma_notice(notice.read_text(encoding='utf8')),
+                      encoding='utf8', newline='\n')
     # The reference checkout on Windows may use CRLF. The pinned Git blobs use LF.
     for name, expected in PATCHES.items():
         patch = (CONFIG / name).read_text(encoding='utf8')

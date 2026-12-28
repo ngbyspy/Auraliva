@@ -176,6 +176,11 @@ class ProjectTests(unittest.TestCase):
             self.assertIn(f'.library(name: "{product}"', manifest)
         for target in ('LNPopupController-ObjC', 'LNPopupController-SwiftPrivate', 'LNPopupController', 'LNPopupUI'):
             self.assertIn(f'name: "{target}"', manifest)
+        melisma = 'a8313e30cb41cde2d37487edbbe121c6defaf6fc'
+        self.assertIn('MelismaKit:', spec)
+        self.assertIn('product: MelismaFormats', spec)
+        self.assertIn('revision: ' + melisma, spec)
+        self.assertIn(f'revision: "{melisma}"', manifest)
 
         tabs = (ROOT / 'App/LibraryView.swift').read_text(encoding='utf8')
         popup = tabs.split('if usesFrontPlayer {', 1)[1].split('} else {', 1)[0]
@@ -190,6 +195,31 @@ class ProjectTests(unittest.TestCase):
         for path in ('FrontPlayback', 'PlayerCardTransition', 'PlayerPresentation', 'LibraryView'):
             source = (ROOT / f'App/{path}.swift').read_text(encoding='utf8')
             self.assertNotRegex(source, 'PlayerMorph|FrontArtworkTarget|artworkInFlight|MiniCoverLayout')
+
+    def test_front_lyrics_use_melisma_formats(self):
+        source = (ROOT / 'App/FrontLyrics.swift').read_text(encoding='utf8')
+        self.assertIn('import MelismaFormats', source)
+        self.assertIn('LyricsParser', source)
+        self.assertIn('PlayerLyricWord', source)
+        playback = (ROOT / 'App/FrontPlayback.swift').read_text(encoding='utf8')
+        self.assertIn('FrontLyrics.parse', playback)
+
+    def test_frontam_notice_tracks_melisma_release(self):
+        sample = "\n".join([
+            "| MelismaKit (`MelismaControls`) | [kmgcc/melismakit](https://github.com/kmgcc/melismakit/tree/789f87a938ec155f43f879278bd81441ac66d8bc), 1.2.0, AGPL-3.0-only |",
+            "`FrontAMPlayer` and `FrontAMPopup` depend on the `MelismaControls` product of `MelismaKit` 1.2.0 (`AGPL-3.0-only`).",
+            "## MelismaKit (MelismaControls)",
+            "Upstream notice from `MelismaKit`:",
+        ])
+        updated = ci.frontam.update_melisma_notice(sample)
+        self.assertNotIn('789f87a938ec155f43f879278bd81441ac66d8bc', updated)
+        self.assertNotIn('MelismaKit` 1.2.0', updated)
+        self.assertNotIn('1.2.0, AGPL-3.0-only', updated)
+        self.assertIn('a8313e30cb41cde2d37487edbbe121c6defaf6fc', updated)
+        self.assertIn('MelismaFormats', updated)
+        self.assertIn('Auraliva also links', updated)
+        with self.assertRaises(ValueError):
+            ci.frontam.update_melisma_notice('missing')
 
     def test_frontam_patch_is_limited_to_approved_local_behaviors(self):
         diff = (ci.frontam.CONFIG / 'player.patch').read_text(encoding='utf8')

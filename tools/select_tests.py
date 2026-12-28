@@ -49,7 +49,9 @@ CATALOG = LIBRARY | {
 # A value is (XCTest classes, affects screenshots). No wildcard source mapping.
 MAPPING = {
     "App/FrontPlayback.swift": ({"MiniAccessoryStabilityTests", "PlayerCardDragTests",
-                                 "LyricPlaybackTests", "PlaybackQueueTests"}, True),
+                                 "LyricPlaybackTests", "PlaybackQueueTests",
+                                 "FrontLyricsTests"}, True),
+    "App/FrontLyrics.swift": ({"FrontLyricsTests"}, False),
     "App/AnimationDiagnostics.swift": ({"AnimationDiagnosticsTests", "PlayerCardRenderingTests"}, True),
     "App/EnginePlayer.swift": (PLAYBACK | PLAYER_INTEGRATION, False),
     "App/TransportFader.swift": (PLAYBACK | PLAYER_INTEGRATION, False),
@@ -78,7 +80,7 @@ MAPPING = {
         "MigrationAndLyricsTests", "PlaybackQueueTests", "ArtworkSwipeTests",
         "ArtworkAnalysisTests", "BrowseAndArtworkPerformanceTests", "LyricPlaybackTests",
         # Hosts the player to check the native volume and route views mount at once.
-        "PlayerCardRenderingTests",
+        "PlayerCardRenderingTests", "FrontLyricsTests",
     }, True),
     # PlayerDismissPan decides which pans may pull the player card down.
     "App/PlayerPresentation.swift": ({"ArtworkSwipeTests", "PlayerCardDragTests"}, True),
