@@ -78,9 +78,11 @@ enum LibrarySort: String, CaseIterable, Identifiable {
 }
 
 enum AudioTags {
+    /// 8: M4A sample descriptions distinguish ALAC from AAC and supply ALAC
+    /// bit depth and sample rate.
     /// 7: a full read keeps embedded lyrics when no sidecar .lrc is present.
     /// 6: untagged files named 歌名-艺人 take their title and artist from the name.
-    static let catalogVersion = 7
+    static let catalogVersion = 8
 
     /// A file with neither title nor artist tag, named 歌名-艺人, takes both
     /// from its name, split at the last hyphen.

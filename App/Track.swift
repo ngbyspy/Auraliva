@@ -80,15 +80,29 @@ struct Track: Identifiable, Codable, Equatable, Sendable {
     }
     var specification: String {
         let depth = bitDepth > 0 ? "\(bitDepth)-bit · " : ""
-        return "\(depth)\(String(format: "%.1f", sampleRate / 1000)) kHz · \((filename as NSString).pathExtension.uppercased())"
+        return "\(depth)\(String(format: "%.1f", sampleRate / 1000)) kHz · \(formatName)"
+    }
+
+    /// Actual audio format name. An ALAC payload inside an M4A container is
+    /// still an `.m4a` file, but it isn't AAC.
+    var formatName: String {
+        let ext = (filename as NSString).pathExtension.lowercased()
+        if ext == "m4a", isLosslessSource { return "ALAC" }
+        if ext.isEmpty { return appText("音频") }
+        return ext.uppercased()
+    }
+
+    /// Codec, bit depth and sample rate for a lossless source's quality popup.
+    var losslessSpecification: String {
+        let depth = bitDepth > 0 ? "\(bitDepth)-bit" : appText("未知")
+        let rate = sampleRate > 0 ? String(format: "%.1f kHz", sampleRate / 1000) : appText("未知")
+        return "\(formatName) · \(depth) / \(rate)"
     }
 
     /// Short badge under the Now Playing title. Lossless is a file fact, not a claim of bit-perfect output.
     var qualityBadge: String {
         if isLosslessSource { return "Lossless" }
-        let ext = (filename as NSString).pathExtension.lowercased()
-        if ext.isEmpty { return appText("音频") }
-        return ext.uppercased()
+        return formatName
     }
 }
 

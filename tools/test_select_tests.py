@@ -16,6 +16,15 @@ FULL = ["-only-testing:AuralivaTests"]
 
 
 class SelectionTests(unittest.TestCase):
+    def test_m4a_audio_info_mapping(self):
+        result = select_tests(["App/M4AAudioInfo.swift"])
+        self.assertFalse(result["full"])
+        self.assertFalse(result["screenshots"])
+        for name in ("FolderScanTests", "PlaybackQueueTests", "ArtistTagTests", "M4AAudioInfoTests"):
+            self.assertIn(f"-only-testing:AuralivaTests/{name}", result["only_testing"])
+        self.assertIn("-only-testing:AuralivaTests/M4AAudioInfoTests",
+                      select_tests(["App/Track.swift"])["only_testing"])
+
     def test_new_search_bar_selection(self):
         for path in ("App/LibrarySearchBar.swift", "App/SettingsView.swift"):
             result = select_tests([path])
