@@ -30,6 +30,9 @@ PATCHES = {
     'track-swipe.patch': {
         'Sources/FrontAMPlayer/NowPlaying/NowPlayingTrackSwipe.swift',
     },
+    'lossless-icon.patch': {
+        'Sources/FrontAMPlayer/NowPlaying/NowPlayingAudioQuality.swift',
+    },
     'language.patch': {
         'Sources/FrontAMCore/Localization.swift',
         'Sources/FrontAMPlayer/Localization.swift',

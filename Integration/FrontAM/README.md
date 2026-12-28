@@ -8,6 +8,7 @@
 - lyrics-header.patch 在歌词顶栏按实际布局测量触摸区域，让既有下拉手势在该区域优先于普通控件手势。向切歌手势提供单栏及分栏下的封面、标题位置，保留原有点按动作。
 - Dev 9.2 沿用 NeoMusic 的选曲顺序和按索引取曲方式，在 Auraliva 的 FrontPlayback 和 PlayerStore 中适配本地引擎。FrontAM 确认横滑后，先更新当前索引，再处理音频加载。待播列表按需读取，淡出期间沿用目标曲，加载失败或取消时恢复已加载的曲目。
 - track-swipe.patch 只调整展开页的切歌判定。参考 Minidisc 的 TrackSkipSwipeModifier，以 FrontAM 当前页宽计算距离，慢划取 20 点加页宽的 30%，最多 110 点且不提高原阈值。同向快划超过 20 点后，按 0.2 秒预测能否超过 20 点加半页。歌词页只接收从封面或标题区域起手的横滑。保留原有跟手距离、回弹、拖动方向判定和迷你栏手势。
+- lossless-icon.patch 只替换 `PlayerQualitySymbol` 的 `.lossless` 图标：沿用 24×16 网格，改为三拱波浪标记；其他音质和本地文件仍使用声柱。
 - artwork-close.patch 保留 LNPopup 对封面外框与内部内容的缩放，只给大封面附加下拉松手后的纵向位移。普通和贴底位置共用[同一套采样](../../docs/artwork-close.md)。tools/frontam.py 生成的 _AuralivaCloseSamples.h 仅包含纵向偏移系数。小封面、没有手势、无有效匹配或开启减弱动态效果时走上游路径。
 - Package.swift 声明两个播放器产品、FrontAMNavigation 和必要依赖。包内沿用 FrontAM 的 LNPopup 目标。MelismaKit 1.3.0 固定到提交 a8313e3；LNSwiftUIUtils 1.1.5、LNSystemMarqueeLabel 0.1.2 与 NeoMusic v0.3.4 的锁文件一致。
 - tools/frontam.py 在云端准备固定版本，核对补丁文件范围，复制原版资源与许可。0.5.1 起正式版和 Dev 都使用包含 FrontAM 的工程；Dev 额外开启 AURALIVA_DIAGNOSTICS。
