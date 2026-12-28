@@ -60,10 +60,12 @@ MAPPING = {
     "App/LibraryStore.swift": (LIBRARY | {"MusicBrainzTests"}, False),
     # AudioScanner also owns relativePath (PlaybackQueueTests), tags and covers.
     "App/AudioScanner.swift": (LIBRARY | {"PlaybackQueueTests", "ArtistTagTests"}, False),
+    "App/M4AAudioInfo.swift": (LIBRARY | {"PlaybackQueueTests", "ArtistTagTests",
+                                          "M4AAudioInfoTests"}, False),
     "App/FLACComments.swift": (LIBRARY | {"ArtistTagTests"}, False),
     "App/LibraryCatalog.swift": (CATALOG, False),
     # Track.swift also defines PlaybackQueue, RepeatMode and playback migration.
-    "App/Track.swift": (CATALOG | {"GaplessPlaybackTests"}, False),
+    "App/Track.swift": (CATALOG | {"GaplessPlaybackTests", "M4AAudioInfoTests"}, False),
     # AlbumGroup and SearchResults live in LibraryView, used by LibraryStore.
     # The shell also hosts the native accessory mini (MiniAccessoryStabilityTests).
     "App/LibraryView.swift": (CATALOG | {"MiniAccessoryStabilityTests"}, True),

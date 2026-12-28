@@ -781,7 +781,7 @@ struct NowPlayingView: View {
                     LabeledContent("标记", value: current.qualityBadge)
                     LabeledContent("位深", value: current.bitDepth > 0 ? "\(current.bitDepth)-bit" : appText("未知"))
                     LabeledContent("采样率", value: String(format: "%.1f kHz", current.sampleRate / 1000))
-                    LabeledContent("格式", value: (current.filename as NSString).pathExtension.uppercased())
+                    LabeledContent("格式", value: current.formatName)
                     LabeledContent("输出", value: player.output.isEmpty ? appText("未知") : player.output)
                     LabeledContent("播放路径", value: player.pathAssessment?.title ?? appText("未知"))
                     LabeledContent("文件", value: current.relativePath ?? current.filename)

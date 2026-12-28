@@ -294,8 +294,16 @@ import UIKit
         },
         audioQuality: { [weak self] id in
             guard let self, let item = self.track(id) else { return nil }
+            if item.isLosslessSource {
+                let detail = [item.losslessSpecification, self.store.pathAssessment?.detail]
+                    .compactMap { $0 }
+                    .filter { !$0.isEmpty }
+                    .joined(separator: "\n")
+                return PlayerAudioQuality(title: item.qualityBadge,
+                                          detail: detail, kind: .lossless)
+            }
             let format = (item.filename as NSString).pathExtension.uppercased()
-            return PlayerAudioQuality(title: format.isEmpty ? appText("本地文件") : format,
+            return PlayerAudioQuality(title: format.isEmpty ? appText("本地文件") : item.formatName,
                                       detail: self.store.pathAssessment?.detail, kind: .localFile)
         }
     )

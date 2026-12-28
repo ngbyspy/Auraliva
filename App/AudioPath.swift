@@ -108,8 +108,9 @@ struct AudioPathAssessment: Equatable {
 
 extension Track {
     /// Whether the file itself is lossless, from its container/codec facts.
-    /// An `.m4a` is only counted when the parsed bit depth shows an ALAC-style
-    /// payload; a bare extension cannot prove an m4a is not AAC.
+    /// An `.m4a` is only counted when the sample description is ALAC and the
+    /// parsed bit depth is present; a bare extension cannot prove an m4a is
+    /// not AAC.
     var isLosslessSource: Bool {
         let ext = (filename as NSString).pathExtension.lowercased()
         let lossless: Set<String> = ["flac", "alac", "wav", "aiff", "aif", "caf"]

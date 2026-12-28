@@ -88,7 +88,8 @@ actor AudioScanner {
             if folder.excludedPaths.contains(relative) { result.skipped += 1; continue }
             do {
                 let values = try file.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-                if var track = old[relative], track.fileSize == Int64(values.fileSize ?? -1),
+                let previous = old[relative]
+                if var track = previous, track.fileSize == Int64(values.fileSize ?? -1),
                    track.modifiedAt == values.contentModificationDate, track.catalogVersion == AudioTags.catalogVersion {
                     track.missing = false
                     // A sidecar replaces stored lyrics. With no .lrc, keep the text from
@@ -99,12 +100,19 @@ actor AudioScanner {
                     }
                     result.tracks.append(track); result.skipped += 1; continue
                 }
-                var track = try await read(file, id: old[relative]?.id ?? UUID(), folderArtwork: artwork(beside: file), recordArtwork: true)
+                var track = try await read(file, id: previous?.id ?? UUID(), folderArtwork: artwork(beside: file), recordArtwork: true)
                 AudioTags.fillFromFilename(&track, stem: file.deletingPathExtension().lastPathComponent)
                 if track.artworkFilename == nil, let image = artwork(beside: file) {
                     track.artworkFilename = storeThumbnail(at: image, id: track.id, record: true)
                 }
-                track.contentHash = try Self.digest(file)
+                // A catalog-version migration only re-reads metadata. Reuse the
+                // content hash while the file size and modification date match.
+                if let previous, previous.fileSize == Int64(values.fileSize ?? -1),
+                   previous.modifiedAt == values.contentModificationDate, let hash = previous.contentHash {
+                    track.contentHash = hash
+                } else {
+                    track.contentHash = try Self.digest(file)
+                }
                 track.folderID = folder.id; track.relativePath = relative
                 track.filename = file.lastPathComponent
                 track.favorite = old[relative]?.favorite ?? false
@@ -194,10 +202,35 @@ actor AudioScanner {
         guard let audio, audio.length > 0, audio.fileFormat.sampleRate > 0 else { throw CocoaError(.fileReadCorruptFile) }
         let format = audio.fileFormat
         let values = try url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+        let m4a: M4AAudioInfo.Codec?
+        if url.pathExtension.lowercased() == "m4a" {
+            do { m4a = try M4AAudioInfo.read(url) }
+            catch is CancellationError { throw CancellationError() }
+            catch { m4a = nil }
+        } else {
+            m4a = nil
+        }
+        let sampleRate: Double
+        let bitDepth: Int
+        if let m4a {
+            switch m4a {
+            case .alac(let alac):
+                sampleRate = alac.sampleRate > 0 ? alac.sampleRate : format.sampleRate
+                bitDepth = alac.bitDepth
+            case .other:
+                sampleRate = format.sampleRate
+                bitDepth = 0
+            case .unknown:
+                sampleRate = format.sampleRate
+                bitDepth = (format.settings[AVLinearPCMBitDepthKey] as? NSNumber)?.intValue ?? 0
+            }
+        } else {
+            sampleRate = format.sampleRate
+            bitDepth = (format.settings[AVLinearPCMBitDepthKey] as? NSNumber)?.intValue ?? 0
+        }
         var track = Track(id: id, filename: url.lastPathComponent,
             title: url.deletingPathExtension().lastPathComponent, artist: "未知艺术家", album: "未知专辑",
-            duration: Double(audio.length) / format.sampleRate, sampleRate: format.sampleRate,
-            bitDepth: (format.settings[AVLinearPCMBitDepthKey] as? NSNumber)?.intValue ?? 0)
+            duration: Double(audio.length) / sampleRate, sampleRate: sampleRate, bitDepth: bitDepth)
         track.fileSize = Int64(values.fileSize ?? 0); track.modifiedAt = values.contentModificationDate
         track.addedAt = Date(); track.missing = false
         let flac = try FLACComments.readMetadata(url)
