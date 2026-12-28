@@ -16,6 +16,7 @@
 | 组件及固定源码 | 许可与修改说明 |
 | --- | --- |
 | [FrontAM 0.4.10](https://github.com/Fab1e2000/FrontAM/tree/967500f61747bb9fd3527be5b793ec68f91830a2) | 原创部分按 [MIT](licenses/FrontAM-MIT.txt) 授权。源自 MeloX 的播放器代码保留 GPLv3，见[上游声明](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/THIRD_PARTY_NOTICES.md)和[来源清单](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/Sources/FrontAMPlayer/Resources/PlayerSourceManifest.json)。 |
+| [Apple Music Lossless 图形](https://support.apple.com/en-tm/guide/iphone/iph14e213417/ios) | Auraliva 的无损音质标记使用 Apple 的官方 Lossless 图形作为模板图片。版权归 Apple Inc. 所有，不适用 MIT；该图形不是 SF Symbol。 |
 | [MelismaKit 1.3.0](https://github.com/kmgcc/melismakit/tree/a8313e30cb41cde2d37487edbbe121c6defaf6fc) | Auraliva 使用 MelismaFormats、MelismaModel 解析逐字歌词，FrontAM 使用 MelismaControls。版权归 MelismaKit 贡献者所有，适用 AGPL-3.0-only，见[第三方声明](https://github.com/kmgcc/melismakit/blob/a8313e30cb41cde2d37487edbbe121c6defaf6fc/NOTICE)。 |
 | [LNPopupUI 和 LNPopupController](https://github.com/Fab1e2000/FrontAM/tree/967500f61747bb9fd3527be5b793ec68f91830a2/Vendor) | 采用 FrontAM 随附版本，见[两份 MIT 原文](licenses/LN-dependencies.md)和[本地改动](../Integration/FrontAM/README.md)。 |
 | [LNSwiftUIUtils 1.1.5](https://github.com/LeoNatan/LNSwiftUIUtils/tree/181a95b992f84d99a14c562c86e8ebef3cbcdca9) 和 [LNSystemMarqueeLabel 0.1.2](https://github.com/LeoNatan/LNSystemMarqueeLabel/tree/a87c80c36e8cc84f05a691da33c838a8e93015f6) | [MIT 声明](licenses/LN-dependencies.md) |

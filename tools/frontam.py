@@ -161,6 +161,8 @@ def stage(checkout, package):
     package.mkdir(parents=True, exist_ok=False)
     for name in ('FrontAMCore', 'FrontAMPlayer', 'FrontAMPopup', 'FrontAMNavigation'):
         shutil.copytree(checkout / 'Sources' / name, package / 'Sources' / name)
+    shutil.copytree(CONFIG / 'FrontAMMedia.xcassets',
+                    package / 'Sources/FrontAMPlayer/Resources/FrontAMMedia.xcassets')
     stage_picker_search(checkout, package)
     shutil.copytree(checkout / 'Vendor', package / 'Vendor', symlinks=True)
     shutil.copyfile(CONFIG / 'Package.swift', package / 'Package.swift')

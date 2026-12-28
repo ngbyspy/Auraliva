@@ -203,10 +203,23 @@ class ProjectTests(unittest.TestCase):
         for prefix in ('--- a/', '+++ b/'):
             self.assertCountEqual([line[len(prefix):] for line in diff.splitlines()
                                    if line.startswith(prefix)], [path])
-        self.assertIn('-        case .lossless: bars([0.28, 0.6, 1, 0.46, 0.82, 0.56, 0.28], width: 1.9, gap: 1.5)', diff)
-        self.assertIn('+        case .lossless: lossless()', diff)
-        self.assertIn('mark.strokedPath(StrokeStyle(lineWidth: 2.0, lineCap: .round, lineJoin: .round))', diff)
-        self.assertNotIn('+        case .standard', diff)
+        self.assertIn('+private struct PlayerQualityIcon: View', diff)
+        self.assertIn('+            Image("LosslessMark", bundle: .module)', diff)
+        self.assertIn('+                .foregroundStyle(LinearGradient', diff)
+        self.assertNotIn('lossless()', diff)
+        self.assertNotIn('strokedPath', diff)
+        catalog = ci.frontam.CONFIG / 'FrontAMMedia.xcassets'
+        imageset = catalog / 'LosslessMark.imageset'
+        self.assertEqual(json.loads((catalog / 'Contents.json').read_text(encoding='utf8'))['info']['author'], 'xcode')
+        contents = json.loads((imageset / 'Contents.json').read_text(encoding='utf8'))
+        self.assertEqual(contents['properties']['template-rendering-intent'], 'template')
+        expected = {'1x': (94, 60), '2x': (188, 120), '3x': (282, 180)}
+        for entry in contents['images']:
+            data = (imageset / entry['filename']).read_bytes()
+            self.assertTrue(data.startswith(b'\x89PNG\r\n\x1a\n'))
+            self.assertEqual(struct.unpack('>II', data[16:24]), expected[entry['scale']])
+        setup = (ROOT / 'tools/frontam.py').read_text(encoding='utf8')
+        self.assertIn("CONFIG / 'FrontAMMedia.xcassets'", setup)
 
     def test_front_lyrics_use_melisma_formats(self):
         source = (ROOT / 'App/FrontLyrics.swift').read_text(encoding='utf8')
