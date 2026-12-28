@@ -10,7 +10,7 @@
 ## 鸣谢
 
 - **[LosslessPlayer（Lossless）](https://github.com/iskerwin/LosslessPlayer)**　感谢 Kerwin 和项目贡献者。Auraliva 从 [1311b68](https://github.com/iskerwin/LosslessPlayer/commit/1311b68054bb8cbc7401b87cabce7fb8113bcb39) 开始二次开发，沿用其本地资料库、播放队列、音频引擎和初版界面。原始版权声明和 MIT 许可全文见 [LICENSE](LICENSE)。
-- **[FrontAM](https://github.com/Fab1e2000/FrontAM)**　感谢 Elster Lee（Fab1e2000）和项目贡献者。0.5.0 Dev 的迷你栏、开合手势、封面动画和完整播放页采用 FrontAM 0.4.10，沿用 Auraliva 的标签页与本地播放架构。[接入说明与第三方许可](Integration/FrontAM/README.md)
+- **[FrontAM](https://github.com/Fab1e2000/FrontAM)**　感谢 Elster Lee（Fab1e2000）和项目贡献者。0.5.1 起正式版和 Dev 的迷你栏、开合手势、封面动画、完整播放页和列表搜索栏采用 FrontAM 0.4.10，沿用 Auraliva 的标签页与本地播放架构。[接入说明与第三方许可](Integration/FrontAM/README.md)
 
 ## Auraliva 构建与安装
 
@@ -25,9 +25,9 @@
 
 默认显示英文。打开 **Library → … → Settings → Language** 可选 English、简体中文或跟随系统。选择跟随系统后，应用按 iPadOS 为 Auraliva 选择的语言显示。设置对所有窗口生效。歌名、歌手名和歌单名称保留原文。
 
-Dev 版默认试用新版播放页。在「资料库 → 更多（…）→ 设置」切换「使用新版播放器」，下次展开时生效。可在同一处开启[动画诊断](docs/ci-and-release.md#dev-版动画诊断)。正式版暂时沿用原版播放器。
+正式版和 Dev 版都默认使用新版播放页。在「资料库 → 更多（…）→ 设置」切换「使用新版播放器」，下次展开时生效。Dev 版可在同一处开启[动画诊断](docs/ci-and-release.md#dev-版动画诊断)。
 
-Dev 版可在同一设置页切换「使用新版搜索栏」（Use New Search Bar）。该开关默认开启，独立于播放器。开启后，列表和详情页使用 NeoMusic 的 FrontAM 搜索栏，「添加歌曲」的搜索栏始终可见。底栏「搜索」仍使用原来的全库搜索。
+正式版和 Dev 版都可在同一设置页切换「使用新版搜索栏」（Use New Search Bar）。该开关默认开启，独立于播放器。开启后，列表和详情页使用 NeoMusic 的 FrontAM 搜索栏，「添加歌曲」的搜索栏始终可见。底栏「搜索」仍使用原来的全库搜索。
 
 ## 播放引擎
 

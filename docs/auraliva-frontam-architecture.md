@@ -16,7 +16,7 @@
 
 0.5.0 Dev 的第一次实现（ed1dbf6）把 FrontAM 播放页装进独立的 UIKit 容器。原生迷你栏快照、单独移动的封面和大封面需要在不同时间交接。第二段真机录屏的 4.70 秒可见黑色卡片上只剩小封面，4.77 秒封面与标题错位，6.33 秒左右背景暗下去。对照右侧 NeoMusic 的 10.50 至 10.73 秒，背景在封面缩小期间仍保持颜色。左侧 Apple Music 的 14.37 至 14.73 秒，封面和卡片一起展开。录屏为 30 帧每秒，无法用它断定漏帧数或弹簧参数。
 
-0ce86cb 把[窗口播放器](../App/FrontPlayback.swift)挂在[标签页](../App/LibraryView.swift)上。Dev 默认启用，旧版可在「设置」切换，标准版只用旧版。新版直接使用 [FrontAM 0.4.10](../Integration/FrontAM/README.md) 的迷你栏、弹出容器和完整播放页。删除自制快照、额外封面和曲线。迷你栏和播放页共用窗口内的 PlayerState 与本地图片缓存，所有窗口共用 PlayerStore。没有当前歌曲时显示上游的不可交互空栏。
+0ce86cb 把[窗口播放器](../App/FrontPlayback.swift)挂在[标签页](../App/LibraryView.swift)上。当时只在 Dev 默认启用，旧版可在「设置」切换，标准版只用旧版；0.5.1 起正式版和 Dev 都默认启用新版，仍可在「设置」切换。新版直接使用 [FrontAM 0.4.10](../Integration/FrontAM/README.md) 的迷你栏、弹出容器和完整播放页。删除自制快照、额外封面和曲线。迷你栏和播放页共用窗口内的 PlayerState 与本地图片缓存，所有窗口共用 PlayerStore。没有当前歌曲时显示上游的不可交互空栏。
 
 FrontAM 在页面未激活、场景不活跃或开启减弱动态效果时会关掉部分动画。新版把弹出容器的活动状态和所属窗口的场景状态带到播放页。旧版是否因场景状态导致黑底和暂停突变仍待实测。播放和暂停的缩放按 FrontAM 各布局原有实现执行。
 
@@ -96,10 +96,10 @@ flowchart LR
 
 - [工程配置](../project.yml)和 FrontAM 均以 iOS 27.0 为最低版本。Auraliva 当前用 Swift 5 语言模式，FrontAM 使用 Swift tools 6.2、Swift 6，内含 Swift 5 的 LNPopup 目标、Objective-C 和 GNU C++20 设置。先保留宿主语言模式，云端分别验证跨模块主线程隔离、链接、Metal 着色器、`Bundle.module` 和中英文资源。相同的最低版本只说明部署目标匹配。
 - `FrontAMPlayer` 依赖 Core 和 MelismaControls。Popup 还使用包内修改过的 LNPopupUI 和 LNPopupController，并传递依赖 LNSwiftUIUtils 与 LNSystemMarqueeLabel。不要再额外安装另一份 LNPopup。NeoMusic 锁定的外部版本依次为 MelismaKit 1.2.0、LNSwiftUIUtils 1.1.5、LNSystemMarqueeLabel 0.1.2。SwiftPM 解析范围可能大于实际链接范围。
-- [打包脚本](../tools/ci.py)通过 XcodeGen 生成同一工程，`AURALIVA_DIAGNOSTICS` 仅控制诊断代码。建议实验配置单独扩展工程描述，显式添加包产品和实验源文件，标准版不生成这些引用。实验源码放入默认 `App` 目录时需在基础配置排除该子目录，再由实验配置加入。运行时隐藏按钮不能移除已链接的依赖。
-- 云端不能依赖 Windows 上的同级目录。建议固定上述提交，独立生成 Auraliva 自己的 `Package.resolved`，保存在不会被忽略的配置目录。每次生成 `.xcodeproj` 后还原到对应的工作区，再限制按锁文件解析。检查标准版没有新增包引用、二进制或资源。仅在获准后用私有 Actions 手动验证，Dev 使用 Release 和独立标识，沿用[未签名 IPA 流程](ci-and-release.md)。
-- 保留 LosslessPlayer 的 [MIT 正文](../LICENSE)和[两项鸣谢](../README.md#鸣谢)。按 FrontAM 的[第三方许可清单](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/THIRD_PARTY_NOTICES.md#L3-L21)，Core、Navigation、Pages 为 MIT 路径。Player 含 GPL-3.0 来源代码，Player 和 Popup 均链接 AGPL-3.0-only 的 MelismaControls。Popup 自身的 MIT 代码与整包都不能消除这些传递依赖。接入时核对[播放器来源声明](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/Sources/FrontAMPlayer/Resources/PlayerSourceNotices.txt)、[来源清单](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/Sources/FrontAMPlayer/Resources/PlayerSourceManifest.json)和实际选用依赖的许可，保留修改记录。现有脚本只显式复制主项目 LICENSE，还需核查资源包内的声明与许可全文。若未来向他人提供二进制，另行核对相应源码提供义务。
-- **退出实验**可在 Dev 下次启动选回原版。移除依赖时还原基础工程配置和源文件清单。原型不变更资料库格式，不需要迁移或清空数据。正式版和 Dev 的容器各自独立。
+- [打包脚本](../tools/ci.py)通过 XcodeGen 生成同一工程，以 [project.frontam.yml](../project.frontam.yml) 在基础配置上加入 FrontAM 包；0.5.1 起正式版和 Dev 都使用这个工程，`AURALIVA_DIAGNOSTICS` 仅让 Dev 和模拟器测试编入诊断代码。运行时隐藏按钮不能移除已链接的依赖。
+- 云端不能依赖 Windows 上的同级目录。建议固定上述提交，独立生成 Auraliva 自己的 `Package.resolved`，保存在不会被忽略的配置目录。每次生成 `.xcodeproj` 后还原到对应的工作区，再限制按锁文件解析。正式版和 Dev 都必须包含 FrontAM 的包引用、二进制、资源和许可声明。仅在获准后用私有 Actions 手动验证，沿用[未签名 IPA 流程](ci-and-release.md)。
+- 保留 LosslessPlayer 的 [MIT 正文](../LICENSE)和[两项鸣谢](../README.md#鸣谢)。按 FrontAM 的[第三方许可清单](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/THIRD_PARTY_NOTICES.md#L3-L21)，Core、Navigation、Pages 为 MIT 路径。Player 含 GPL-3.0 来源代码，Player 和 Popup 均链接 AGPL-3.0-only 的 MelismaControls。Popup 自身的 MIT 代码与整包都不能消除这些传递依赖。接入时核对[播放器来源声明](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/Sources/FrontAMPlayer/Resources/PlayerSourceNotices.txt)、[来源清单](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/Sources/FrontAMPlayer/Resources/PlayerSourceManifest.json)和实际选用依赖的许可，保留修改记录。打包脚本要求两个渠道都带齐 FrontAM 资源与许可声明。若未来向他人提供二进制，另行核对相应源码提供义务。
+- **退出实验**可在正式版或 Dev 的「设置」选回原版播放器。移除依赖时还原基础工程配置和源文件清单。原型不变更资料库格式，不需要迁移或清空数据。正式版和 Dev 的容器各自独立。
 
 ## 验证顺序与判定
 

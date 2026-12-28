@@ -26,7 +26,6 @@ struct SettingsView: View {
                 } footer: {
                     Text("缺少专辑名或封面时，将标题、艺术家、专辑和时长发送至 musicbrainz.org 查询，封面依次向 coverartarchive.org、Apple Music（itunes.apple.com）和网易云音乐（music.163.com）查询，发送艺术家、专辑或歌名。只补空白，不改标题、艺术家和音频文件；查不到时以歌名作专辑名。")
                 }
-                #if AURALIVA_DIAGNOSTICS
                 #if canImport(FrontAMPlayer)
                 PlayerSettingsSection()
                 #endif
@@ -38,6 +37,7 @@ struct SettingsView: View {
                     Text("切换列表和「添加歌曲」里的搜索栏。底栏的搜索页保持不变。")
                 }
                 #endif
+                #if AURALIVA_DIAGNOSTICS
                 AnimationDiagnosticsSection()
                 #endif
             }
@@ -52,7 +52,7 @@ struct SettingsView: View {
     }
 }
 
-#if AURALIVA_DIAGNOSTICS && canImport(FrontAMPlayer)
+#if canImport(FrontAMPlayer)
 private struct PlayerSettingsSection: View {
     @AppStorage("frontPlayerEnabled") private var frontPlayerEnabled = true
 

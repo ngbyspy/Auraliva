@@ -133,7 +133,7 @@ def describe(plan, title):
 
 # ---- simulator tests ------------------------------------------------------
 
-def prepare(simulator=True, *, dev=False):
+def prepare(simulator=True):
     """Use the stable default of GitHub's xcode-27 image, including its simulator runtimes."""
     version = subprocess.check_output(['xcodebuild', '-version'], text=True)
     print(version, flush=True)
@@ -141,11 +141,8 @@ def prepare(simulator=True, *, dev=False):
         raise Failure('请在 xcode-27 执行机上选择 Xcode 27')
     if not shutil.which('xcodegen'):
         run(['brew', 'install', 'xcodegen'], env=dict(os.environ, HOMEBREW_NO_AUTO_UPDATE='1'))
-    if simulator or dev:
-        frontam.prepare(ROOT)
-        run(['xcodegen', 'generate', '--spec', 'project.frontam.yml'])
-    else:
-        run(['xcodegen', 'generate'])
+    frontam.prepare(ROOT)
+    run(['xcodegen', 'generate', '--spec', 'project.frontam.yml'])
     if not simulator:
         return None
     data = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', 'devices', 'available', '--json']))
@@ -262,10 +259,8 @@ def build_ipa(build, channel):
     shutil.copytree(product, app, symlinks=True)
     shutil.copyfile(ROOT / 'LICENSE', app / 'LICENSE.txt')
     included = {file.name for file in app.rglob('*') if file.name in PLAYER_NOTICES and file.is_file()}
-    if channel == 'dev' and included != PLAYER_NOTICES:
+    if included != PLAYER_NOTICES:
         raise Failure(f'缺少 FrontAM 资源或授权文件：{sorted(PLAYER_NOTICES - included)}')
-    if channel == 'standard' and included:
-        raise Failure('标准版意外包含 FrontAM 资源')
     info = plistlib.loads((app / 'Info.plist').read_bytes())
     checks = {
         'bundle id': info['CFBundleIdentifier'] == bundle_id,
@@ -365,7 +360,7 @@ def cmd_test(args):
 
 def cmd_ipa(args):
     build = build_number(args.channel)
-    prepare(simulator=False, dev=args.channel == 'dev')
+    prepare(simulator=False)
     ipa, info = build_ipa(build, args.channel)
     with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
         print(f'name={ipa.stem}', file=out)
