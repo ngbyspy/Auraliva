@@ -1,6 +1,6 @@
 # Auraliva 的 FrontAM 播放页与搜索栏
 
-正式版、Dev 和模拟器使用 [FrontAM 0.4.10](https://github.com/Fab1e2000/FrontAM/tree/967500f61747bb9fd3527be5b793ec68f91830a2) 的 FrontAMCore、FrontAMPlayer、FrontAMPopup 和包内 LNPopupController、LNPopupUI。截至 2026-12-28 的本地改动记录在下列补丁、Package.swift 和 tools/frontam.py 中。保留原版权、GPL-3.0 原文、来源清单、FrontAM MIT 正文和第三方声明，随播放器资源包附带。MelismaControls 取自 [MelismaKit 1.2.0](https://github.com/kmgcc/melismakit/tree/789f87a938ec155f43f879278bd81441ac66d8bc)，使用 AGPL-3.0-only。仅供个人使用。
+正式版、Dev 和模拟器使用 [FrontAM 0.4.10](https://github.com/Fab1e2000/FrontAM/tree/967500f61747bb9fd3527be5b793ec68f91830a2) 的 FrontAMCore、FrontAMPlayer、FrontAMPopup 和包内 LNPopupController、LNPopupUI。截至 2026-12-28 的本地改动记录在下列补丁、Package.swift 和 tools/frontam.py 中。保留原版权、GPL-3.0 原文、来源清单、FrontAM MIT 正文和第三方声明，随播放器资源包附带。MelismaControls 取自 [MelismaKit 1.2.0](https://github.com/kmgcc/melismakit/tree/789f87a938ec155f43f879278bd81441ac66d8bc)，使用 AGPL-3.0-only。
 
 - FrontAMPlayerPopup 提供迷你栏、点击和交互式下拉。FullScreenPlayerView 与它共用同一窗口的 PlayerState，FrontAMPopupArtworkTransition 负责封面衔接。Auraliva 提供标签栏、本地播放、歌词、封面缓存和资料库操作。
 - language.patch 让播放器、队列、菜单与迷你栏读取应用的中英文资源。SwiftUI 使用所选语言的 locale，UIKit 和包内格式化文字按同一偏好读取对应的 lproj。
@@ -17,3 +17,11 @@
 NeoMusic 0.3.4 的 LibraryDetailNavigation 使用 FrontAMNavigationStack 和 FrontAMNavigationChrome，锁定版本同为 FrontAM 0.4.10。开启「使用新版搜索栏」后，Auraliva 的 LibrarySearchBar 直接调用该版本的 librarySearchable。按 LibraryListPages、PlaylistsPage 和 PlaylistDetailView 的调用方式，歌曲页固定使用 stacked，艺术家、专辑和歌单索引只在常规宽度使用 stacked，详情页沿用系统位置。Auraliva 原本支持搜索的专辑详情、最近播放和收藏也保留入口。筛选范围、匹配、编辑和播放行为仍由本地页面负责。0.5.1 起正式版和 Dev 都默认开启，可在设置中关闭。
 
 search-host.patch 为现有 SwiftUI NavigationStack 提供只绑定搜索的入口，并且只移除当前页面自己的搜索控制器。原有导航标题、工具栏、缩放转场和底栏搜索页不交给 FrontAM。添加歌曲沿用 FrontAMPages/Library/AddPlaylistMusicView.swift 的常显搜索栏。打包工具直接提取该文件的 navigationBarBehavior 和 NavigationBarBehaviorBridge，仅将扩展公开给宿主。
+
+## 许可与对应源码
+
+正式版和 Dev 版均包含 FrontAM。FrontAM 原创部分使用 MIT，源自 MeloX 的播放器代码保留 GPL-3.0，MelismaControls 使用 AGPL-3.0-only。GPLv3 与 AGPLv3 第 13 条允许二者组合分发，各部分保留相应条款。切换播放器不会从安装包中移除这些组件。
+
+播放器资源包中的 FrontAM-LICENSE.txt 保存 FrontAM 的 MIT 正文。GPL-3.0.txt、PlayerSourceNotices.txt、PlayerSourceManifest.json 保存播放器许可及来源。FrontAM-ThirdParty.txt 包含 MelismaKit 声明、AGPLv3 全文、LNSwiftUIUtils 和 LNSystemMarqueeLabel 的 MIT 声明。LNPopupUI-LICENSE.txt 和 LNPopupController-LICENSE.txt 分别保存两份随 FrontAM 提供的 MIT 原文。
+
+解压 IPA 后，打开 Payload/Auraliva.app/SOURCE.txt 即可获取该次构建的确切源码、依赖和构建说明。GitHub Actions 的构建摘要提供相同链接。

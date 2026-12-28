@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local checks and dispatch for the private Auraliva repository.
+"""Local checks and dispatch for the Auraliva repository.
 
     uv run --locked tools/ship.py check
     uv run --locked tools/ship.py test [--full | --only Target/Class[/method] ...]

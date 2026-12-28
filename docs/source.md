@@ -2,7 +2,7 @@
 
 ## 获取某个 IPA 的源码
 
-1. 打开下载 IPA 的 [GitHub Actions 任务](https://github.com/ngbyspy/Auraliva/actions/workflows/ipa.yml)，点击该次构建的提交号，在提交页选择 **Browse files → Code → Download ZIP**。也可以用 Git 检出该提交。请按任务的提交号取源码，同一版本号可能有多次构建。
+1. 0.5.1 起，直接打开构建摘要中的「本次构建源码」，或解压 IPA 后打开 `Payload/Auraliva.app/SOURCE.txt` 中的链接。也可以打开下载 IPA 的 [GitHub Actions 任务](https://github.com/ngbyspy/Auraliva/actions/workflows/ipa.yml)，点击该次构建的提交号，在提交页选择 **Browse files → Code → Download ZIP**。也可以用 Git 检出该提交。请按任务的提交号取源码，同一版本号可能有多次构建。
 2. 该提交包含应用源码、资源、工程配置、依赖补丁和构建脚本。外部依赖按下表中的提交获取。GitHub 源码归档不含构建时下载的外部依赖。
 3. 0.5.1 使用 Xcode 27、XcodeGen 和 uv。[手动打包流程](ci-and-release.md)调用 [tools/ci.py](../tools/ci.py)，由 [tools/frontam.py](../tools/frontam.py) 取出固定的 FrontAM 源码，在生成的副本上应用 [Integration/FrontAM](../Integration/FrontAM) 中的补丁和包清单。XcodeGen 读取 [project.frontam.yml](../project.frontam.yml) 生成工程，SwiftPM 解析固定版本的依赖。最后用 Auraliva Scheme 和 Release 配置构建设备包，关闭代码签名，加入许可证并生成 IPA 和校验文件。
 4. 历史版本的工程及脚本可能不同。以对应提交下的 `.github/workflows/ipa.yml` 和 `tools/` 为准。任务提交工具只面向本项目仓库，下载和阅读源码无需提交构建。

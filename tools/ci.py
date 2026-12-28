@@ -37,6 +37,7 @@ CHANNELS = {
 }
 IPA_CONFIGURATION = 'Release'
 PLAYER_NOTICES = {'FrontAM-LICENSE.txt', 'FrontAM-ThirdParty.txt', 'Auraliva-FrontAM.txt',
+                  'LNPopupUI-LICENSE.txt', 'LNPopupController-LICENSE.txt',
                   'GPL-3.0.txt', 'PlayerSourceNotices.txt', 'PlayerSourceManifest.json'}
 DIAGNOSTICS = 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) AURALIVA_DIAGNOSTICS'
 SCREENSHOTS = ('library.png', 'songs.png', 'playlist.png', 'now-playing.png')
@@ -241,6 +242,14 @@ def ipa_filename(info):
     return f'{name}-{version}-build{build}.ipa'
 
 
+def ipa_sources():
+    """Link to the checked-out tree, including its matching patches and dependency pins."""
+    revision = git('rev-parse', 'HEAD')
+    repo = f'https://github.com/{REPO}'
+    return (f'[本次构建源码]({repo}/tree/{revision}) · '
+            f'[依赖源码、许可和构建说明]({repo}/blob/{revision}/docs/source.md)')
+
+
 def build_ipa(build, channel):
     """Optimized unsigned arm64 app for re-signing with Sideloadly."""
     bundle_id, icon = CHANNELS[channel]
@@ -258,7 +267,9 @@ def build_ipa(build, channel):
     product = ROOT / f'build/device/Build/Products/{IPA_CONFIGURATION}-iphoneos/Auraliva.app'
     shutil.copytree(product, app, symlinks=True)
     shutil.copyfile(ROOT / 'LICENSE', app / 'LICENSE.txt')
-    included = {file.name for file in app.rglob('*') if file.name in PLAYER_NOTICES and file.is_file()}
+    (app / 'SOURCE.txt').write_text(ipa_sources() + '\n', encoding='utf8')
+    included = {file.name for file in app.rglob('*')
+                if file.name in PLAYER_NOTICES and file.is_file() and file.stat().st_size}
     if included != PLAYER_NOTICES:
         raise Failure(f'缺少 FrontAM 资源或授权文件：{sorted(PLAYER_NOTICES - included)}')
     info = plistlib.loads((app / 'Info.plist').read_bytes())
@@ -289,7 +300,7 @@ def build_ipa(build, channel):
         ipa.unlink()
     run(['ditto', '-c', '-k', '--keepParent', str(payload), str(ipa)])
     with zipfile.ZipFile(ipa) as archive:
-        required = {'Payload/Auraliva.app/' + f for f in ('Info.plist', 'Auraliva', 'LICENSE.txt')}
+        required = {'Payload/Auraliva.app/' + f for f in ('Info.plist', 'Auraliva', 'LICENSE.txt', 'SOURCE.txt')}
         if not required.issubset(archive.namelist()) or archive.testzip() is not None:
             raise Failure('IPA 压缩包损坏')
     digest = hashlib.sha256(ipa.read_bytes()).hexdigest()
@@ -334,6 +345,7 @@ def ipa_summary(ipa, info):
         f'## {ipa.name}',
         f"未签名 Release · {info['CFBundleIdentifier']} · arm64 · 使用 Sideloadly 签名安装。",
         '本任务只构建设备包，未运行模拟器测试。请在下载后核对 SHA256SUMS.txt。',
+        ipa_sources(),
         changes,
     ) if part)
 

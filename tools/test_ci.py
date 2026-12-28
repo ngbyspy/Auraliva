@@ -14,6 +14,7 @@ import zipfile
 import ci
 
 ROOT = Path(__file__).resolve().parents[1]
+REVISION = '0123456789abcdef0123456789abcdef01234567'
 
 
 def github_env(**values):
@@ -74,7 +75,7 @@ class IPAPackagingTests(unittest.TestCase):
             ci.ipa_filename(dict(CFBundleIdentifier='example.app', CFBundleShortVersionString='0.4.0',
                                 CFBundleVersion='1'))
 
-    def package(self, channel, identifier, icon, prefix, *, player_resources=None, **overrides):
+    def package(self, channel, identifier, icon, prefix, *, player_resources=None, omit_notice=None, **overrides):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / 'LICENSE').write_text('original license')
@@ -94,7 +95,7 @@ class IPAPackagingTests(unittest.TestCase):
             if player_resources is None:
                 player_resources = True
             if player_resources:
-                for notice in ci.PLAYER_NOTICES:
+                for notice in ci.PLAYER_NOTICES - {omit_notice}:
                     (product / notice).write_text('fixture')
             commands = []
 
@@ -115,8 +116,11 @@ class IPAPackagingTests(unittest.TestCase):
                         for path in (payload / 'Auraliva.app').iterdir():
                             archive.write(path, path.relative_to(payload.parent))
 
-            with patch.object(ci, 'ROOT', root), patch.object(ci, 'run', side_effect=fake_run):
+            with patch.object(ci, 'ROOT', root), patch.object(ci, 'run', side_effect=fake_run), \
+                    patch.object(ci, 'git', return_value=REVISION):
                 ipa, packaged = ci.build_ipa('180.1', channel)
+            if omit_notice:
+                self.fail(f'Packaging succeeded without {omit_notice}')
             self.assertEqual(packaged, info)
             self.assertEqual([cmd[0] for cmd in commands], ['xcodebuild', 'lipo', 'ditto'])
             self.assertIn('arm64', commands[1])
@@ -124,6 +128,9 @@ class IPAPackagingTests(unittest.TestCase):
             with zipfile.ZipFile(ipa) as archive:
                 self.assertEqual(archive.read('Payload/Auraliva.app/Auraliva'), b'fixture executable')
                 self.assertEqual(archive.read('Payload/Auraliva.app/LICENSE.txt'), b'original license')
+                sources = archive.read('Payload/Auraliva.app/SOURCE.txt').decode('utf8')
+                self.assertIn(f'https://github.com/ngbyspy/Auraliva/tree/{REVISION}', sources)
+                self.assertIn(f'/blob/{REVISION}/docs/source.md', sources)
             digest = hashlib.sha256(ipa.read_bytes()).hexdigest()
             self.assertEqual((root / 'dist/SHA256SUMS.txt').read_text(), f'{digest}  {ipa.name}\n')
 
@@ -132,6 +139,13 @@ class IPAPackagingTests(unittest.TestCase):
 
     def test_dev_release(self):
         self.package('dev', 'com.spy.auraliva.dev', 'AppIconDev', 'Auraliva-Dev')
+
+    def test_either_missing_popup_license_blocks_both_channels(self):
+        for channel, (identifier, icon) in ci.CHANNELS.items():
+            for name in ('LNPopupUI-LICENSE.txt', 'LNPopupController-LICENSE.txt'):
+                with self.subTest(channel=channel, name=name), self.assertRaisesRegex(ci.Failure, name):
+                    prefix = 'Auraliva-Dev' if channel == 'dev' else 'Auraliva'
+                    self.package(channel, identifier, icon, prefix, omit_notice=name)
 
     def test_frontam_notices_are_required_for_both_channels(self):
         for channel, identifier, icon, prefix in [
@@ -295,6 +309,14 @@ class NotesTests(unittest.TestCase):
         patcher = patch.object(ci, 'ROOT', self.root)
         patcher.start()
         self.addCleanup(patcher.stop)
+        self.enterContext(patch.object(ci, 'git', return_value=REVISION))
+
+    def test_summary_links_to_exact_build_even_without_changelog(self):
+        for bundle, _ in ci.CHANNELS.values():
+            info = dict(CFBundleIdentifier=bundle, CFBundleShortVersionString='0.2.0')
+            text = ci.ipa_summary(Path('test.ipa'), info)
+            self.assertIn(f'https://github.com/ngbyspy/Auraliva/tree/{REVISION}', text)
+            self.assertIn(f'/blob/{REVISION}/docs/source.md', text)
 
     def test_notes_include_only_current_version_list_entries(self):
         (self.root / 'CHANGELOG.md').write_text(
@@ -397,12 +419,15 @@ class WorkflowTests(unittest.TestCase):
             ipa = root / 'dist/Auraliva-0.4.0-build2.ipa'
             env = dict(GITHUB_OUTPUT=str(output), GITHUB_RUN_NUMBER='2', GITHUB_RUN_ATTEMPT='1')
             with (patch.object(ci, 'ROOT', root), github_env(**env),
-                  patch.object(ci, 'require_cloud'), patch.object(ci, 'summary'),
+                  patch.object(ci, 'require_cloud'), patch.object(ci, 'summary') as summary,
+                  patch.object(ci, 'git', return_value=REVISION) as git,
                   patch.object(ci, 'prepare') as prepare, patch.object(ci, 'build_ipa') as build):
                 build.return_value = ipa, dict(CFBundleShortVersionString='0.4.0', CFBundleIdentifier='com.spy.auraliva')
                 self.assertEqual(ci.main(['ipa']), 0)
                 prepare.assert_called_once_with(simulator=False)
                 build.assert_called_once_with('2', 'standard')
+                git.assert_called_once_with('rev-parse', 'HEAD')
+                self.assertIn(f'/tree/{REVISION}', summary.call_args.args[0])
                 self.assertEqual(output.read_text(), f'name={ipa.stem}\npath=dist/{ipa.name}\n')
 
 
