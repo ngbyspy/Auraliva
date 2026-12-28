@@ -1,4 +1,4 @@
-## 0.5.1（开发中）
+## 0.5.1（2026-12-28 发布）
 
 已在 [README](README.md#鸣谢) 中鸣谢 LosslessPlayer 和 FrontAM，并记录[架构方向与接入计划](docs/auraliva-phase-one.md#架构方向与接入计划)、[窄窗转场验证方案](docs/auraliva-frontam-architecture.md)和[播放接口对照表](docs/frontam-player-contract.md)。
 
