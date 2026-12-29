@@ -83,6 +83,6 @@ Auraliva 基于 SwiftUI 和 AVFoundation，从 0.5.0 开始，最低系统为 iO
 
 ## 许可证
 
-LosslessPlayer 与 Auraliva 自有代码沿用 [MIT 许可](LICENSE)。0.5.1 正式版和 Dev 版都链接了 FrontAM 播放器。分发完整应用还需遵守播放器的 [GPLv3](docs/licenses/GPL-3.0.txt) 和 MelismaKit（MelismaControls、MelismaFormats、MelismaModel）的 [AGPLv3](docs/licenses/AGPL-3.0.txt) 条款。Lossless 音质标记使用 Apple Music 的官方图形，版权归 Apple Inc. 所有。详见[组件来源、修改记录和随包声明](Integration/FrontAM/README.md)。
+LosslessPlayer 与 Auraliva 自有代码沿用 [MIT 许可](LICENSE)。0.5.1 正式版和 Dev 版都链接了 FrontAM 播放器。分发完整应用还需遵守播放器的 [GPLv3](docs/licenses/GPL-3.0.txt) 和 MelismaKit（MelismaControls、MelismaFormats、MelismaModel）的 [AGPLv3](docs/licenses/AGPL-3.0.txt) 条款。Lossless 音质标记使用 Apple Music 的官方图形，版权归 Apple Inc. 所有；杜比音质标记使用官方 Dolby 双 D 图形，版权归 Dolby Laboratories 所有。详见[组件来源、修改记录和随包声明](Integration/FrontAM/README.md)。
 
 每个 IPA 的对应源码可从该次 GitHub Actions 任务的提交获取。[源码索引](docs/source.md)列出了依赖版本、构建步骤和历史包对应的提交。

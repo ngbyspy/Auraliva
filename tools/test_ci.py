@@ -221,6 +221,34 @@ class ProjectTests(unittest.TestCase):
         setup = (ROOT / 'tools/frontam.py').read_text(encoding='utf8')
         self.assertIn("CONFIG / 'FrontAMMedia.xcassets'", setup)
 
+    def test_frontam_dolby_icon_patch(self):
+        paths = {
+            'Sources/FrontAMPlayer/Shared/PlayerActions.swift',
+            'Sources/FrontAMPlayer/NowPlaying/NowPlayingAudioQuality.swift',
+        }
+        self.assertEqual(ci.frontam.PATCHES['dolby-icon.patch'], paths)
+        patch_order = list(ci.frontam.PATCHES)
+        self.assertLess(patch_order.index('lossless-icon.patch'),
+                        patch_order.index('dolby-icon.patch'))
+        diff = (ci.frontam.CONFIG / 'dolby-icon.patch').read_text(encoding='utf8')
+        for prefix in ('--- a/', '+++ b/'):
+            self.assertCountEqual([line[len(prefix):] for line in diff.splitlines()
+                                   if line.startswith(prefix)], paths)
+        self.assertIn('+        case standard, high, lossless, hiRes, localFile, dolby', diff)
+        self.assertIn('+        case .lossless, .dolby: bars(', diff)
+        self.assertIn('+        case .dolby:', diff)
+        self.assertIn('+            Image("DolbyMark", bundle: .module)', diff)
+        imageset = ci.frontam.CONFIG / 'FrontAMMedia.xcassets' / 'DolbyMark.imageset'
+        contents = json.loads((imageset / 'Contents.json').read_text(encoding='utf8'))
+        self.assertEqual(contents['properties']['template-rendering-intent'], 'template')
+        expected = {'1x': (80, 60), '2x': (160, 120), '3x': (240, 180)}
+        for entry in contents['images']:
+            data = (imageset / entry['filename']).read_bytes()
+            self.assertTrue(data.startswith(b'\x89PNG\r\n\x1a\n'))
+            self.assertEqual(struct.unpack('>II', data[16:24]), expected[entry['scale']])
+        playback = (ROOT / 'App/FrontPlayback.swift').read_text(encoding='utf8')
+        self.assertIn('kind: .dolby', playback)
+
     def test_frontam_quality_versions_patch(self):
         paths = {
             'Sources/FrontAMPlayer/Shared/PlayerActions.swift',
@@ -228,6 +256,9 @@ class ProjectTests(unittest.TestCase):
             'Sources/FrontAMPlayer/NowPlaying/NowPlayingControls.swift',
         }
         self.assertEqual(ci.frontam.PATCHES['quality-versions.patch'], paths)
+        patch_order = list(ci.frontam.PATCHES)
+        self.assertLess(patch_order.index('dolby-icon.patch'),
+                        patch_order.index('quality-versions.patch'))
         diff = (ci.frontam.CONFIG / 'quality-versions.patch').read_text(encoding='utf8')
         for prefix in ('--- a/', '+++ b/'):
             self.assertCountEqual([line[len(prefix):] for line in diff.splitlines()

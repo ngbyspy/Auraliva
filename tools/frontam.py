@@ -33,6 +33,10 @@ PATCHES = {
     'lossless-icon.patch': {
         'Sources/FrontAMPlayer/NowPlaying/NowPlayingAudioQuality.swift',
     },
+    'dolby-icon.patch': {
+        'Sources/FrontAMPlayer/Shared/PlayerActions.swift',
+        'Sources/FrontAMPlayer/NowPlaying/NowPlayingAudioQuality.swift',
+    },
     'language.patch': {
         'Sources/FrontAMCore/Localization.swift',
         'Sources/FrontAMPlayer/Localization.swift',

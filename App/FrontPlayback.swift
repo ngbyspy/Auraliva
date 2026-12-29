@@ -305,7 +305,7 @@ import UIKit
             }
             if let dolby = active.dolbySpecification {
                 let detail = [dolby, path].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
-                return PlayerAudioQuality(title: active.qualityBadge, detail: detail, kind: .high,
+                return PlayerAudioQuality(title: active.qualityBadge, detail: detail, kind: .dolby,
                                           versions: versions, currentVersionID: active.versionQuality.key)
             }
             if active.isLosslessSource {

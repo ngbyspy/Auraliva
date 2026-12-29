@@ -1,7 +1,7 @@
 --- a/Sources/FrontAMPlayer/Shared/PlayerActions.swift
 +++ b/Sources/FrontAMPlayer/Shared/PlayerActions.swift
 @@ -8,16 +8,33 @@
-         case standard, high, lossless, hiRes, localFile
+         case standard, high, lossless, hiRes, localFile, dolby
      }
  
 +    public struct Version: Identifiable, Equatable, Sendable {
