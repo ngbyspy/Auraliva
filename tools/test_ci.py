@@ -266,7 +266,11 @@ class ProjectTests(unittest.TestCase):
                                    if line.startswith(prefix)], paths)
         for text in ('+    public struct Version:', '+    public var versions:',
                      '+    public func selectAudioQualityVersion', 'selectVersion:',
-                     '+                        ForEach(qualityVersions)'):
+                     '+                        ForEach(qualityVersions)',
+                     '+                        readQuality: { [actions, song] in actions.audioQuality(for: song) }',
+                     '+        let quality = self.quality()',
+                     '-        .onChange(of: player?.currentTrackTransitionKey)',
+                     '+        .onChange(of: player?.currentTrack?.id)'):
             self.assertIn(text, diff)
         for path in ('en', 'zh-Hans'):
             strings = (ROOT / f'App/{path}.lproj/Localizable.strings').read_text(encoding='utf8')

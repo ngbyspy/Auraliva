@@ -28,6 +28,14 @@ import UIKit
     private(set) var currentQueueIndex = -1
     // Like NeoMusic's ReferencePlayerState, all three swipe slots use one index.
     var currentTrack: PlayerTrack? { item(at: currentQueueIndex)?.track ?? unqueuedTrack }
+    // The queue keeps the same song when its audio file changes. Publish the
+    // loaded file and its output description together for SwiftUI Observation.
+    struct LoadedAudio: Equatable {
+        let songID: UUID
+        let file: Track
+        let pathDetail: String?
+    }
+    private(set) var loadedAudio: LoadedAudio?
     private(set) var playbackGeneration: UInt64 = 0
     private var playing = false
     private(set) var isLoading = false
@@ -122,6 +130,9 @@ import UIKit
             currentQueueIndex = current.flatMap { queueIDs.firstIndex(of: $0.id) } ?? -1
         }
         unqueuedTrack = currentQueueIndex < 0 ? current.map(convert) : nil
+        loadedAudio = store.current.map {
+            LoadedAudio(songID: $0.id, file: store.currentAudio ?? $0, pathDetail: store.pathAssessment?.detail)
+        }
         if activeLyrics != current?.lyrics {
             activeLyrics = current?.lyrics
             lyricsRevision &+= 1
@@ -295,29 +306,32 @@ import UIKit
         audioQuality: { [weak self] id in
             guard let self, let item = self.track(id) else { return nil }
             let anchor = self.library.visibleTrack(for: item.id) ?? item
-            let isCurrent = self.store.current?.id == anchor.id
-            let active = isCurrent ? (self.store.currentAudio ?? anchor) : anchor
-            let path = isCurrent ? self.store.pathAssessment?.detail : nil
-            let versions = self.library.versionChoices(for: anchor).map { choice in
-                PlayerAudioQuality.Version(id: choice.quality.key,
-                                           title: choice.track.versionDisplayTitle,
-                                           detail: choice.track.versionDisplayDetail)
+            let loaded = self.source.loadedAudio.flatMap { $0.songID == anchor.id ? $0 : nil }
+            let active = loaded?.file ?? anchor
+            let detail = Self.qualityDetail(for: active, path: loaded?.pathDetail)
+            let choices = self.library.versionChoices(for: anchor)
+            let versions = choices.map { choice in
+                let file = choice.track
+                // Measure all descriptions on this route so a longer explanation
+                // doesn't move the buttons. Only the loaded file drives selection.
+                let summary = choices.count > 1 && file.id != active.id
+                    ? Self.qualityDetail(for: file, path: self.store.outputAssessment(for: file).detail)
+                    : detail
+                return PlayerAudioQuality.Version(id: choice.quality.key, title: file.versionDisplayTitle,
+                                                  detail: file.versionDisplayDetail,
+                                                  badgeTitle: file.qualityBadge, summary: summary)
             }
-            if let dolby = active.dolbySpecification {
-                let detail = [dolby, path].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+            if active.dolbySpecification != nil {
                 return PlayerAudioQuality(title: active.qualityBadge, detail: detail, kind: .dolby,
                                           versions: versions, currentVersionID: active.versionQuality.key)
             }
             if active.isLosslessSource {
-                let detail = [active.losslessSpecification, path]
-                    .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
                 return PlayerAudioQuality(title: active.qualityBadge, detail: detail, kind: .lossless,
                                           versions: versions, currentVersionID: active.versionQuality.key)
             }
-            let format = (active.filename as NSString).pathExtension.uppercased()
-            let detail = path ?? ""
+            let format = (active.filename as NSString).pathExtension
             return PlayerAudioQuality(title: format.isEmpty ? appText("本地文件") : active.formatName,
-                                      detail: detail.isEmpty ? nil : detail, kind: .localFile,
+                                      detail: detail, kind: .localFile,
                                       versions: versions, currentVersionID: active.versionQuality.key)
         },
         selectAudioQualityVersion: { [weak self] id, versionID in
@@ -325,6 +339,12 @@ import UIKit
             self.store.switchVersion(to: versionID)
         }
     )
+
+    private static func qualityDetail(for file: Track, path: String?) -> String? {
+        let spec = file.dolbySpecification ?? (file.isLosslessSource ? file.losslessSpecification : nil)
+        let detail = [spec, path].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+        return detail.isEmpty ? nil : detail
+    }
 
     static func lyrics(_ text: String?) async throws -> PlayerLyrics {
 #if canImport(MelismaFormats)

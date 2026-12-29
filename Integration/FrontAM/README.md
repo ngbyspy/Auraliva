@@ -10,7 +10,7 @@
 - track-swipe.patch 只调整展开页的切歌判定。参考 Minidisc 的 TrackSkipSwipeModifier，以 FrontAM 当前页宽计算距离，慢划取 20 点加页宽的 30%，最多 110 点且不提高原阈值。同向快划超过 20 点后，按 0.2 秒预测能否超过 20 点加半页。歌词页只接收从封面或标题区域起手的横滑。保留原有跟手距离、回弹、拖动方向判定和迷你栏手势。
 - lossless-icon.patch 将 `PlayerQualityIcon` 的 `.lossless` 分支接到包内 `FrontAMMedia.xcassets` 的 `LosslessMark` 模板图片；图片使用 Apple Music 的官方 Lossless 图形（与 Apple 支持页一致）。其他音质和本地文件仍使用声柱。
 - dolby-icon.patch 增加 `PlayerAudioQuality.Kind.dolby`，并在同一 asset catalog 的 `DolbyMark` 模板图片上渲染；Dolby Atmos、Dolby Digital Plus 和 Dolby Digital 共用官方 Dolby 双 D 图形。
-- quality-versions.patch 给 `PlayerAudioQuality` 增加版本列表和当前版本标识，给 `PlayerActions` 增加版本选择回调；音质弹窗只在多于一个音质版本时显示「版本」列表，逐行显示规格和当前勾选。点选由宿主切换文件，弹窗原有的打开、关闭和尺寸动画不变。
+- quality-versions.patch 给 `PlayerAudioQuality` 增加版本列表和当前版本标识，给 `PlayerActions` 增加版本选择回调。多版本弹窗按各版本说明预留空间，宿主加载音源后更新标题、规格、播放路径和勾选。仅切换同曲音源时保持弹窗打开，切换到另一首歌时关闭。
 - artwork-close.patch 保留 LNPopup 对封面外框与内部内容的缩放，只给大封面附加下拉松手后的纵向位移。普通和贴底位置共用[同一套采样](../../docs/artwork-close.md)。tools/frontam.py 生成的 _AuralivaCloseSamples.h 仅包含纵向偏移系数。小封面、没有手势、无有效匹配或开启减弱动态效果时走上游路径。
 - Package.swift 声明两个播放器产品、FrontAMNavigation 和必要依赖。包内沿用 FrontAM 的 LNPopup 目标。MelismaKit 1.3.0 固定到提交 a8313e3；LNSwiftUIUtils 1.1.5、LNSystemMarqueeLabel 0.1.2 与 NeoMusic v0.3.4 的锁文件一致。
 - tools/frontam.py 在云端准备固定版本，核对补丁文件范围，复制原版资源与许可。0.5.1 起正式版和 Dev 都使用包含 FrontAM 的工程；Dev 额外开启 AURALIVA_DIAGNOSTICS。

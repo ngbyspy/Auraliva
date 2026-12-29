@@ -16,9 +16,8 @@ final class PlaybackClock: ObservableObject {
 final class PlayerStore: NSObject, ObservableObject {
     /// The logical library song, including its visible title and queue identity.
     @Published private(set) var current: Track?
-    /// The file actually feeding the engine. It equals `current` unless the
-    /// listener chose another quality version through the quality popup; then
-    /// it carries that version's audio fields while keeping the same song ID.
+    /// The loaded file has its own ID. Switching versions leaves the logical
+    /// song and its queue ID in `current` unchanged.
     @Published private(set) var currentAudio: Track?
     private var activeVariantID: UUID?
     @Published private(set) var playing = false
@@ -32,6 +31,8 @@ final class PlayerStore: NSObject, ObservableObject {
     /// End-to-end judgement of the current playback chain, refreshed
     /// whenever the track, route or actual session rate may have changed.
     @Published private(set) var pathAssessment: AudioPathAssessment?
+    private var outputSampleRate: Double = 0
+    private var outputRoute: AudioRouteKind = .other
     @Published private(set) var shuffle = false
     @Published var repeatMode: RepeatMode = .all {
         didSet {
@@ -607,19 +608,27 @@ final class PlayerStore: NSObject, ObservableObject {
         let session = AVAudioSession.sharedInstance()
         let outputs = session.currentRoute.outputs
         let names = outputs.map(\.portName).joined(separator: ", ")
-        let nextOutput = "\(names.isEmpty ? appText("系统输出") : names) · \(String(format: "%.1f", session.sampleRate / 1000)) kHz"
+        outputSampleRate = session.sampleRate
+        outputRoute = outputs.first.map { AudioRouteKind.from($0.portType) } ?? .other
+        let nextOutput = "\(names.isEmpty ? appText("系统输出") : names) · \(String(format: "%.1f", outputSampleRate / 1000)) kHz"
         if output != nextOutput { output = nextOutput }
+        guard let current = currentAudio ?? current else { return }
+        let assessment = outputAssessment(for: current)
+        if pathAssessment != assessment { pathAssessment = assessment }
+    }
+
+    /// Measure alternate descriptions against the same route as the loaded
+    /// source, without querying the audio session from SwiftUI layout.
+    func outputAssessment(for track: Track) -> AudioPathAssessment {
         // The engine's digital volume is pinned at 1.0 (see EnginePlayer);
         // the system volume shown in the player is the output device gain,
         // not a scaling of the samples inside the engine.
-        guard let current = currentAudio ?? current else { return }
-        let assessment = AudioPathAssessment.assess(
-            isLosslessSource: current.isLosslessSource,
-            sourceSampleRate: current.sampleRate,
-            sessionSampleRate: session.sampleRate,
-            route: outputs.first.map { AudioRouteKind.from($0.portType) } ?? .other,
+        return AudioPathAssessment.assess(
+            isLosslessSource: track.isLosslessSource,
+            sourceSampleRate: track.sampleRate,
+            sessionSampleRate: outputSampleRate,
+            route: outputRoute,
             digitalVolume: 1.0)
-        if pathAssessment != assessment { pathAssessment = assessment }
     }
 
     private func updateNowPlaying() {

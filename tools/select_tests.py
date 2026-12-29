@@ -50,7 +50,7 @@ CATALOG = LIBRARY | {
 MAPPING = {
     "App/FrontPlayback.swift": ({"MiniAccessoryStabilityTests", "PlayerCardDragTests",
                                  "LyricPlaybackTests", "PlaybackQueueTests",
-                                 "FrontLyricsTests"}, True),
+                                 "FrontLyricsTests", "TrackVersionTests"}, True),
     "App/FrontLyrics.swift": ({"FrontLyricsTests"}, False),
     "App/AnimationDiagnostics.swift": ({"AnimationDiagnosticsTests", "PlayerCardRenderingTests"}, True),
     "App/EnginePlayer.swift": (PLAYBACK | PLAYER_INTEGRATION, False),

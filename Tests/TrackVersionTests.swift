@@ -1,5 +1,9 @@
 import AVFoundation
 import XCTest
+#if canImport(FrontAMPlayer)
+import FrontAMPlayer
+import Observation
+#endif
 @testable import Auraliva
 
 @MainActor
@@ -211,6 +215,59 @@ final class TrackVersionTests: XCTestCase {
         XCTAssertEqual(player.currentAudio?.id, high.id)
         XCTAssertNil(library.rememberedVersionQualityKey(for: high))
     }
+
+    #if canImport(FrontAMPlayer)
+    func testFrontQualityNotifiesOpenDialogWhenOnlyTheFileChanges() async throws {
+        let (root, library, high, low) = try audioFixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = PlayerStore(library: library)
+        defer { store.pause() }
+        store.load(high, autoplay: false)
+        let session = FrontPlayerSession(library: library, store: store)
+        let song = try XCTUnwrap(session.player.currentTrack)
+        let actions = session.services.actions
+
+        for (from, to) in [(high, low), (low, high)] {
+            // Observe exactly what FrontAM reads. A manual refresh or a second
+            // lookup alone would hide a stale badge on a paused, unchanged song.
+            let changed = expectation(description: "FrontAM received the loaded version")
+            let before = withObservationTracking {
+                actions.audioQuality(for: song)
+            } onChange: {
+                changed.fulfill()
+            }
+            let previous = try XCTUnwrap(before)
+            XCTAssertEqual(previous.currentVersionID, from.versionQuality.key)
+            actions.selectAudioQualityVersion(trackID: song.id, versionID: to.versionQuality.key)
+            await fulfillment(of: [changed], timeout: 2)
+            let after = try XCTUnwrap(actions.audioQuality(for: song))
+            XCTAssertEqual(session.player.currentTrack?.id, song.id)
+            XCTAssertEqual(store.currentAudio?.id, to.id)
+            XCTAssertEqual(after.currentVersionID, to.versionQuality.key)
+            let path = try XCTUnwrap(store.pathAssessment).detail
+            XCTAssertEqual(after.detail, to.losslessSpecification + "\n" + path)
+            XCTAssertEqual(after.versions.map(\.id), previous.versions.map(\.id))
+            XCTAssertFalse(store.playing)
+        }
+    }
+
+    func testFrontQualityKeepsLoadedVersionWhenTargetCannotOpen() throws {
+        let (root, library, high, low) = try audioFixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = PlayerStore(library: library)
+        defer { store.pause() }
+        store.load(high, autoplay: false)
+        let session = FrontPlayerSession(library: library, store: store)
+        let song = try XCTUnwrap(session.player.currentTrack)
+        let actions = session.services.actions
+        try FileManager.default.removeItem(at: library.url(for: low))
+        actions.selectAudioQualityVersion(trackID: song.id, versionID: low.versionQuality.key)
+        XCTAssertNotNil(store.errorMessage)
+        XCTAssertEqual(store.currentAudio?.id, high.id)
+        XCTAssertNil(library.rememberedVersionQualityKey(for: high))
+        XCTAssertEqual(actions.audioQuality(for: song)?.currentVersionID, high.versionQuality.key)
+    }
+    #endif
 
     func testRememberedVersionIsUsedForNextPlayback() throws {
         let (root, library, high, low) = try audioFixture()

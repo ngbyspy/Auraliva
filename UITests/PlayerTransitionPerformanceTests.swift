@@ -100,6 +100,44 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
             "mini.trackTitle", "Apologize", "迷你播放器", "MiniPlayer")).firstMatch
     }
 
+    func testFrontQualityChangesInPlaceWithTheSameSong() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-screenshotMode", "-qualityVersionFixture", "-frontPlayer"]
+        app.launchInChinese()
+        let mini = miniTitle(in: app)
+        XCTAssertTrue(mini.waitForExistence(timeout: 5))
+        mini.tap()
+        let badge = app.buttons["player.audioQuality"].firstMatch
+        XCTAssertTrue(badge.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        badge.tap()
+
+        let alac = app.buttons["player.audioQuality.version.lossless-96000-24"]
+        let atmos = app.buttons["player.audioQuality.version.lossy-4-48000-0"]
+        let title = app.staticTexts["player.audioQuality.title"]
+        let detail = app.staticTexts["player.audioQuality.detail"]
+        XCTAssertTrue(alac.isSelected)
+        XCTAssertFalse(atmos.isSelected)
+        XCTAssertEqual(title.label, "Lossless")
+        XCTAssertTrue(detail.label.hasPrefix("ALAC · 24-bit / 96.0 kHz"))
+        let frames = [alac.frame, atmos.frame]
+
+        for (choice, other, label, spec) in [
+            (atmos, alac, "Dolby Atmos", "Dolby Atmos · E-AC-3 · 48.0 kHz"),
+            (alac, atmos, "Lossless", "ALAC · 24-bit / 96.0 kHz")
+        ] {
+            choice.tap()
+            XCTAssertTrue(choice.isSelected)
+            XCTAssertFalse(other.isSelected)
+            XCTAssertEqual(title.label, label)
+            XCTAssertTrue(detail.label.hasPrefix(spec), detail.label)
+            for (row, frame) in zip([alac, atmos], frames) {
+                XCTAssertEqual(row.frame.minY, frame.minY, accuracy: 1)
+                XCTAssertEqual(row.frame.height, frame.height, accuracy: 1)
+            }
+        }
+    }
+
     private func openFrontLyrics(in app: XCUIApplication) -> XCUIElement {
         let title = miniTitle(in: app)
         XCTAssertTrue(title.waitForExistence(timeout: 5))

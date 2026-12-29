@@ -32,7 +32,7 @@ class SelectionTests(unittest.TestCase):
         self.assertFalse(result["screenshots"])
         self.assertEqual(result["only_testing"], ["-only-testing:AuralivaTests/TrackVersionTests"])
         for path in ("App/LibraryStore.swift", "App/PlayerStore.swift", "App/Track.swift",
-                     "App/LibraryCatalog.swift"):
+                     "App/LibraryCatalog.swift", "App/FrontPlayback.swift"):
             with self.subTest(path=path):
                 self.assertIn("-only-testing:AuralivaTests/TrackVersionTests",
                               select_tests([path])["only_testing"])
