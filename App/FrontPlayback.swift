@@ -300,7 +300,7 @@ import UIKit
                     .filter { !$0.isEmpty }
                     .joined(separator: "\n")
                 return PlayerAudioQuality(title: item.qualityBadge,
-                                          detail: detail, kind: .high)
+                                          detail: detail, kind: .dolby)
             }
             if item.isLosslessSource {
                 let detail = [item.losslessSpecification, self.store.pathAssessment?.detail]
