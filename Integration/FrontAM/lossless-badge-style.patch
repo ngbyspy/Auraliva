@@ -1,0 +1,56 @@
+--- a/Sources/FrontAMPlayer/NowPlaying/NowPlayingAudioQuality.swift
++++ b/Sources/FrontAMPlayer/NowPlaying/NowPlayingAudioQuality.swift
+@@ -451,7 +451,7 @@
+     var body: some View {
+         let s = controlScale
+         HStack(spacing: 4 * s) {
+-            PlayerQualityIcon(kind: quality.kind)
++            PlayerQualityBadgeIcon(kind: quality.kind)
+                 .frame(width: symbolWidth * s, height: symbolWidth * s * 2 / 3)
+                 .id(quality.kind)
+                 .transition(.opacity)
+@@ -495,6 +495,44 @@
+     }
+ }
+ 
++public enum PlayerLosslessBadgeStyle: String, CaseIterable, Sendable {
++    case official
++    case bold
++
++    var imageName: String {
++        switch self {
++        case .official:
++            return "LosslessBadgeMarkA"
++        case .bold:
++            return "LosslessBadgeMarkB"
++        }
++    }
++}
++
++extension EnvironmentValues {
++    @Entry public var playerLosslessBadgeStyle: PlayerLosslessBadgeStyle = .official
++}
++
++/// The quality badge uses a size-specific Lossless asset; the quality sheet
++/// keeps the detailed LosslessMark.
++private struct PlayerQualityBadgeIcon: View {
++    let kind: PlayerAudioQuality.Kind
++    @Environment(\.playerLosslessBadgeStyle) private var style
++
++    @ViewBuilder
++    var body: some View {
++        switch kind {
++        case .lossless:
++            Image(style.imageName, bundle: .module)
++                .renderingMode(.template)
++                .resizable()
++                .scaledToFit()
++        default:
++            PlayerQualityIcon(kind: kind)
++        }
++    }
++}
++
+ /// 声柱图标组，画在 24×16 网格上；音质越高，声柱越多越密。
+ private struct PlayerQualitySymbol: Shape {
+     let kind: PlayerAudioQuality.Kind

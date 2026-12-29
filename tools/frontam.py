@@ -56,6 +56,9 @@ PATCHES = {
         'Sources/FrontAMPlayer/NowPlaying/NowPlayingAudioQuality.swift',
         'Sources/FrontAMPlayer/NowPlaying/NowPlayingControls.swift',
     },
+    'lossless-badge-style.patch': {
+        'Sources/FrontAMPlayer/NowPlaying/NowPlayingAudioQuality.swift',
+    },
     'artwork-close.patch': {
         PRIVATE + 'LNPopupController.mm',
         ANIMATORS + '_LNPopupTransitionCloseAnimator.h',

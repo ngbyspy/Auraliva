@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(FrontAMPlayer)
+import FrontAMPlayer
+#endif
 
 struct SettingsView: View {
     @ObservedObject var library: LibraryStore
@@ -28,6 +31,7 @@ struct SettingsView: View {
                 }
                 #if canImport(FrontAMPlayer)
                 PlayerSettingsSection()
+                LosslessBadgeSettingsSection()
                 #endif
                 #if canImport(FrontAMNavigation)
                 Section {
@@ -53,6 +57,10 @@ struct SettingsView: View {
 }
 
 #if canImport(FrontAMPlayer)
+enum LosslessBadgePreference {
+    static let key = "losslessBadgeStyle"
+}
+
 private struct PlayerSettingsSection: View {
     @AppStorage("frontPlayerEnabled") private var frontPlayerEnabled = true
 
@@ -63,6 +71,25 @@ private struct PlayerSettingsSection: View {
             Text("播放界面")
         } footer: {
             Text("切换迷你播放器和完整播放页。关闭后可对比原版。")
+        }
+    }
+}
+
+private struct LosslessBadgeSettingsSection: View {
+    @AppStorage(LosslessBadgePreference.key) private var losslessBadgeStyle: PlayerLosslessBadgeStyle = .bold
+
+    var body: some View {
+        Section {
+            Picker("Lossless 小图标", selection: $losslessBadgeStyle) {
+                Text("A · 官方线条").tag(PlayerLosslessBadgeStyle.official)
+                Text("B · 略加粗").tag(PlayerLosslessBadgeStyle.bold)
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("settings.losslessBadgeStyle")
+        } header: {
+            Text("音质小图标")
+        } footer: {
+            Text("只影响播放页音质标签中的 Lossless 小图标；音质弹窗里的大图不变。")
         }
     }
 }
