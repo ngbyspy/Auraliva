@@ -2,7 +2,8 @@
 
 ## Auraliva 项目约定
 
-- 正式版 0.5.3（`auraliva-v0.5.3`）包含 Dev Build 21（`056f41d`）的全部改动。后续开发从包含 0.5.3 的最新 `develop` 创建分支。
+- 正式版 0.5.4（`auraliva-v0.5.4`）包含已验收的 Dev Build 23（`816c404`）的全部功能。后续开发从包含 0.5.4 的最新 `develop` 创建分支。
+- 正式版 0.5.3（`auraliva-v0.5.3`）包含 Dev Build 21（`056f41d`）的全部改动。
 - 正式版 0.5.2 对应 [standard 构建 52520474808](https://github.com/ngbyspy/Auraliva/actions/runs/52520474808) 和 Git 标签 `auraliva-v0.5.2`（`716b89d`）。该构建的工程和分支当时标为 0.5.1，详见[历史 IPA](docs/source.md#历史-ipa)。
 - 本机为 Windows。Auraliva 的 IPA 只允许在项目自己的 GitHub Actions macOS 执行机上编译和打包。本机仅做代码编辑、Git 操作、静态检查和 Python 工具测试，不尝试本地 iOS 构建。
 - 应用名称为 Auraliva。自 0.5.0 起最低支持 iOS / iPadOS 27.0，使用 Xcode 27。保留英文并提供简体中文，计划提供「跟随系统 / 简体中文 / English」选择。中文用词以 iPad 上 Apple Music 的简体中文界面为准。遇到无法核实的译名，写明页面、打开路径和待核对的操作，请用户在实机查看。

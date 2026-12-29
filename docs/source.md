@@ -25,6 +25,10 @@
 
 ## 历史 IPA
 
+### 正式版 0.5.4
+
+[正式版源码](https://github.com/ngbyspy/Auraliva/tree/auraliva-v0.5.4)使用 Git 标签 `auraliva-v0.5.4`。应用代码、工程配置、资源、依赖和测试与 [Dev Build 23 的源码](https://github.com/ngbyspy/Auraliva/tree/816c4045b6c3ec2bf99e9add9b389e594cfa584d) 相同。正式版通过 `standard` 渠道使用 `com.spy.auraliva` 和正式图标，关闭开发版动画诊断。
+
 ### 正式版 0.5.3
 
 [正式版源码](https://github.com/ngbyspy/Auraliva/tree/auraliva-v0.5.3)使用 Git 标签 `auraliva-v0.5.3`。应用代码、资源、依赖和测试与 [Dev Build 21 的源码](https://github.com/ngbyspy/Auraliva/tree/056f41d4a7d24e226d23f6c98aa586d78c3e095d) 相同。工程版本升至 0.5.3，正式版通过 `standard` 渠道使用 `com.spy.auraliva` 和正式图标。
