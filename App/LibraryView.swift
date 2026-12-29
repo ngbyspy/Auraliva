@@ -223,10 +223,10 @@ struct LibraryView: View {
 
 /// Tab selection, navigation paths and browse queries. Observable, so each
 /// tab reads only its own path and query.
-@Observable private final class LibraryNavigation {
-    var tab = AppTab.library
+@Observable final class LibraryNavigation {
+    var tab = AppTab.home
+    var homePath = NavigationPath()
     var libraryPath = NavigationPath()
-    var playlistPath = NavigationPath()
     var favoritesPath = NavigationPath()
     var searchPath = NavigationPath()
     var query = ""
@@ -236,8 +236,8 @@ struct LibraryView: View {
 
     func open(_ route: LibraryRoute) {
         switch tab {
+        case .home: homePath.append(route)
         case .library: libraryPath.append(route)
-        case .playlists: playlistPath.append(route)
         case .favorites: favoritesPath.append(route)
         case .search: searchPath.append(route)
         }
@@ -354,43 +354,26 @@ private struct LibraryTabs: View {
     @available(iOS 26, *)
     private var glassTabs: some View {
         TabView(selection: $nav.tab) {
+            Tab("主页", systemImage: "house.fill", value: AppTab.home) { browser(.home) }
             Tab(value: AppTab.library) { browser(.library) } label: { LibraryTabLabel() }
-            Tab("歌单", systemImage: "music.note.list", value: AppTab.playlists) { browser(.playlists) }
             Tab("收藏", systemImage: "star.fill", value: AppTab.favorites) { browser(.favorites) }
             Tab(value: AppTab.search, role: .search) { browser(.search) }
         }
         .searchReselect(title: appText("搜索")) { nav.searchFieldFocused = true }
-        .tabReselect(title: appText("歌单")) { returnToPlaylistHome() }
     }
 
     private var legacyTabs: some View {
         TabView(selection: $nav.tab) {
+            browser(.home).tabItem { Label("主页", systemImage: "house.fill") }.tag(AppTab.home)
             browser(.library).tabItem { LibraryTabLabel() }.tag(AppTab.library)
-            browser(.playlists).tabItem { Label("歌单", systemImage: "music.note.list") }.tag(AppTab.playlists)
             browser(.favorites).tabItem { Label("收藏", systemImage: "star.fill") }.tag(AppTab.favorites)
             browser(.search).tabItem { Label("搜索", systemImage: "magnifyingglass") }.tag(AppTab.search)
         }
         .searchReselect(title: appText("搜索")) { nav.searchFieldFocused = true }
-        .tabReselect(title: appText("歌单")) { returnToPlaylistHome() }
     }
 
     private func browser(_ root: AppTab) -> some View {
         LibraryBrowser(library: library, player: player, nav: nav, actions: commands.actions, root: root)
-    }
-
-    /// Second tap on the playlist tab. Already at the home does nothing.
-    /// Every pushed page, including album and playlist detail, pops to the root.
-    private func returnToPlaylistHome() {
-        switch PlaylistTabNavigation.step(pathIsEmpty: nav.playlistPath.isEmpty) {
-        case .stay:
-            break
-        case .popPath:
-            var transaction = Transaction()
-            transaction.disablesAnimations = false
-            withTransaction(transaction) {
-                nav.playlistPath = NavigationPath()
-            }
-        }
     }
 }
 
@@ -438,8 +421,13 @@ private struct LibraryBrowser: View {
 
     @ViewBuilder var body: some View {
         switch root {
+        case .home:
+            // The player can still open an artist or album from the empty Home tab.
+            NavigationStack(path: $nav.homePath) {
+                Color(uiColor: .systemBackground)
+                    .navigationDestination(for: LibraryRoute.self) { route in destination(route) }
+            }
         case .library: libraryStack
-        case .playlists: playlistStack
         case .favorites: favoritesStack
         case .search: searchStack
         }
@@ -456,20 +444,6 @@ private struct LibraryBrowser: View {
                     destination(detail.route)
                         .modifier(DetailZoomDestination(id: detail, namespace: zoom))
                 }
-        }
-        .environment(\.detailZoomNamespace, zoom)
-    }
-
-    private var playlistStack: some View {
-        NavigationStack(path: $nav.playlistPath) {
-            PlaylistHome(library: library, player: player, imports: actions.imports, onRename: actions.rename, onCreate: {
-                actions.createPlaylist()
-            }, onAddSongs: { actions.addSongs($0) }, onAddToPlaylist: { actions.addToPlaylist($0) })
-            .navigationDestination(for: LibraryRoute.self) { route in destination(route) }
-            .navigationDestination(for: DetailZoomRoute.self) { detail in
-                destination(detail.route)
-                    .modifier(DetailZoomDestination(id: detail, namespace: zoom))
-            }
         }
         .environment(\.detailZoomNamespace, zoom)
     }
@@ -649,6 +623,8 @@ private struct LibraryBrowser: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(spacing: 0) {
+                    libraryLink(appText("歌单"), icon: "music.note.list", route: .playlists)
+                    Divider().padding(.leading, 48)
                     libraryLink(appText("艺术家"), icon: "music.mic", route: .artists)
                     Divider().padding(.leading, 48)
                     libraryLink(appText("专辑"), icon: "square.stack", route: .albums)
@@ -724,6 +700,10 @@ private struct LibraryBrowser: View {
 
     @ViewBuilder private func destination(_ route: LibraryRoute) -> some View {
         switch route {
+        case .playlists:
+            PlaylistHome(library: library, player: player, imports: actions.imports,
+                         onRename: actions.rename, onCreate: actions.createPlaylist,
+                         onAddSongs: actions.addSongs, onAddToPlaylist: actions.addToPlaylist)
         case .songs: page(library.tracks, title: appText("歌曲"), kind: .songs, showsBack: true)
         case .artists: artistIndex
         case .artist(let artist):
@@ -886,12 +866,12 @@ private struct LibraryBrowser: View {
 }
 
 enum LibraryRoute: Hashable {
-    case songs, artists, albums, recent
+    case playlists, songs, artists, albums, recent
     case artist(String), album(String), playlist(UUID)
 }
 
-private enum AppTab: Hashable {
-    case library, playlists, favorites, search
+enum AppTab: Hashable {
+    case home, library, favorites, search
 }
 
 /// Search results grouped the way Music presents them: matching artists
@@ -1036,28 +1016,7 @@ private struct AccessoryMiniPlayer: View {
 
 private extension View {
     func searchReselect(title: String, onReselect: @escaping () -> Void) -> some View {
-        tabReselect(title: title, onReselect: onReselect)
-    }
-
-    func tabReselect(title: String, onReselect: @escaping () -> Void) -> some View {
         background { SearchTabReselect(title: title, onReselect: onReselect) }
-    }
-}
-
-enum PlaylistTabNavigation {
-    /// All detail pages are path entries. The home stays put.
-    enum Step {
-        case stay
-        case popPath
-    }
-
-    static func step(pathIsEmpty: Bool) -> Step {
-        if !pathIsEmpty { return .popPath }
-        return .stay
-    }
-
-    static func shouldReturnHome(pathIsEmpty: Bool) -> Bool {
-        step(pathIsEmpty: pathIsEmpty) != .stay
     }
 }
 

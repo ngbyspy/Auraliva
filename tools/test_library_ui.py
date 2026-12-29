@@ -12,6 +12,20 @@ def read(relative):
 
 
 class LibraryUITests(unittest.TestCase):
+    def test_home_is_first_and_playlists_open_from_the_library(self):
+        library = read('App/LibraryView.swift')
+        self.assertIn('var tab = AppTab.home', library)
+        for binding in (r'value: ', r'\.tag\('):
+            self.assertEqual(re.findall(binding + r'AppTab\.(\w+)', library), ['home', 'library', 'favorites', 'search'])
+        links = re.findall(r'libraryLink\(appText\("([^"]+)"\), icon: "[^"]+", route: \.(\w+)\)', library)
+        self.assertEqual(links[:2], [('歌单', 'playlists'), ('艺术家', 'artists')])
+        self.assertRegex(library, r'case \.playlists:\s+PlaylistHome\(')
+        self.assertNotIn('playlistPath', library)
+        self.assertIn('NavigationStack(path: $nav.favoritesPath)', library)
+        self.assertIn('page(library.favoriteTracks, title: appText("收藏"), kind: .favorites, showsBack: false)', library)
+        self.assertEqual(self.strings('en')['主页'], 'Home')
+        self.assertEqual(self.strings('zh-Hans')['主页'], '主页')
+
     def test_playlist_grid_and_list_both_zoom_from_the_cover(self):
         playlists = read('App/PlaylistBrowser.swift')
         grid = playlists.split('private var grid: some View {', 1)[1].split('private var list:', 1)[0]
