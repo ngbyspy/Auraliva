@@ -236,6 +236,29 @@ final class GlassScreenshots: XCTestCase {
         XCTAssertTrue(detail.staticTexts["Apologize"].waitForExistence(timeout: 5))
     }
 
+    func testSwipeStarLeavesFavoriteIntactAndMenuCanRemoveIt() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-screenshotMode", "-searchScreenshotLibrary"]
+        app.launchInChinese()
+        XCTAssertTrue(app.tabBars.buttons["收藏"].waitForExistence(timeout: 20))
+        app.tapTab(app.tabBars.buttons["收藏"])
+        let list = app.descendants(matching: .any)["collection-list"]
+        let song = list.staticTexts["Apologize"]
+        XCTAssertTrue(song.waitForExistence(timeout: 8))
+        let frame = song.frame
+        song.swipeRight()
+        let star = list.buttons["收藏"].firstMatch
+        XCTAssertTrue(star.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertTrue(star.isEnabled)
+        star.tap()
+        XCTAssertTrue(song.exists)
+        XCTAssertEqual(song.frame.midY, frame.midY, accuracy: 1)
+        list.buttons["更多操作"].firstMatch.tap()
+        app.buttons["取消收藏"].tap()
+        XCTAssertTrue(song.waitForNonExistence(timeout: 5))
+    }
+
     func testFavoritesSearchStaysWithinFavoritesAndShowsNoResults() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

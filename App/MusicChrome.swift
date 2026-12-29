@@ -420,6 +420,15 @@ struct SongContextRow: View, Equatable {
     var contextID = 0
     var handlers: SongHandlers
 
+    // Keep the swipe action available, independent of the song menu's favorite action.
+    static var starSwipeButton: some View {
+        Button {} label: {
+            Label(appText("设为收藏"), systemImage: "star")
+                .symbolVariant(.none)
+        }
+        .tint(MusicTheme.accent)
+    }
+
     static func == (lhs: SongContextRow, rhs: SongContextRow) -> Bool {
         lhs.track == rhs.track && lhs.root == rhs.root && lhs.current == rhs.current
             && lhs.playing == rhs.playing && lhs.indexLabel == rhs.indexLabel

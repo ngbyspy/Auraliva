@@ -12,6 +12,29 @@ def read(relative):
 
 
 class LibraryUITests(unittest.TestCase):
+    def test_standalone_stars_accept_taps_without_toggling_favorites(self):
+        for page in ('CollectionPage', 'LibraryView', 'NowPlayingView'):
+            source = read(f'App/{page}.swift')
+            with self.subTest(page=page):
+                self.assertIn('favorite: { library.toggleFavorite($0) }', source)
+                self.assertEqual(source.count('library.toggleFavorite('), 1)
+                if page == 'NowPlayingView':
+                    star = source.partition('private func titleBlock(compact:')[2].partition('Menu {')[0]
+                    self.assertNotIn('current.favorite', star)
+                    self.assertIn('Image(systemName: "star")', star)
+                    self.assertIn('Button {} label:', star)
+                    self.assertNotIn('.disabled(', star)
+                else:
+                    self.assertRegex(source, r'\.swipeActions\(edge: \.leading, allowsFullSwipe: false\) \{'
+                                             r'\s+SongContextRow.starSwipeButton\s+\}')
+        chrome = read('App/MusicChrome.swift')
+        star = chrome.partition('static var starSwipeButton: some View {')[2].partition('\n    }')[0]
+        self.assertIn('Button {} label:', star)
+        self.assertIn('systemImage: "star"', star)
+        self.assertNotIn('.disabled(', star)
+        self.assertNotIn('track.favorite', star)
+        self.assertIn('handlers.favorite(track)', chrome)
+
     def test_home_is_first_and_playlists_open_from_the_library(self):
         library = read('App/LibraryView.swift')
         self.assertIn('var tab = AppTab.home', library)

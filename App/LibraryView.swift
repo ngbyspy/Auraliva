@@ -558,10 +558,7 @@ private struct LibraryBrowser: View {
                                         Button("添加到歌单") { actions.addToPlaylist([track]) }.tint(MusicTheme.accent)
                                     }
                                     .swipeActions(edge: .leading, allowsFullSwipe: false) {
-                                        Button { library.toggleFavorite(track) } label: {
-                                            Label(track.favorite ? appText("取消收藏") : appText("设为收藏"), systemImage: "star")
-                                        }
-                                        .tint(MusicTheme.accent)
+                                        SongContextRow.starSwipeButton
                                     }
                                     // Apply List traits outside EquatableView and swipe actions.
                                     .listRowInsets(EdgeInsets())

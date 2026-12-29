@@ -198,6 +198,19 @@ class ProjectTests(unittest.TestCase):
             source = (ROOT / f'App/{path}.swift').read_text(encoding='utf8')
             self.assertNotRegex(source, 'PlayerMorph|FrontArtworkTarget|artworkInFlight|MiniCoverLayout')
 
+    def test_frontam_detaches_only_the_standalone_player_star(self):
+        name = 'player-star.patch'
+        self.assertEqual(ci.frontam.PATCHES.get(name), {'Sources/FrontAMPlayer/Shared/PlayerActions.swift'})
+        diff = (ci.frontam.CONFIG / name).read_text(encoding='utf8')
+        self.assertIn('if playerStyle {', diff)
+        self.assertIn('-            Button { actions.toggleFavorite(track) }', diff)
+        self.assertIn('-            ).preparingFeedback(actions.prepareFavoriteFeedback))', diff)
+        self.assertIn('+                Image(systemName: "star")', diff)
+        self.assertIn('+            Button {} label:', diff)
+        self.assertNotIn('.disabled(', diff)
+        self.assertNotIn('primary.append', diff)
+        self.assertNotRegex(diff, r'(?m)^\+.*(liked|actions\.)')
+
     def test_frontam_lossless_icon_patch(self):
         path = 'Sources/FrontAMPlayer/NowPlaying/NowPlayingAudioQuality.swift'
         self.assertEqual(ci.frontam.PATCHES['lossless-icon.patch'], {path})

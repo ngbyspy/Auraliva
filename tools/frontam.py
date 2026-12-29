@@ -51,6 +51,9 @@ PATCHES = {
         'Sources/FrontAMPlayer/NowPlaying/NowPlayingLyricsPage.swift',
         'Sources/FrontAMPlayer/NowPlaying/NowPlayingAirPlayButton.swift',
     },
+    'player-star.patch': {
+        'Sources/FrontAMPlayer/Shared/PlayerActions.swift',
+    },
     'quality-versions.patch': {
         'Sources/FrontAMPlayer/Shared/PlayerActions.swift',
         'Sources/FrontAMPlayer/NowPlaying/NowPlayingAudioQuality.swift',
