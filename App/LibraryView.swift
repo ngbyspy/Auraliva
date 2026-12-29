@@ -227,6 +227,7 @@ struct LibraryView: View {
     var tab = AppTab.home
     var homePath = NavigationPath()
     var libraryPath = NavigationPath()
+    var favoritesPath = NavigationPath()
     var searchPath = NavigationPath()
     var query = ""
     var artistQuery = ""
@@ -237,6 +238,7 @@ struct LibraryView: View {
         switch tab {
         case .home: homePath.append(route)
         case .library: libraryPath.append(route)
+        case .favorites: favoritesPath.append(route)
         case .search: searchPath.append(route)
         }
     }
@@ -354,6 +356,7 @@ private struct LibraryTabs: View {
         TabView(selection: $nav.tab) {
             Tab("主页", systemImage: "house.fill", value: AppTab.home) { browser(.home) }
             Tab(value: AppTab.library) { browser(.library) } label: { LibraryTabLabel() }
+            Tab("收藏", systemImage: "star.fill", value: AppTab.favorites) { browser(.favorites) }
             Tab(value: AppTab.search, role: .search) { browser(.search) }
         }
         .searchReselect(title: appText("搜索")) { nav.searchFieldFocused = true }
@@ -363,6 +366,7 @@ private struct LibraryTabs: View {
         TabView(selection: $nav.tab) {
             browser(.home).tabItem { Label("主页", systemImage: "house.fill") }.tag(AppTab.home)
             browser(.library).tabItem { LibraryTabLabel() }.tag(AppTab.library)
+            browser(.favorites).tabItem { Label("收藏", systemImage: "star.fill") }.tag(AppTab.favorites)
             browser(.search).tabItem { Label("搜索", systemImage: "magnifyingglass") }.tag(AppTab.search)
         }
         .searchReselect(title: appText("搜索")) { nav.searchFieldFocused = true }
@@ -424,6 +428,7 @@ private struct LibraryBrowser: View {
                     .navigationDestination(for: LibraryRoute.self) { route in destination(route) }
             }
         case .library: libraryStack
+        case .favorites: favoritesStack
         case .search: searchStack
         }
     }
@@ -434,6 +439,18 @@ private struct LibraryBrowser: View {
                 .navigationTitle("资料库")
                 .navigationBarTitleDisplayMode(.large)
                 .trailingGlass { libraryMore }
+                .navigationDestination(for: LibraryRoute.self) { route in destination(route) }
+                .navigationDestination(for: DetailZoomRoute.self) { detail in
+                    destination(detail.route)
+                        .modifier(DetailZoomDestination(id: detail, namespace: zoom))
+                }
+        }
+        .environment(\.detailZoomNamespace, zoom)
+    }
+
+    private var favoritesStack: some View {
+        NavigationStack(path: $nav.favoritesPath) {
+            page(library.favoriteTracks, title: appText("收藏"), kind: .favorites, showsBack: false)
                 .navigationDestination(for: LibraryRoute.self) { route in destination(route) }
                 .navigationDestination(for: DetailZoomRoute.self) { detail in
                     destination(detail.route)
@@ -854,7 +871,7 @@ enum LibraryRoute: Hashable {
 }
 
 enum AppTab: Hashable {
-    case home, library, search
+    case home, library, favorites, search
 }
 
 /// Search results grouped the way Music presents them: matching artists

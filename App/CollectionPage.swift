@@ -55,7 +55,7 @@ struct CollectionPage: View {
     var onAddSongs: (Playlist) -> Void = { _ in }
     var onDeletePlaylist: (Playlist) -> Void = { _ in }
 
-    enum Kind { case songs, album, artist, recent, search, playlist }
+    enum Kind { case songs, album, artist, recent, favorites, search, playlist }
 
     @AppStorage("librarySort") private var sortRaw = LibrarySort.title.rawValue
     @AppStorage("albumSort") private var albumSortRaw = LibrarySort.album.rawValue

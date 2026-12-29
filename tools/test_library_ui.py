@@ -16,12 +16,13 @@ class LibraryUITests(unittest.TestCase):
         library = read('App/LibraryView.swift')
         self.assertIn('var tab = AppTab.home', library)
         for binding in (r'value: ', r'\.tag\('):
-            self.assertEqual(re.findall(binding + r'AppTab\.(\w+)', library), ['home', 'library', 'search'])
+            self.assertEqual(re.findall(binding + r'AppTab\.(\w+)', library), ['home', 'library', 'favorites', 'search'])
         links = re.findall(r'libraryLink\(appText\("([^"]+)"\), icon: "[^"]+", route: \.(\w+)\)', library)
         self.assertEqual(links[:2], [('歌单', 'playlists'), ('艺术家', 'artists')])
         self.assertRegex(library, r'case \.playlists:\s+PlaylistHome\(')
         self.assertNotIn('playlistPath', library)
-        self.assertNotIn('favoritesPath', library)
+        self.assertIn('NavigationStack(path: $nav.favoritesPath)', library)
+        self.assertIn('page(library.favoriteTracks, title: appText("收藏"), kind: .favorites, showsBack: false)', library)
         self.assertEqual(self.strings('en')['主页'], 'Home')
         self.assertEqual(self.strings('zh-Hans')['主页'], '主页')
 

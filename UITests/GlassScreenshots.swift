@@ -64,14 +64,16 @@ final class GlassScreenshots: XCTestCase {
         let tabs = app.tabBars.buttons
         let home = tabs["主页"]
         let library = tabs["资料库"]
+        let favorites = tabs["收藏"]
         XCTAssertTrue(home.waitForExistence(timeout: 20))
         XCTAssertTrue(home.isSelected)
         XCTAssertTrue(library.exists)
+        XCTAssertTrue(favorites.exists)
         XCTAssertTrue(app.librarySearchTab.exists)
         XCTAssertLessThan(home.frame.midX, library.frame.midX)
-        XCTAssertLessThan(library.frame.midX, app.librarySearchTab.frame.midX)
+        XCTAssertLessThan(library.frame.midX, favorites.frame.midX)
+        XCTAssertLessThan(favorites.frame.midX, app.librarySearchTab.frame.midX)
         XCTAssertFalse(tabs["歌单"].exists)
-        XCTAssertFalse(tabs["收藏"].exists)
         XCTAssertFalse(app.descendants(matching: .any)["library-home"].exists)
 
         app.tapTab(library)
@@ -232,6 +234,28 @@ final class GlassScreenshots: XCTestCase {
         XCTAssertTrue(detail.staticTexts["本地歌单 · 6 首歌曲"].exists)
         pageSearch.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5))
         XCTAssertTrue(detail.staticTexts["Apologize"].waitForExistence(timeout: 5))
+    }
+
+    func testFavoritesSearchStaysWithinFavoritesAndShowsNoResults() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-screenshotMode", "-searchScreenshotLibrary"]
+        app.launchInChinese()
+        XCTAssertTrue(app.tabBars.buttons["收藏"].waitForExistence(timeout: 20))
+        app.tapTab(app.tabBars.buttons["收藏"])
+        let list = app.descendants(matching: .any)["collection-list"]
+        XCTAssertTrue(list.staticTexts["Apologize"].waitForExistence(timeout: 8))
+        save("favorites-search-at-rest")
+        list.swipeDown()
+        save("favorites-search-pulled-down")
+        let search = app.searchFields.firstMatch
+        app.tapSearchField(search, "Pulling down must reveal the favorites search field")
+        search.typeText("Stop")
+        XCTAssertTrue(list.descendants(matching: .any)["collection-search-empty"].waitForExistence(timeout: 5))
+        XCTAssertFalse(list.staticTexts["Stop and Stare"].exists)
+        XCTAssertFalse(list.staticTexts["Apologize"].exists)
+        search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
+        XCTAssertTrue(list.staticTexts["Apologize"].waitForExistence(timeout: 5))
     }
 
     func testRecentSearchStaysWithinRecentlyPlayedAndKeepsFavorite() throws {
@@ -833,7 +857,8 @@ final class GlassScreenshots: XCTestCase {
         app.launchArguments = ["-screenshotMode"]
         app.launchInChinese()
         _ = try readyMini(in: app)
-        for (tab, name) in [("资料库", "library-glass"), ("搜索", "search-glass"), ("主页", "home-glass")] {
+        for (tab, name) in [("资料库", "library-glass"), ("收藏", "favorites-glass"),
+                            ("搜索", "search-glass"), ("主页", "home-glass")] {
             let button = tab == "搜索" ? app.librarySearchTab : app.tabBars.buttons[tab]
             app.tapTab(button)
             let mini = try readyMini(in: app)

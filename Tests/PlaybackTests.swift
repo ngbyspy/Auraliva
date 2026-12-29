@@ -1094,6 +1094,9 @@ final class SearchResultsTests: XCTestCase {
         nav.tab = .library
         nav.open(.playlists)
         nav.libraryPath.append(DetailZoomRoute(route: .playlist(id), grid: .playlists))
+        nav.tab = .favorites
+        nav.open(.album("Album"))
+        XCTAssertEqual(nav.favoritesPath, NavigationPath([LibraryRoute.album("Album")]))
         nav.tab = .search
         nav.open(.playlist(id))
         XCTAssertEqual(nav.searchPath.count, 1)
@@ -1104,6 +1107,7 @@ final class SearchResultsTests: XCTestCase {
         nav.libraryPath.removeLast()
         XCTAssertTrue(nav.libraryPath.isEmpty)
         XCTAssertEqual(nav.homePath.count, 1)
+        XCTAssertEqual(nav.favoritesPath.count, 1)
         XCTAssertEqual(nav.searchPath.count, 1)
     }
 
