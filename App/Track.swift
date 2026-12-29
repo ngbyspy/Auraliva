@@ -12,6 +12,12 @@ struct Track: Identifiable, Codable, Equatable, Sendable {
     /// Parsed codec when the container is more specific than the extension:
     /// "alac", "atmos", "digitalPlus" or "digital".
     var codec: String? = nil
+    /// Normalized embedded ISRC. Quality versions of one recording are grouped
+    /// by this and other embedded tags, never by filename or folder.
+    var isrc: String? = nil
+    /// True when title and artist came from embedded tags. Fallback version
+    /// grouping may use them only in that case, not when guessed from a filename.
+    var hasEmbeddedSongIdentity = false
     var artists: [String]?
     var contentHash: String?
     var musicBrainzReleaseMBID: String?

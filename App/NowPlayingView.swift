@@ -277,8 +277,11 @@ struct NowPlayingView: View {
     @State private var parsedLyrics = ParsedLyrics(source: nil, lines: [])
     private var lyricLines: [LyricsLine] { parsedLyrics.lines(matching: current?.lyrics) }
     private var current: Track? { library.track(player.current?.id) }
+    /// The selected quality version may be a different file from the visible
+    /// library song; its codec and duration drive the badge, timer and info sheet.
+    private var active: Track? { player.currentAudio ?? current }
     private var duration: Double {
-        let duration = current?.duration ?? 0
+        let duration = active?.duration ?? 0
         return duration.isFinite && duration > 0 ? duration : 0
     }
 
@@ -511,7 +514,7 @@ struct NowPlayingView: View {
                             .buttonStyle(.plain)
                             // Beside the artist, not on its own row, so the title
                             // block keeps the height the artwork stage reserves.
-                            if !compact { qualityBadge(current) }
+                            if !compact, let active { qualityBadge(active) }
                         }
                     } else {
                         Text("选择一首歌曲").font(.title3).foregroundStyle(.white.opacity(0.6))
@@ -778,13 +781,39 @@ struct NowPlayingView: View {
         NavigationStack {
             List {
                 if let current {
-                    LabeledContent("标记", value: current.qualityBadge)
-                    LabeledContent("位深", value: current.bitDepth > 0 ? "\(current.bitDepth)-bit" : appText("未知"))
-                    LabeledContent("采样率", value: String(format: "%.1f kHz", current.sampleRate / 1000))
-                    LabeledContent("格式", value: current.formatName)
+                    let active = player.currentAudio ?? current
+                    let choices = library.versionChoices(for: current)
+                    LabeledContent("标记", value: active.qualityBadge)
+                    LabeledContent("位深", value: active.bitDepth > 0 ? "\(active.bitDepth)-bit" : appText("未知"))
+                    LabeledContent("采样率", value: String(format: "%.1f kHz", active.sampleRate / 1000))
+                    LabeledContent("格式", value: active.formatName)
                     LabeledContent("输出", value: player.output.isEmpty ? appText("未知") : player.output)
                     LabeledContent("播放路径", value: player.pathAssessment?.title ?? appText("未知"))
-                    LabeledContent("文件", value: current.relativePath ?? current.filename)
+                    LabeledContent("文件", value: active.relativePath ?? active.filename)
+                    if choices.count > 1 {
+                        Section("版本") {
+                            ForEach(choices) { choice in
+                                let selected = choice.quality.key == active.versionQuality.key
+                                Button {
+                                    player.switchVersion(to: choice.quality.key)
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(choice.track.versionDisplayTitle)
+                                            Text(choice.track.versionDisplayDetail)
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        Spacer(minLength: 0)
+                                        if selected { Image(systemName: "checkmark") }
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(selected ? .isSelected : [])
+                            }
+                        }
+                    }
                     Text(player.pathAssessment?.detail ?? appText("高音质本地播放，声音经过 iOS 系统混音。文件格式和输出采样率都不表示逐位还原。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)

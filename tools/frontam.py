@@ -47,6 +47,11 @@ PATCHES = {
         'Sources/FrontAMPlayer/NowPlaying/NowPlayingLyricsPage.swift',
         'Sources/FrontAMPlayer/NowPlaying/NowPlayingAirPlayButton.swift',
     },
+    'quality-versions.patch': {
+        'Sources/FrontAMPlayer/Shared/PlayerActions.swift',
+        'Sources/FrontAMPlayer/NowPlaying/NowPlayingAudioQuality.swift',
+        'Sources/FrontAMPlayer/NowPlaying/NowPlayingControls.swift',
+    },
     'artwork-close.patch': {
         PRIVATE + 'LNPopupController.mm',
         ANIMATORS + '_LNPopupTransitionCloseAnimator.h',

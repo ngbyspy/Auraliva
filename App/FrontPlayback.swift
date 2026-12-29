@@ -294,25 +294,35 @@ import UIKit
         },
         audioQuality: { [weak self] id in
             guard let self, let item = self.track(id) else { return nil }
-            if let dolby = item.dolbySpecification {
-                let detail = [dolby, self.store.pathAssessment?.detail]
-                    .compactMap { $0 }
-                    .filter { !$0.isEmpty }
-                    .joined(separator: "\n")
-                return PlayerAudioQuality(title: item.qualityBadge,
-                                          detail: detail, kind: .high)
+            let anchor = self.library.visibleTrack(for: item.id) ?? item
+            let isCurrent = self.store.current?.id == anchor.id
+            let active = isCurrent ? (self.store.currentAudio ?? anchor) : anchor
+            let path = isCurrent ? self.store.pathAssessment?.detail : nil
+            let versions = self.library.versionChoices(for: anchor).map { choice in
+                PlayerAudioQuality.Version(id: choice.quality.key,
+                                           title: choice.track.versionDisplayTitle,
+                                           detail: choice.track.versionDisplayDetail)
             }
-            if item.isLosslessSource {
-                let detail = [item.losslessSpecification, self.store.pathAssessment?.detail]
-                    .compactMap { $0 }
-                    .filter { !$0.isEmpty }
-                    .joined(separator: "\n")
-                return PlayerAudioQuality(title: item.qualityBadge,
-                                          detail: detail, kind: .lossless)
+            if let dolby = active.dolbySpecification {
+                let detail = [dolby, path].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+                return PlayerAudioQuality(title: active.qualityBadge, detail: detail, kind: .high,
+                                          versions: versions, currentVersionID: active.versionQuality.key)
             }
-            let format = (item.filename as NSString).pathExtension.uppercased()
-            return PlayerAudioQuality(title: format.isEmpty ? appText("本地文件") : item.formatName,
-                                      detail: self.store.pathAssessment?.detail, kind: .localFile)
+            if active.isLosslessSource {
+                let detail = [active.losslessSpecification, path]
+                    .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+                return PlayerAudioQuality(title: active.qualityBadge, detail: detail, kind: .lossless,
+                                          versions: versions, currentVersionID: active.versionQuality.key)
+            }
+            let format = (active.filename as NSString).pathExtension.uppercased()
+            let detail = path ?? ""
+            return PlayerAudioQuality(title: format.isEmpty ? appText("本地文件") : active.formatName,
+                                      detail: detail.isEmpty ? nil : detail, kind: .localFile,
+                                      versions: versions, currentVersionID: active.versionQuality.key)
+        },
+        selectAudioQualityVersion: { [weak self] id, versionID in
+            guard let self, let uuid = UUID(uuidString: id), self.store.current?.id == uuid else { return }
+            self.store.switchVersion(to: versionID)
         }
     )
 

@@ -84,7 +84,7 @@ struct PlaylistHome: View {
                         VStack(alignment: .leading, spacing: 8) {
                             artwork
                             Text(playlist.name).font(.subheadline.weight(.semibold)).lineLimit(1).foregroundStyle(.primary)
-                            Text(songCount(playlist.trackIDs.count)).font(.caption).foregroundStyle(.secondary)
+                            Text(songCount(library.tracks(for: playlist.trackIDs).count)).font(.caption).foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
@@ -93,7 +93,7 @@ struct PlaylistHome: View {
                     .accessibilityIdentifier("playlist-\(playlist.name)")
                     .modifier(ActionsContext(
                         sections: playlistGroups(playlist),
-                        preview: MediaPreview(title: playlist.name, subtitle: songCount(playlist.trackIDs.count), artwork: coverTrack(playlist), root: library.root)
+                        preview: MediaPreview(title: playlist.name, subtitle: songCount(library.tracks(for: playlist.trackIDs).count), artwork: coverTrack(playlist), root: library.root)
                     ))
                 }
             }
@@ -111,7 +111,7 @@ struct PlaylistHome: View {
                             PlaylistCover(playlist: playlist, library: library).frame(width: 56, height: 56)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(playlist.name).lineLimit(1).foregroundStyle(.primary)
-                                Text(songCount(playlist.trackIDs.count)).font(.subheadline).foregroundStyle(.secondary)
+                                Text(songCount(library.tracks(for: playlist.trackIDs).count)).font(.subheadline).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 4)
                         }
@@ -132,7 +132,7 @@ struct PlaylistHome: View {
                 }
                 .modifier(ActionsContext(
                     sections: playlistGroups(playlist),
-                    preview: MediaPreview(title: playlist.name, subtitle: songCount(playlist.trackIDs.count), artwork: coverTrack(playlist), root: library.root)
+                    preview: MediaPreview(title: playlist.name, subtitle: songCount(library.tracks(for: playlist.trackIDs).count), artwork: coverTrack(playlist), root: library.root)
                 ))
                 .alignmentGuide(.listRowSeparatorLeading) { dimensions in dimensions[.leading] + RowMetrics.leadingInset + 56 + 12 }
                 .listRowInsets(EdgeInsets())
@@ -275,7 +275,7 @@ struct AddToPlaylistSheet: View {
                                 PlaylistCover(playlist: playlist, library: library).frame(width: 44, height: 44)
                                 VStack(alignment: .leading) {
                                     Text(playlist.name).foregroundStyle(.primary)
-                                    Text(songCount(playlist.trackIDs.count)).font(.caption).foregroundStyle(.secondary)
+                                    Text(songCount(library.tracks(for: playlist.trackIDs).count)).font(.caption).foregroundStyle(.secondary)
                                 }
                             }
                         }
@@ -306,7 +306,7 @@ struct SongPickerSheet: View {
     @State private var selected: Set<UUID> = []
 
     private var candidates: [Track] {
-        let existing = Set(playlist.trackIDs)
+        let existing = Set(library.visibleTrackIDs(from: playlist.trackIDs))
         let search = LibrarySearchQuery(query)
         return library.tracks
             .filter { !existing.contains($0.id) && $0.matchesSearch(search) }

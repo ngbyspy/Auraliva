@@ -75,6 +75,42 @@ final class M4AAudioInfoTests: XCTestCase {
         XCTAssertEqual(try M4AAudioInfo.read(url), M4AAudioInfo.Codec.unknown)
     }
 
+    func testReadsISRCFromFreeformTag() throws {
+        let ilst = box("ilst", freeformISRC("JPP302300157"))
+        let meta = box("meta", concat([uint32(0), ilst]))
+        let data = concat([
+            box("ftyp", concat([Data("M4A ".utf8), Data(count: 4)])),
+            box("moov", box("udta", meta)),
+        ])
+        let url = try temporary(data)
+        defer { try? FileManager.default.removeItem(at: url) }
+        XCTAssertEqual(try M4AAudioInfo.readISRC(url), "JPP302300157")
+    }
+
+    func testUnrelatedFreeformTagIsNotISRC() throws {
+        let ilst = box("ilst", freeformTag("COMMENT", value: "JPP302300157"))
+        let meta = box("meta", concat([uint32(0), ilst]))
+        let data = concat([
+            box("ftyp", concat([Data("M4A ".utf8), Data(count: 4)])),
+            box("moov", box("udta", meta)),
+        ])
+        let url = try temporary(data)
+        defer { try? FileManager.default.removeItem(at: url) }
+        XCTAssertNil(try M4AAudioInfo.readISRC(url))
+    }
+
+    func testTrackISRCAndEmbeddedIdentitySurviveCodableRoundTrip() throws {
+        var track = Track(id: UUID(), filename: "song.m4a", title: "Song", artist: "Artist",
+                          album: "Album", duration: 1, sampleRate: 48_000, bitDepth: 0,
+                          codec: "atmos")
+        track.isrc = "JPP302300157"
+        track.hasEmbeddedSongIdentity = true
+        let data = try JSONEncoder().encode(track)
+        let decoded = try JSONDecoder().decode(Track.self, from: data)
+        XCTAssertEqual(decoded.isrc, "JPP302300157")
+        XCTAssertTrue(decoded.hasEmbeddedSongIdentity)
+    }
+
     func testTrackQualityLabelsUseALACFacts() {
         let alac = Track(id: UUID(), filename: "song.m4a", title: "Song", artist: "Artist",
                          album: "Album", duration: 1, sampleRate: 44_100, bitDepth: 16)
@@ -168,6 +204,17 @@ final class M4AAudioInfoTests: XCTestCase {
         data.append(contentsOf: type.utf8)
         data.append(payload)
         return data
+    }
+
+    private func freeformISRC(_ value: String) -> Data {
+        freeformTag("ISRC", value: value)
+    }
+
+    private func freeformTag(_ name: String, value: String) -> Data {
+        let mean = box("mean", concat([uint32(0), Data("com.apple.iTunes".utf8)]))
+        let tagName = box("name", concat([uint32(0), Data(name.utf8)]))
+        let data = box("data", concat([uint32(1), uint32(0), Data(value.utf8)]))
+        return box("----", concat([mean, tagName, data]))
     }
 
     private func concat(_ parts: [Data]) -> Data {

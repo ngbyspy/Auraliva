@@ -221,6 +221,25 @@ class ProjectTests(unittest.TestCase):
         setup = (ROOT / 'tools/frontam.py').read_text(encoding='utf8')
         self.assertIn("CONFIG / 'FrontAMMedia.xcassets'", setup)
 
+    def test_frontam_quality_versions_patch(self):
+        paths = {
+            'Sources/FrontAMPlayer/Shared/PlayerActions.swift',
+            'Sources/FrontAMPlayer/NowPlaying/NowPlayingAudioQuality.swift',
+            'Sources/FrontAMPlayer/NowPlaying/NowPlayingControls.swift',
+        }
+        self.assertEqual(ci.frontam.PATCHES['quality-versions.patch'], paths)
+        diff = (ci.frontam.CONFIG / 'quality-versions.patch').read_text(encoding='utf8')
+        for prefix in ('--- a/', '+++ b/'):
+            self.assertCountEqual([line[len(prefix):] for line in diff.splitlines()
+                                   if line.startswith(prefix)], paths)
+        for text in ('+    public struct Version:', '+    public var versions:',
+                     '+    public func selectAudioQualityVersion', 'selectVersion:',
+                     '+                        ForEach(qualityVersions)'):
+            self.assertIn(text, diff)
+        for path in ('en', 'zh-Hans'):
+            strings = (ROOT / f'App/{path}.lproj/Localizable.strings').read_text(encoding='utf8')
+            self.assertIn('"版本" = ', strings)
+
     def test_front_lyrics_use_melisma_formats(self):
         source = (ROOT / 'App/FrontLyrics.swift').read_text(encoding='utf8')
         self.assertIn('import MelismaFormats', source)

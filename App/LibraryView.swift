@@ -556,7 +556,7 @@ private struct LibraryBrowser: View {
                                             .frame(width: 48, height: 48)
                                         VStack(alignment: .leading, spacing: 4) {
                                             Text(playlist.name).foregroundStyle(.primary)
-                                            Text(songCount(playlist.trackIDs.count))
+                                            Text(songCount(library.tracks(for: playlist.trackIDs).count))
                                                 .font(.subheadline).foregroundStyle(.secondary)
                                         }
                                         Spacer(minLength: 0)
