@@ -1,3 +1,7 @@
+## 0.5.2（正式版编号更正）
+
+正式版 0.5.2 对应 [2026-12-29 的 standard 构建 52520474808](https://github.com/ngbyspy/Auraliva/actions/runs/52520474808) 和[源码 716b89d](https://github.com/ngbyspy/Auraliva/tree/716b89dfa43d1b2dd24e7dfedc661071f037bab7)。该次打包时工程仍标为 0.5.1。原有 0.5.1 发布记录保留，下一正式版为 0.5.3。
+
 ## 0.5.1（2026-12-28 发布）
 
 已在 [README](README.md#鸣谢) 中鸣谢 LosslessPlayer 和 FrontAM，并记录[架构方向与接入计划](docs/auraliva-phase-one.md#架构方向与接入计划)、[窄窗转场验证方案](docs/auraliva-frontam-architecture.md)和[播放接口对照表](docs/frontam-player-contract.md)。

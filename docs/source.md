@@ -24,6 +24,12 @@
 
 ## 历史 IPA
 
+### 正式版 0.5.2
+
+[正式版构建 52520474808](https://github.com/ngbyspy/Auraliva/actions/runs/52520474808)（`standard`）对应 [716b89d](https://github.com/ngbyspy/Auraliva/tree/716b89dfa43d1b2dd24e7dfedc661071f037bab7)。可通过 Git 标签 `auraliva-v0.5.2` 查找该版源码。当时构建分支名为 `build/auraliva-0.5.1`，工程的 `MARKETING_VERSION` 仍为 `0.5.1`。此编号更正仅适用于这一次正式版构建。同一提交的 Dev Build 20 使用独立的应用标识。
+
+### 0.5.1 之前的构建
+
 下表按构建任务记录列出 0.5.1 之前的 IPA。0.4.0 首包未接入 FrontAM。0.5.0 Dev 3 使用 FrontAM 播放器和 MelismaControls，从 Dev 4 起增加弹出层和 LN 依赖，均可使用上表的固定源码与许可。各版的本地修改以表中对应提交为准。任务产物到期后仍可按提交号获取源码。
 
 | 构建任务 | 源码提交 |
