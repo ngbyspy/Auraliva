@@ -54,6 +54,11 @@ PATCHES = {
     'player-star.patch': {
         'Sources/FrontAMPlayer/Shared/PlayerActions.swift',
     },
+    'pin-menu.patch': {
+        'Sources/FrontAMPlayer/Shared/PlayerActions.swift',
+        'Sources/FrontAMCore/LibraryToast.swift',
+        'Sources/FrontAMCore/ArtworkView.swift',
+    },
     'quality-versions.patch': {
         'Sources/FrontAMPlayer/Shared/PlayerActions.swift',
         'Sources/FrontAMPlayer/NowPlaying/NowPlayingAudioQuality.swift',

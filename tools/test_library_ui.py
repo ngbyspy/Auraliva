@@ -45,9 +45,30 @@ class LibraryUITests(unittest.TestCase):
         self.assertRegex(library, r'case \.playlists:\s+PlaylistHome\(')
         self.assertNotIn('playlistPath', library)
         self.assertIn('NavigationStack(path: $nav.favoritesPath)', library)
-        self.assertIn('page(library.favoriteTracks, title: appText("收藏"), kind: .favorites, showsBack: false)', library)
+        self.assertIn('page(library.favoriteTracks, title: appText("置顶项"), kind: .favorites, showsBack: false)', library)
         self.assertEqual(self.strings('en')['主页'], 'Home')
         self.assertEqual(self.strings('zh-Hans')['主页'], '主页')
+
+    def test_pin_labels_and_symbols_are_separate_from_the_three_stars(self):
+        library = read('App/LibraryView.swift')
+        self.assertIn('Tab("置顶项", systemImage: "pin.fill", value: AppTab.favorites)', library)
+        self.assertIn('Label("置顶项", systemImage: "pin.fill") }.tag(AppTab.favorites)', library)
+        for lang, labels in [('zh-Hans', ['置顶', '置顶', '取消置顶', '收藏', '喜欢']),
+                             ('en', ['Pins', 'Pin', 'Unpin', 'Favorite', 'Favorite'])]:
+            strings = self.strings(lang)
+            self.assertEqual([strings[key] for key in ('置顶项', '置顶', '取消置顶', '设为收藏', '喜欢')], labels)
+            self.assertEqual({key for key, text in strings.items() if re.search('收藏|喜欢|喜爱|Favorite', text)},
+                             {'喜欢', '设为收藏'})
+        chrome = read('App/MusicChrome.swift')
+        self.assertIn('favorite ? appText("取消置顶") : appText("置顶")', chrome)
+        self.assertIn('favorite ? "pin.slash" : "pin"', chrome)
+        self.assertIn('Label(appText("设为收藏"), systemImage: "star")', chrome)
+        self.assertIn('.accessibilityLabel(appText("设为收藏"))', read('App/NowPlayingView.swift'))
+        self.assertIn('+            .accessibilityLabel(playerText("喜欢"))', read('Integration/FrontAM/player-star.patch'))
+        menu = read('Integration/FrontAM/pin-menu.patch')
+        self.assertIn('title: liked ? playerText("取消置顶") : playerText("置顶"), '
+                      'systemImage: liked ? "pin.slash" : "pin") { actions.toggleFavorite(track) }', menu)
+        self.assertNotRegex(menu, r'(?m)^\+.*"star')
 
     def test_playlist_grid_and_list_both_zoom_from_the_cover(self):
         playlists = read('App/PlaylistBrowser.swift')

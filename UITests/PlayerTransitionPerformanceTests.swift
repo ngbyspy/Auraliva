@@ -129,7 +129,7 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
             XCTAssertEqual(star.frame.midY, frame.midY, accuracy: 1)
             close.tap()
             XCTAssertTrue(close.waitForNonExistence(timeout: 5))
-            app.tapTab(app.tabBars.buttons["收藏"])
+            app.tapTab(app.tabBars.buttons["置顶"])
             let list = app.descendants(matching: .any)["collection-list"]
             XCTAssertTrue(list.staticTexts["Apologize"].waitForExistence(timeout: 5))
             app.terminate()

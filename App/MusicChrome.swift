@@ -33,12 +33,13 @@ struct SongMenuModel: Equatable {
     var hasLyrics: Bool
     var inPlaylist = false
 
-    var favoriteTitle: String { favorite ? appText("取消收藏") : appText("设为收藏") }
+    var pinTitle: String { favorite ? appText("取消置顶") : appText("置顶") }
+    var pinSymbol: String { favorite ? "pin.slash" : "pin" }
     var includesLyrics: Bool { hasLyrics }
     var includesPlaylistExtras: Bool { inPlaylist }
 
     static var baseTitles: [String] { [
-        appText("设为收藏"), appText("添加到歌单"), appText("下一首播放"), appText("稍后播放"),
+        appText("置顶"), appText("添加到歌单"), appText("下一首播放"), appText("稍后播放"),
         appText("前往专辑"), appText("前往艺术家"), appText("查看完整歌词"), appText("从资料库中删除")
     ] }
 }
@@ -88,7 +89,7 @@ enum SongMenuCatalog {
         }
         var groups = [
             MenuGroup(id: "favorite", entries: [
-                MenuAction(id: "favorite", title: model.favoriteTitle, symbol: track.favorite ? "star.fill" : "star") { handlers.favorite(track) }
+                MenuAction(id: "favorite", title: model.pinTitle, symbol: model.pinSymbol) { handlers.favorite(track) }
             ]),
             MenuGroup(id: "playlist", entries: [
                 MenuAction(id: "add-playlist", title: appText("添加到歌单"), symbol: "text.badge.plus") { handlers.playlist(track) }

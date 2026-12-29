@@ -181,17 +181,20 @@ final class PlaybackQueueTests: XCTestCase {
 
     func testSongMenuUsesLibraryLabelsAndHidesMissingLyrics() {
         var track = Track(id: UUID(), filename: "a.wav", title: "A", artist: "X", album: "Y", duration: 1, sampleRate: 44100, bitDepth: 16)
-        let plain = SongMenuCatalog.groups(for: track, handlers: .ignore).flatMap(\.entries).map(\.title)
-        XCTAssertEqual(plain, ["收藏", "添加到歌单", "下一首播放", "稍后播放", "前往专辑", "前往艺术家", "从资料库中删除"])
+        let entries = SongMenuCatalog.groups(for: track, handlers: .ignore).flatMap(\.entries)
+        let plain = entries.map(\.title)
+        XCTAssertEqual(plain, ["置顶", "添加到歌单", "下一首播放", "稍后播放", "前往专辑", "前往艺术家", "从资料库中删除"])
+        XCTAssertEqual(entries.first?.symbol, "pin")
         XCTAssertFalse(plain.contains("查看完整歌词"))
         track.lyrics = "  hello  "
         track.favorite = true
         var handlers = SongHandlers.ignore
         handlers.setCover = { _ in }
         handlers.removeFromPlaylist = { _ in }
-        let loved = SongMenuCatalog.groups(for: track, handlers: handlers).flatMap(\.entries).map(\.title)
-        XCTAssertEqual(loved, ["取消收藏", "添加到歌单", "下一首播放", "稍后播放", "前往专辑", "前往艺术家", "查看完整歌词", "设为歌单封面", "从歌单中移除", "从资料库中删除"])
-        XCTAssertEqual(SongMenuModel.baseTitles.first, "收藏")
+        let pinned = SongMenuCatalog.groups(for: track, handlers: handlers).flatMap(\.entries)
+        XCTAssertEqual(pinned.map(\.title), ["取消置顶", "添加到歌单", "下一首播放", "稍后播放", "前往专辑", "前往艺术家", "查看完整歌词", "设为歌单封面", "从歌单中移除", "从资料库中删除"])
+        XCTAssertEqual(pinned.first?.symbol, "pin.slash")
+        XCTAssertEqual(SongMenuModel.baseTitles.first, "置顶")
         XCTAssertEqual(SongMenuModel.baseTitles.last, "从资料库中删除")
     }
 

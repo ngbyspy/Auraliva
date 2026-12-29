@@ -24,7 +24,7 @@
 "专辑艺术家" = "Album Artist";
 "专辑顺序" = "Album Order";
 "主页" = "Home";
-"从喜欢歌曲移除" = "Remove from Favorites";
+"从喜欢歌曲移除" = "Unpin";
 "从文件夹创建歌单" = "Create Playlists from Folders";
 "从文件选择" = "Choose File";
 "从歌单中移除" = "Remove from Playlist";
@@ -89,10 +89,10 @@
 "历史记录" = "History";
 "取消" = "Cancel";
 "取消全选" = "Deselect All";
-"取消喜欢" = "Undo Favorite";
+"取消喜欢" = "Unpin";
 "取消扫描" = "Cancel Scan";
 "取消授权并移除资料库条目" = "Revoke Access and Remove from Library";
-"取消收藏" = "Undo Favorite";
+"取消置顶" = "Unpin";
 "只从资料库和歌单里去掉。不会删除磁盘上的文件。" = "Only library and playlist entries will be removed. Files on disk are kept.";
 "只从资料库和歌单里去掉，不会删除原文件。文件回到原路径后，重新扫描会再加入。" = "Removes songs from your library and playlists. Original files are kept. Rescan after restoring files to their original paths to add them again.";
 "只清除授权和资料库索引，不会删除原文件。" = "Only folder access and library entries will be removed. Original files are kept.";
@@ -120,10 +120,8 @@
 "将移除这 %@ 首。其中 %@ 首会删除 App 内的副本，其余只移除索引，原文件都会保留。" = "Auraliva will remove %@ songs and delete %@ app copies. Original files are kept.";
 "展开播放器" = "Open Now Playing";
 "已关闭" = "Off";
-"已取消喜爱" = "Removed from Favorites";
 "已取消扫描，资料库保持不变" = "Scan canceled. Your library hasn’t changed.";
 "已取消置顶" = "Unpinned";
-"已喜爱" = "Favorited";
 "已在本地" = "Downloaded";
 "已将%lld首歌曲添加到%lld个播放列表" = "Added %lld to %lld playlists";
 "已展开" = "Expanded";
@@ -173,7 +171,6 @@
 "播放相似歌曲" = "Play Similar Songs";
 "播放路径" = "Audio Path";
 "播放进度" = "Playback Position";
-"收藏" = "Favorites";
 "收起播放器" = "Minimize Player";
 "数字音量低于 100% 会缩放每一个采样；改用输出设备的硬件音量才能保持原始采样。" = "Digital volume below 100% scales each sample. Use the output device’s hardware volume to preserve the original samples.";
 "文件" = "File";
@@ -273,7 +270,7 @@
 "源文件无损并以原始采样率送往系统输出；该输出设备本身不提供逐位还原的保证。" = "The system receives lossless audio at its original sample rate. The output device may still change the samples.";
 "源文件本身是有损格式，播放链路无法还原已丢失的信息。" = "The source file uses lossy compression. Playback cannot restore the missing information.";
 "现有歌单" = "Existing Playlists";
-"确定要从喜欢歌曲中移除这首歌吗？" = "Remove this song from Favorites?";
+"确定要从喜欢歌曲中移除这首歌吗？" = "Unpin this song?";
 "确定要从该播放列表中移除这首歌吗？" = "Remove this song from this playlist?";
 "确认并应用到资料库" = "Apply Changes to Library";
 "确认改动（仅此曲目）" = "Review Changes for This Song";
@@ -298,6 +295,8 @@
 "网易云音乐" = "NetEase Cloud Music";
 "网络问题" = "Network Error";
 "网络问题：连不上 %@，请稍后重试。" = "Couldn’t connect to %@. Try again later.";
+"置顶" = "Pin";
+"置顶项" = "Pins";
 "自动补全专辑与封面" = "Automatically Find Albums and Artwork";
 "艺人" = "Artist";
 "艺术家" = "Artists";

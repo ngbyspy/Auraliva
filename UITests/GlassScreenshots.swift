@@ -64,7 +64,7 @@ final class GlassScreenshots: XCTestCase {
         let tabs = app.tabBars.buttons
         let home = tabs["主页"]
         let library = tabs["资料库"]
-        let favorites = tabs["收藏"]
+        let favorites = tabs["置顶"]
         XCTAssertTrue(home.waitForExistence(timeout: 20))
         XCTAssertTrue(home.isSelected)
         XCTAssertTrue(library.exists)
@@ -241,8 +241,8 @@ final class GlassScreenshots: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode", "-searchScreenshotLibrary"]
         app.launchInChinese()
-        XCTAssertTrue(app.tabBars.buttons["收藏"].waitForExistence(timeout: 20))
-        app.tapTab(app.tabBars.buttons["收藏"])
+        XCTAssertTrue(app.tabBars.buttons["置顶"].waitForExistence(timeout: 20))
+        app.tapTab(app.tabBars.buttons["置顶"])
         let list = app.descendants(matching: .any)["collection-list"]
         let song = list.staticTexts["Apologize"]
         XCTAssertTrue(song.waitForExistence(timeout: 8))
@@ -255,7 +255,7 @@ final class GlassScreenshots: XCTestCase {
         XCTAssertTrue(song.exists)
         XCTAssertEqual(song.frame.midY, frame.midY, accuracy: 1)
         list.buttons["更多操作"].firstMatch.tap()
-        app.buttons["取消收藏"].tap()
+        app.buttons["取消置顶"].tap()
         XCTAssertTrue(song.waitForNonExistence(timeout: 5))
     }
 
@@ -264,8 +264,8 @@ final class GlassScreenshots: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode", "-searchScreenshotLibrary"]
         app.launchInChinese()
-        XCTAssertTrue(app.tabBars.buttons["收藏"].waitForExistence(timeout: 20))
-        app.tapTab(app.tabBars.buttons["收藏"])
+        XCTAssertTrue(app.tabBars.buttons["置顶"].waitForExistence(timeout: 20))
+        app.tapTab(app.tabBars.buttons["置顶"])
         let list = app.descendants(matching: .any)["collection-list"]
         XCTAssertTrue(list.staticTexts["Apologize"].waitForExistence(timeout: 8))
         save("favorites-search-at-rest")
@@ -302,7 +302,7 @@ final class GlassScreenshots: XCTestCase {
         search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
         XCTAssertTrue(list.staticTexts["Apologize"].waitForExistence(timeout: 5))
         list.buttons["更多操作"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["取消收藏"].exists)
+        XCTAssertTrue(app.buttons["取消置顶"].exists)
     }
 
     func testSongRowsIdentifyTracksWithLyricsWithoutOpeningThem() throws {
@@ -880,7 +880,7 @@ final class GlassScreenshots: XCTestCase {
         app.launchArguments = ["-screenshotMode"]
         app.launchInChinese()
         _ = try readyMini(in: app)
-        for (tab, name) in [("资料库", "library-glass"), ("收藏", "favorites-glass"),
+        for (tab, name) in [("资料库", "library-glass"), ("置顶", "favorites-glass"),
                             ("搜索", "search-glass"), ("主页", "home-glass")] {
             let button = tab == "搜索" ? app.librarySearchTab : app.tabBars.buttons[tab]
             app.tapTab(button)

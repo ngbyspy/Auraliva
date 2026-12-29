@@ -4,7 +4,8 @@
 
 - FrontAMPlayerPopup 提供迷你栏、点击和交互式下拉。FullScreenPlayerView 与它共用同一窗口的 PlayerState，FrontAMPopupArtworkTransition 负责封面衔接。Auraliva 提供标签栏、本地播放、歌词、封面缓存和资料库操作。
 - language.patch 让播放器、队列、菜单与迷你栏读取应用的中英文资源。SwiftUI 使用所选语言的 locale，UIKit 和包内格式化文字按同一偏好读取对应的 lproj。
-- player-star.patch 将播放页独立星标的点击操作留空，移除对收藏状态的读取和收藏触感反馈，保留原有按压样式。封面、歌词和队列共用该按钮。「更多」中的「喜欢」和「取消喜欢」仍读写歌曲收藏状态。
+- player-star.patch 将播放页独立星标的点击操作留空，移除对收藏状态的读取和收藏触感反馈，保留原有按压样式。封面、歌词和队列共用该按钮。
+- pin-menu.patch 把歌曲菜单改为「置顶」和「取消置顶」，沿用 FrontAM 0.4.10 的 CollectionMenu 和 LibraryToast 使用的系统图钉符号。同步调整提示和默认图形。沿用原来的歌曲标记，独立星标不参与置顶。
 - player.patch 只调整三种行为，涉及四个源文件。独立的点词回调保留暂停时点歌词续播，进度条跳转仍保留暂停。停用 CoreBluetooth 耳机型号查询，保留系统路由显示。隐藏两套队列布局里不支持的 AutoMix 和心动模式。
 - lyrics-header.patch 在歌词顶栏按实际布局测量触摸区域，让既有下拉手势在该区域优先于普通控件手势。向切歌手势提供单栏及分栏下的封面、标题位置，保留原有点按动作。
 - Dev 9.2 沿用 NeoMusic 的选曲顺序和按索引取曲方式，在 Auraliva 的 FrontPlayback 和 PlayerStore 中适配本地引擎。FrontAM 确认横滑后，先更新当前索引，再处理音频加载。待播列表按需读取，淡出期间沿用目标曲，加载失败或取消时恢复已加载的曲目。
@@ -20,7 +21,7 @@
 
 ## Build 10 起搜索栏
 
-NeoMusic 0.3.4 的 LibraryDetailNavigation 使用 FrontAMNavigationStack 和 FrontAMNavigationChrome，锁定版本同为 FrontAM 0.4.10。开启「使用新版搜索栏」后，Auraliva 的 LibrarySearchBar 直接调用该版本的 librarySearchable。按 LibraryListPages、PlaylistsPage 和 PlaylistDetailView 的调用方式，歌曲页固定使用 stacked，艺术家、专辑和歌单索引只在常规宽度使用 stacked，详情页沿用系统位置。Auraliva 原本支持搜索的专辑详情、最近播放和收藏也保留入口。筛选范围、匹配、编辑和播放行为仍由本地页面负责。0.5.1 起正式版和 Dev 都默认开启，可在设置中关闭。
+NeoMusic 0.3.4 的 LibraryDetailNavigation 使用 FrontAMNavigationStack 和 FrontAMNavigationChrome，锁定版本同为 FrontAM 0.4.10。开启「使用新版搜索栏」后，Auraliva 的 LibrarySearchBar 直接调用该版本的 librarySearchable。按 LibraryListPages、PlaylistsPage 和 PlaylistDetailView 的调用方式，歌曲页固定使用 stacked，艺术家、专辑和歌单索引只在常规宽度使用 stacked，详情页沿用系统位置。Auraliva 原本支持搜索的专辑详情、最近播放和置顶也保留入口。筛选范围、匹配、编辑和播放行为仍由本地页面负责。0.5.1 起正式版和 Dev 都默认开启，可在设置中关闭。
 
 search-host.patch 为现有 SwiftUI NavigationStack 提供只绑定搜索的入口，并且只移除当前页面自己的搜索控制器。原有导航标题、工具栏、缩放转场和底栏搜索页不交给 FrontAM。添加歌曲沿用 FrontAMPages/Library/AddPlaylistMusicView.swift 的常显搜索栏。打包工具直接提取该文件的 navigationBarBehavior 和 NavigationBarBehaviorBridge，仅将扩展公开给宿主。
 
