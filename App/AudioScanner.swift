@@ -205,12 +205,13 @@ actor AudioScanner {
         let m4a: M4AAudioInfo.Codec?
         var m4aISRC: String?
         if url.pathExtension.lowercased() == "m4a" {
-            do { m4a = try M4AAudioInfo.read(url) }
+            do {
+                let metadata = try M4AAudioInfo.readMetadata(url)
+                m4a = metadata.codec
+                m4aISRC = metadata.isrc
+            }
             catch is CancellationError { throw CancellationError() }
             catch { m4a = nil }
-            do { m4aISRC = try M4AAudioInfo.readISRC(url) }
-            catch is CancellationError { throw CancellationError() }
-            catch { m4aISRC = nil }
         } else {
             m4a = nil
         }

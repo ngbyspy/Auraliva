@@ -118,7 +118,7 @@ struct Track: Identifiable, Codable, Equatable, Sendable {
 
     /// Codec and sample rate for a Dolby source's quality popup.
     var dolbySpecification: String? {
-        let rate = sampleRate > 0 ? String(format: "%.1f kHz", sampleRate / 1000) : appText("未知")
+        var rate: String { sampleRate > 0 ? String(format: "%.1f kHz", sampleRate / 1000) : appText("未知") }
         switch codec ?? "" {
         case "atmos": return "Dolby Atmos · E-AC-3 · \(rate)"
         case "digitalPlus": return "Dolby Digital Plus · E-AC-3 · \(rate)"

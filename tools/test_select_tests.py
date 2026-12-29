@@ -32,12 +32,25 @@ class SelectionTests(unittest.TestCase):
         self.assertFalse(result["screenshots"])
         self.assertEqual(result["only_testing"], ["-only-testing:AuralivaTests/TrackVersionTests"])
         for path in ("App/LibraryStore.swift", "App/PlayerStore.swift", "App/Track.swift",
-                     "App/LibraryCatalog.swift", "App/FrontPlayback.swift"):
+                     "App/LibraryCatalog.swift", "App/FrontPlayback.swift", "App/ReleaseMatching.swift",
+                     "App/PlaylistBrowser.swift", "App/LibraryView.swift", "App/CollectionPage.swift"):
             with self.subTest(path=path):
                 self.assertIn("-only-testing:AuralivaTests/TrackVersionTests",
                               select_tests([path])["only_testing"])
         self.assertEqual(select_tests(["Tests/TrackVersionTests.swift"])["only_testing"],
                          ["-only-testing:AuralivaTests/TrackVersionTests"])
+
+    def test_quality_version_performance_coverage(self):
+        for path, classes in {
+            "App/ReleaseMatching.swift": ("MusicBrainzTests", "LibraryIndexAndPersistenceTests", "SearchResultsTests"),
+            "App/PlayerStore.swift": ("MiniAccessoryStabilityTests", "GaplessPlaybackTests"),
+            "App/PlaylistBrowser.swift": ("PlaylistManagementTests", "LibraryCatalogTests"),
+        }.items():
+            with self.subTest(path=path):
+                result = select_tests([path])
+                self.assertFalse(result["full"])
+                for name in classes:
+                    self.assertIn(f"-only-testing:AuralivaTests/{name}", result["only_testing"])
 
     def test_m4a_audio_info_mapping(self):
         result = select_tests(["App/M4AAudioInfo.swift"])

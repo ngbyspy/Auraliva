@@ -154,10 +154,16 @@ final class LibraryIndexAndPersistenceTests: XCTestCase {
     func testIndexResolvesIDsInOrderAndSkipsUnknown() async throws {
         let base = tempRoot()
         defer { try? FileManager.default.removeItem(at: base) }
-        let library = LibraryStore(root: base.appendingPathComponent("Index"))
+        var builds = 0
+        let library = LibraryStore(root: base.appendingPathComponent("Index"), makeVersionIndex: { tracks in
+            builds += 1
+            return TrackVersionIndex(tracks: tracks)
+        })
+        let initialBuilds = builds
         let source = base.appendingPathComponent("song.wav")
         try writeWAV(to: source)
         await library.importFiles([source])
+        XCTAssertEqual(builds, initialBuilds + 1)
         let track = try XCTUnwrap(library.tracks.first)
         XCTAssertEqual(library.track(track.id)?.id, track.id)
         XCTAssertNil(library.track(nil))
@@ -166,6 +172,7 @@ final class LibraryIndexAndPersistenceTests: XCTestCase {
         XCTAssertEqual(library.trackByID.count, 1)
         // The index follows mutations: removing the track must not leave a stale entry.
         library.remove(track)
+        XCTAssertEqual(builds, initialBuilds + 2)
         XCTAssertNil(library.track(track.id))
         XCTAssertTrue(library.trackByID.isEmpty)
     }

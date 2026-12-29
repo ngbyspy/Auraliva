@@ -57,34 +57,70 @@ enum M4AAudioInfo {
         mutating func skip(_ count: Int) -> Bool { read(count) != nil }
     }
 
-    /// `.other` means the sample description parsed but contains no ALAC or
-    /// Dolby entry. `.unknown` means the container could not be inspected;
-    /// callers should keep their previous metadata instead of guessing.
-    static func read(_ url: URL) throws -> Codec {
-        guard url.pathExtension.lowercased() == "m4a" else { return .other }
-        let file = try FileHandle(forReadingFrom: url)
-        defer { try? file.close() }
-        let fileEnd = try file.seekToEnd()
-        var offset: UInt64 = 0
-        var count = 0
-        while offset < fileEnd {
+    private final class Reader {
+        private let handle: FileHandle
+        private let onRead: ((Int) -> Void)?
+        private var position: UInt64?
+
+        init(handle: FileHandle, onRead: ((Int) -> Void)?) {
+            self.handle = handle
+            self.onRead = onRead
+        }
+
+        func read(at offset: UInt64, count: Int) throws -> Data? {
             try Task.checkCancellation()
-            guard let box = try readBox(file, at: offset, limit: fileEnd) else { return .unknown }
-            count += 1
-            guard count <= 128 else { return .unknown }
-            if box.type == "moov" {
+            // Adjacent headers and their payloads are already at the cursor.
+            // After an incomplete or throwing read, force a seek on the next attempt.
+            let needsSeek = position != offset
+            position = nil
+            if needsSeek { try handle.seek(toOffset: offset) }
+            onRead?(count)
+            guard let data = try handle.read(upToCount: count), data.count == count else { return nil }
+            position = offset + UInt64(count)
+            return data
+        }
+    }
+
+    static func read(_ url: URL) throws -> Codec {
+        try readMetadata(url).codec
+    }
+
+    static func readISRC(_ url: URL) throws -> String? {
+        try readMetadata(url).isrc
+    }
+
+    /// Share the file and the movie location, but keep the two results independent.
+    /// The optional observer counts logical byte requests for scanner tests.
+    static func readMetadata(_ url: URL, onRead: ((Int) -> Void)? = nil) throws -> (codec: Codec, isrc: String?) {
+        guard url.pathExtension.lowercased() == "m4a" else { return (.other, nil) }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let fileEnd = try handle.seekToEnd()
+        let file = Reader(handle: handle, onRead: onRead)
+        var offset: UInt64 = 0
+        for _ in 0..<128 {
+            guard let box = try readBox(file, at: offset, limit: fileEnd) else { break }
+            offset = box.end
+            guard box.type == "moov" else { continue }
+            let codec: Codec
+            do {
                 var sawDescription = false
                 let result = try findCodec(file, start: box.contentStart, end: box.end,
                                            depth: 0, sawDescription: &sawDescription)
-                if let result { return result }
-                return sawDescription ? .other : .unknown
-            }
-            offset = box.end
+                codec = result ?? (sawDescription ? .other : .unknown)
+            } catch is CancellationError { throw CancellationError() }
+            catch { codec = .unknown }
+            do {
+                var remaining = 4096
+                let isrc = try findISRC(file, start: box.contentStart, end: box.end, depth: 0, remaining: &remaining)
+                return (codec, isrc)
+            } catch is CancellationError { throw CancellationError() }
+            catch { return (codec, nil) }
         }
-        return .unknown
+        return (.unknown, nil)
     }
 
-    private static func findCodec(_ file: FileHandle, start: UInt64, end: UInt64,
+    private static func findCodec(_ file: Reader, start: UInt64, end: UInt64,
                                   depth: Int, sawDescription: inout Bool) throws -> Codec? {
         guard depth <= 8 else { return nil }
         var offset = start
@@ -111,11 +147,10 @@ enum M4AAudioInfo {
         return nil
     }
 
-    private static func sampleDescription(_ file: FileHandle, _ box: Box) throws -> Codec? {
+    private static func sampleDescription(_ file: Reader, _ box: Box) throws -> Codec? {
         let length = box.end - box.contentStart
         guard length >= 8, length <= 1_048_576 else { return nil }
-        try file.seek(toOffset: box.contentStart)
-        guard let data = try file.read(upToCount: Int(length)), data.count == Int(length) else { return nil }
+        guard let data = try file.read(at: box.contentStart, count: Int(length)) else { return nil }
         let entries = Int(uint32(data, 4))
         var offset = 8
         for _ in 0..<min(entries, 16) {
@@ -248,16 +283,15 @@ enum M4AAudioInfo {
         return ALAC(bitDepth: bitDepth, sampleRate: sampleRate, channels: channels)
     }
 
-    private static func readBox(_ file: FileHandle, at offset: UInt64, limit: UInt64) throws -> Box? {
+    private static func readBox(_ file: Reader, at offset: UInt64, limit: UInt64) throws -> Box? {
         guard offset <= limit, limit - offset >= 8 else { return nil }
-        try file.seek(toOffset: offset)
-        guard let header = try file.read(upToCount: 8), header.count == 8 else { return nil }
+        guard let header = try file.read(at: offset, count: 8) else { return nil }
         var size = UInt64(uint32(header, 0))
         let type = String(data: header.subdata(in: 4..<8), encoding: .ascii) ?? ""
         var headerSize: UInt64 = 8
         if size == 1 {
             guard limit - offset >= 16,
-                  let extended = try file.read(upToCount: 8), extended.count == 8 else { return nil }
+                  let extended = try file.read(at: offset + 8, count: 8) else { return nil }
             size = uint64(extended, 0)
             headerSize = 16
         } else if size == 0 {
@@ -278,105 +312,67 @@ enum M4AAudioInfo {
         return (UInt64(uint32(data, offset)) << 32) | UInt64(uint32(data, offset + 4))
     }
 
-    /// Reads the first embedded ISRC tag without loading the audio payload.
-    /// The caller validates and normalizes the text. M4A stores it as an
-    /// iTunes freeform tag (`----`) whose child `name` is `ISRC`.
-    static func readISRC(_ url: URL) throws -> String? {
-        guard url.pathExtension.lowercased() == "m4a" else { return nil }
-        let file = try FileHandle(forReadingFrom: url)
-        defer { try? file.close() }
-        let fileEnd = try file.seekToEnd()
-        var offset: UInt64 = 0
-        var count = 0
-        while offset < fileEnd {
-            try Task.checkCancellation()
-            guard let box = try readBox(file, at: offset, limit: fileEnd) else { return nil }
-            count += 1
-            guard count <= 128 else { return nil }
-            if box.type == "moov" {
-                return try findISRC(file, start: box.contentStart, end: box.end, depth: 0)
-            }
-            offset = box.end
-        }
-        return nil
-    }
-
-    private static func findISRC(_ file: FileHandle, start: UInt64, end: UInt64,
-                                 depth: Int) throws -> String? {
+    private static func findISRC(_ file: Reader, start: UInt64, end: UInt64,
+                                 depth: Int, remaining: inout Int) throws -> String? {
         guard depth <= 8 else { return nil }
         var offset = start
-        var count = 0
-        while offset < end {
-            try Task.checkCancellation()
+        while offset < end, remaining > 0 {
+            remaining -= 1
             guard let box = try readBox(file, at: offset, limit: end) else { return nil }
-            count += 1
-            guard count <= 4096 else { return nil }
-            switch box.type {
-            case "udta", "moov":
-                if let value = try findISRC(file, start: box.contentStart, end: box.end, depth: depth + 1) {
-                    return value
-                }
-            case "meta":
-                // ISO full box: version/flags precede the child boxes.
-                if box.end >= box.contentStart + 4,
-                   let value = try findISRC(file, start: box.contentStart + 4, end: box.end, depth: depth + 1) {
-                    return value
-                }
-            case "ilst":
-                if let value = try readISRCList(file, box) { return value }
-            default:
-                break
-            }
             offset = box.end
-        }
-        return nil
-    }
-
-    private static func readISRCList(_ file: FileHandle, _ box: Box) throws -> String? {
-        let length = box.end - box.contentStart
-        guard length >= 8, length <= 4 * 1024 * 1024 else { return nil }
-        try file.seek(toOffset: box.contentStart)
-        guard let data = try file.read(upToCount: Int(length)), data.count == Int(length) else { return nil }
-        var offset = 0
-        while offset + 8 <= data.count {
-            let size = Int(uint32(data, offset))
-            guard size >= 8, offset + size <= data.count else { return nil }
-            let type = atomType(data, offset + 4)
-            if type == "----",
-               let value = isrcItem(data, start: offset + 8, end: offset + size) {
-                return value
+            switch box.type {
+            case "udta", "moov", "meta":
+                // ISO meta is a full box with four version/flag bytes.
+                let skip: UInt64 = box.type == "meta" ? 4 : 0
+                guard box.end - box.contentStart >= skip else { continue }
+                if let value = try findISRC(file, start: box.contentStart + skip, end: box.end,
+                                            depth: depth + 1, remaining: &remaining) { return value }
+            case "ilst":
+                if let value = try readISRCList(file, box, remaining: &remaining) { return value }
+            default: break
             }
-            offset += size
         }
         return nil
     }
 
-    private static func isrcItem(_ data: Data, start: Int, end: Int) -> String? {
-        var offset = start
-        var name: String?
-        var value: String?
-        while offset + 8 <= end {
-            let size = Int(uint32(data, offset))
-            guard size >= 8, offset + size <= end else { return nil }
-            let type = atomType(data, offset + 4)
-            let content = offset + 8
-            let itemEnd = offset + size
-            switch type {
-            case "mean":
-                break
+    /// Skip artwork and other unrelated payloads regardless of their size.
+    private static func readISRCList(_ file: Reader, _ list: Box, remaining: inout Int) throws -> String? {
+        var offset = list.contentStart
+        while offset < list.end, remaining > 0 {
+            remaining -= 1
+            guard let item = try readBox(file, at: offset, limit: list.end) else { return nil }
+            offset = item.end
+            if item.type == "----", let value = try isrcItem(file, item, remaining: &remaining) { return value }
+        }
+        return nil
+    }
+
+    private static func isrcItem(_ file: Reader, _ item: Box, remaining: inout Int) throws -> String? {
+        var offset = item.contentStart
+        var matches = false
+        var value: Box?
+        while offset < item.end {
+            guard remaining > 0, let field = try readBox(file, at: offset, limit: item.end) else { return nil }
+            remaining -= 1
+            offset = field.end
+            switch field.type {
             case "name":
-                if content + 4 <= itemEnd {
-                    name = decodedText(data, start: content + 4, end: itemEnd)
-                }
+                // Full-box prefix plus exactly four ASCII letters.
+                guard field.end - field.contentStart == 8,
+                      let name = try file.read(at: field.contentStart + 4, count: 4) else { return nil }
+                matches = String(data: name, encoding: .ascii)?.caseInsensitiveCompare("ISRC") == .orderedSame
             case "data":
-                value = dataText(data, content: content, end: itemEnd)
-            default:
-                break
+                // Some encoders put data before name. Save the range, not the bytes.
+                value = field
+            default: break
             }
-            offset = itemEnd
         }
-        guard name?.caseInsensitiveCompare("ISRC") == .orderedSame else { return nil }
-        let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard matches, let value else { return nil }
+        let length = value.end - value.contentStart
+        guard length > 8, length <= 1024,
+              let data = try file.read(at: value.contentStart, count: Int(length)),
+              let text = dataText(data, content: 0, end: data.count) else { return nil }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
     }
 
@@ -398,10 +394,5 @@ enum M4AAudioInfo {
     private static func decodedText(_ data: Data, start: Int, end: Int) -> String? {
         guard start >= 0, start <= end, end <= data.count else { return nil }
         return String(data: data.subdata(in: start..<end), encoding: .utf8)
-    }
-
-    private static func atomType(_ data: Data, _ offset: Int) -> String {
-        guard offset >= 0, offset + 4 <= data.count else { return "" }
-        return String(data: data.subdata(in: offset..<offset + 4), encoding: .ascii) ?? ""
     }
 }

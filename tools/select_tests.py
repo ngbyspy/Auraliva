@@ -58,9 +58,10 @@ MAPPING = {
     "App/TransportEnvelopeDriver.swift": (PLAYBACK | PLAYER_INTEGRATION, False),
     "App/GaplessPlayback.swift": (PLAYBACK | PLAYER_INTEGRATION, False),
     "App/AudioPath.swift": (PLAYBACK | PLAYER_INTEGRATION, False),
-    "App/PlayerStore.swift": (PLAYBACK | PLAYER_INTEGRATION | {"TrackVersionTests"}, False),
+    "App/PlayerStore.swift": (PLAYBACK | PLAYER_INTEGRATION | {"TrackVersionTests", "MiniAccessoryStabilityTests"}, False),
     "App/LibraryStore.swift": (LIBRARY | {"MusicBrainzTests", "TrackVersionTests"}, False),
     "App/TrackVersions.swift": ({"TrackVersionTests"}, False),
+    "App/ReleaseMatching.swift": (LIBRARY | {"MusicBrainzTests", "TrackVersionTests", "SearchResultsTests"}, False),
     # AudioScanner also owns relativePath (PlaybackQueueTests), tags and covers.
     "App/AudioScanner.swift": (LIBRARY | {"PlaybackQueueTests", "ArtistTagTests",
                                           "M4AAudioInfoTests"}, False),
@@ -73,7 +74,7 @@ MAPPING = {
                                    "TrackVersionTests"}, False),
     # AlbumGroup and SearchResults live in LibraryView, used by LibraryStore.
     # The shell also hosts the native accessory mini (MiniAccessoryStabilityTests).
-    "App/LibraryView.swift": (CATALOG | {"MiniAccessoryStabilityTests"}, True),
+    "App/LibraryView.swift": (CATALOG | {"MiniAccessoryStabilityTests", "TrackVersionTests"}, True),
     # Player spring, accessory mini slot and native detail navigation wiring.
     "App/PlayerCard.swift": ({"BrowseAndArtworkPerformanceTests", "PlayerCardRenderingTests",
                               "MiniAccessoryStabilityTests"}, True),
@@ -92,9 +93,10 @@ MAPPING = {
     "App/MusicChrome.swift": ({"PlaybackQueueTests"}, True),
     # LibraryStore invalidates this cache during removal, rescans and cover edits.
     "App/ArtworkCache.swift": (LIBRARY | {"BrowseAndArtworkPerformanceTests", "ArtworkAnalysisTests"}, True),
-    "App/PlaylistBrowser.swift": ({"LibraryCatalogTests", "SearchResultsTests"}, True),
+    "App/PlaylistBrowser.swift": ({"LibraryCatalogTests", "SearchResultsTests", "PlaylistManagementTests",
+                                   "TrackVersionTests"}, True),
     # These views delegate model behavior; retain the relevant model coverage.
-    "App/CollectionPage.swift": (LIBRARY | {"PlaybackQueueTests", "SearchResultsTests"}, True),
+    "App/CollectionPage.swift": (LIBRARY | {"PlaybackQueueTests", "SearchResultsTests", "TrackVersionTests"}, True),
     "App/PlaylistArtworkEditor.swift": ({"PlaylistManagementTests", "FolderPlaylistTests"}, True),
     "App/AppLanguage.swift": (LIBRARY | PLAYBACK | {"AppLanguageTests", "MusicBrainzTests", "SearchResultsTests"}, True),
     "App/LibrarySearchBar.swift": ({"LibrarySearchBarTests", "SearchResultsTests", "PlaylistSearchCacheTests"}, True),

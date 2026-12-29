@@ -550,13 +550,14 @@ private struct LibraryBrowser: View {
                     if !results.playlists.isEmpty {
                         Section("歌单") {
                             ForEach(results.playlists) { playlist in
+                                let preview = library.playlistPreview(for: playlist)
                                 Button { actions.open(.playlist(playlist.id)) } label: {
                                     HStack(spacing: 12) {
-                                        PlaylistCover(playlist: playlist, library: library)
+                                        PlaylistCover(playlist: playlist, library: library, members: preview.tiles)
                                             .frame(width: 48, height: 48)
                                         VStack(alignment: .leading, spacing: 4) {
                                             Text(playlist.name).foregroundStyle(.primary)
-                                            Text(songCount(library.tracks(for: playlist.trackIDs).count))
+                                            Text(songCount(preview.count))
                                                 .font(.subheadline).foregroundStyle(.secondary)
                                         }
                                         Spacer(minLength: 0)
