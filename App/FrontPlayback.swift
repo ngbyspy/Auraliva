@@ -294,6 +294,14 @@ import UIKit
         },
         audioQuality: { [weak self] id in
             guard let self, let item = self.track(id) else { return nil }
+            if let dolby = item.dolbySpecification {
+                let detail = [dolby, self.store.pathAssessment?.detail]
+                    .compactMap { $0 }
+                    .filter { !$0.isEmpty }
+                    .joined(separator: "\n")
+                return PlayerAudioQuality(title: item.qualityBadge,
+                                          detail: detail, kind: .high)
+            }
             if item.isLosslessSource {
                 let detail = [item.losslessSpecification, self.store.pathAssessment?.detail]
                     .compactMap { $0 }

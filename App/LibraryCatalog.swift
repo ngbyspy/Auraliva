@@ -78,11 +78,13 @@ enum LibrarySort: String, CaseIterable, Identifiable {
 }
 
 enum AudioTags {
+    /// 9: M4A E-AC-3/AC-3 sample descriptions identify Dolby Atmos, Digital
+    /// Plus and Digital.
     /// 8: M4A sample descriptions distinguish ALAC from AAC and supply ALAC
     /// bit depth and sample rate.
     /// 7: a full read keeps embedded lyrics when no sidecar .lrc is present.
     /// 6: untagged files named 歌名-艺人 take their title and artist from the name.
-    static let catalogVersion = 8
+    static let catalogVersion = 9
 
     /// A file with neither title nor artist tag, named 歌名-艺人, takes both
     /// from its name, split at the last hyphen.
@@ -308,7 +310,7 @@ enum PlaylistExchange {
 
 extension Track {
     private enum CodingKeys: String, CodingKey {
-        case id, filename, title, artist, artists, contentHash, album, duration, sampleRate, bitDepth, favorite
+        case id, filename, title, artist, artists, contentHash, album, duration, sampleRate, bitDepth, codec, favorite
         case folderID, relativePath, fileSize, modifiedAt, addedAt, artworkFilename, trackNumber, missing, lyrics
         case albumArtist, genre, year, discNumber, compilation, playCount, lastPlayed, catalogVersion
         case musicBrainzReleaseMBID, musicBrainzRecordingMBID, albumLookedUp, albumLookupRules
@@ -328,6 +330,7 @@ extension Track {
         duration = try container.decode(Double.self, forKey: .duration)
         sampleRate = try container.decode(Double.self, forKey: .sampleRate)
         bitDepth = try container.decode(Int.self, forKey: .bitDepth)
+        codec = try container.decodeIfPresent(String.self, forKey: .codec)
         favorite = try container.decodeIfPresent(Bool.self, forKey: .favorite) ?? false
         folderID = try container.decodeIfPresent(UUID.self, forKey: .folderID)
         relativePath = try container.decodeIfPresent(String.self, forKey: .relativePath)
@@ -364,6 +367,7 @@ extension Track {
         try container.encode(duration, forKey: .duration)
         try container.encode(sampleRate, forKey: .sampleRate)
         try container.encode(bitDepth, forKey: .bitDepth)
+        try container.encodeIfPresent(codec, forKey: .codec)
         try container.encode(favorite, forKey: .favorite)
         try container.encodeIfPresent(folderID, forKey: .folderID)
         try container.encodeIfPresent(relativePath, forKey: .relativePath)

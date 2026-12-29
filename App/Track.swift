@@ -9,6 +9,9 @@ struct Track: Identifiable, Codable, Equatable, Sendable {
     var duration: Double
     var sampleRate: Double
     var bitDepth: Int
+    /// Parsed codec when the container is more specific than the extension:
+    /// "alac", "atmos", "digitalPlus" or "digital".
+    var codec: String? = nil
     var artists: [String]?
     var contentHash: String?
     var musicBrainzReleaseMBID: String?
@@ -84,8 +87,16 @@ struct Track: Identifiable, Codable, Equatable, Sendable {
     }
 
     /// Actual audio format name. An ALAC payload inside an M4A container is
-    /// still an `.m4a` file, but it isn't AAC.
+    /// still an `.m4a` file, but it isn't AAC. Dolby profiles use their
+    /// decoded names instead of the container extension.
     var formatName: String {
+        switch codec ?? "" {
+        case "atmos": return "Dolby Atmos"
+        case "digitalPlus": return "Dolby Digital Plus"
+        case "digital": return "Dolby Digital"
+        case "alac": return "ALAC"
+        default: break
+        }
         let ext = (filename as NSString).pathExtension.lowercased()
         if ext == "m4a", isLosslessSource { return "ALAC" }
         if ext.isEmpty { return appText("音频") }
@@ -99,8 +110,20 @@ struct Track: Identifiable, Codable, Equatable, Sendable {
         return "\(formatName) · \(depth) / \(rate)"
     }
 
+    /// Codec and sample rate for a Dolby source's quality popup.
+    var dolbySpecification: String? {
+        let rate = sampleRate > 0 ? String(format: "%.1f kHz", sampleRate / 1000) : appText("未知")
+        switch codec ?? "" {
+        case "atmos": return "Dolby Atmos · E-AC-3 · \(rate)"
+        case "digitalPlus": return "Dolby Digital Plus · E-AC-3 · \(rate)"
+        case "digital": return "Dolby Digital · AC-3 · \(rate)"
+        default: return nil
+        }
+    }
+
     /// Short badge under the Now Playing title. Lossless is a file fact, not a claim of bit-perfect output.
     var qualityBadge: String {
+        if codec == "atmos" { return "Dolby Atmos" }
         if isLosslessSource { return "Lossless" }
         return formatName
     }

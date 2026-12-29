@@ -212,25 +212,35 @@ actor AudioScanner {
         }
         let sampleRate: Double
         let bitDepth: Int
+        let codec: String?
         if let m4a {
             switch m4a {
             case .alac(let alac):
                 sampleRate = alac.sampleRate > 0 ? alac.sampleRate : format.sampleRate
                 bitDepth = alac.bitDepth
+                codec = "alac"
+            case .dolby(let dolby):
+                sampleRate = dolby.sampleRate ?? format.sampleRate
+                bitDepth = 0
+                codec = dolby.profile.rawValue
             case .other:
                 sampleRate = format.sampleRate
                 bitDepth = 0
+                codec = nil
             case .unknown:
                 sampleRate = format.sampleRate
                 bitDepth = (format.settings[AVLinearPCMBitDepthKey] as? NSNumber)?.intValue ?? 0
+                codec = nil
             }
         } else {
             sampleRate = format.sampleRate
             bitDepth = (format.settings[AVLinearPCMBitDepthKey] as? NSNumber)?.intValue ?? 0
+            codec = nil
         }
         var track = Track(id: id, filename: url.lastPathComponent,
             title: url.deletingPathExtension().lastPathComponent, artist: "未知艺术家", album: "未知专辑",
             duration: Double(audio.length) / sampleRate, sampleRate: sampleRate, bitDepth: bitDepth)
+        track.codec = codec
         track.fileSize = Int64(values.fileSize ?? 0); track.modifiedAt = values.contentModificationDate
         track.addedAt = Date(); track.missing = false
         let flac = try FLACComments.readMetadata(url)

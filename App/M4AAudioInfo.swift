@@ -2,8 +2,9 @@ import Foundation
 
 /// Reads the audio sample description of an MP4/M4A container without loading
 /// the audio payload. AVAudioFile doesn't expose the ALAC bit depth for a
-/// compressed `.m4a`; the ALAC sample entry stores it. Do not guess from the
-/// extension: M4A can hold either AAC or ALAC.
+/// compressed `.m4a`; the ALAC sample entry stores it. Dolby E-AC-3 stores its
+/// JOC (Dolby Atmos) flag in the `dec3` box. Do not guess from the extension:
+/// M4A can hold AAC, ALAC or Dolby audio.
 enum M4AAudioInfo {
     struct ALAC: Equatable, Sendable {
         var bitDepth: Int
@@ -11,8 +12,20 @@ enum M4AAudioInfo {
         var channels: Int
     }
 
+    struct Dolby: Equatable, Sendable {
+        enum Profile: String, Equatable, Sendable {
+            case atmos
+            case digitalPlus
+            case digital
+        }
+
+        var profile: Profile
+        var sampleRate: Double?
+    }
+
     enum Codec: Equatable, Sendable {
         case alac(ALAC)
+        case dolby(Dolby)
         case other
         case unknown
     }
@@ -23,9 +36,30 @@ enum M4AAudioInfo {
         var end: UInt64
     }
 
-    /// `.other` means the sample description parsed but contains no ALAC entry.
-    /// `.unknown` means the container could not be inspected; callers should
-    /// keep their previous metadata instead of guessing.
+    private struct BitReader {
+        let data: Data
+        var position = 0
+
+        var remaining: Int { data.count * 8 - position }
+
+        mutating func read(_ count: Int) -> Int? {
+            guard count >= 0, count <= remaining else { return nil }
+            var value = 0
+            for _ in 0..<count {
+                let index = position / 8
+                let bit = (data[data.startIndex + index] >> (7 - position % 8)) & 1
+                value = (value << 1) | Int(bit)
+                position += 1
+            }
+            return value
+        }
+
+        mutating func skip(_ count: Int) -> Bool { read(count) != nil }
+    }
+
+    /// `.other` means the sample description parsed but contains no ALAC or
+    /// Dolby entry. `.unknown` means the container could not be inspected;
+    /// callers should keep their previous metadata instead of guessing.
     static func read(_ url: URL) throws -> Codec {
         guard url.pathExtension.lowercased() == "m4a" else { return .other }
         let file = try FileHandle(forReadingFrom: url)
@@ -40,9 +74,9 @@ enum M4AAudioInfo {
             guard count <= 128 else { return .unknown }
             if box.type == "moov" {
                 var sawDescription = false
-                let result = try findALAC(file, start: box.contentStart, end: box.end,
-                                          depth: 0, sawDescription: &sawDescription)
-                if let result { return .alac(result) }
+                let result = try findCodec(file, start: box.contentStart, end: box.end,
+                                           depth: 0, sawDescription: &sawDescription)
+                if let result { return result }
                 return sawDescription ? .other : .unknown
             }
             offset = box.end
@@ -50,8 +84,8 @@ enum M4AAudioInfo {
         return .unknown
     }
 
-    private static func findALAC(_ file: FileHandle, start: UInt64, end: UInt64,
-                                 depth: Int, sawDescription: inout Bool) throws -> ALAC? {
+    private static func findCodec(_ file: FileHandle, start: UInt64, end: UInt64,
+                                  depth: Int, sawDescription: inout Bool) throws -> Codec? {
         guard depth <= 8 else { return nil }
         var offset = start
         var count = 0
@@ -62,8 +96,8 @@ enum M4AAudioInfo {
             guard count <= 4096 else { return nil }
             switch box.type {
             case "trak", "mdia", "minf", "stbl":
-                if let result = try findALAC(file, start: box.contentStart, end: box.end,
-                                             depth: depth + 1, sawDescription: &sawDescription) {
+                if let result = try findCodec(file, start: box.contentStart, end: box.end,
+                                              depth: depth + 1, sawDescription: &sawDescription) {
                     return result
                 }
             case "stsd":
@@ -77,7 +111,7 @@ enum M4AAudioInfo {
         return nil
     }
 
-    private static func sampleDescription(_ file: FileHandle, _ box: Box) throws -> ALAC? {
+    private static func sampleDescription(_ file: FileHandle, _ box: Box) throws -> Codec? {
         let length = box.end - box.contentStart
         guard length >= 8, length <= 1_048_576 else { return nil }
         try file.seek(toOffset: box.contentStart)
@@ -91,7 +125,13 @@ enum M4AAudioInfo {
             let type = String(data: data.subdata(in: offset + 4..<offset + 8), encoding: .ascii) ?? ""
             if type == "alac",
                let alac = alacEntry(data, start: offset, end: offset + size) {
-                return alac
+                return .alac(alac)
+            }
+            if type == "ec-3" {
+                return .dolby(eac3Entry(data, start: offset, end: offset + size))
+            }
+            if type == "ac-3" {
+                return .dolby(ac3Entry(data, start: offset, end: offset + size))
             }
             offset += size
         }
@@ -99,6 +139,71 @@ enum M4AAudioInfo {
     }
 
     private static func alacEntry(_ data: Data, start: Int, end: Int) -> ALAC? {
+        guard let children = childrenStart(data, start: start, end: end),
+              let child = findChild(data, start: children, end: end, type: "alac") else { return nil }
+        return alacConfig(data, start: child.start, end: child.end, entryStart: start)
+    }
+
+    private static func ac3Entry(_ data: Data, start: Int, end: Int) -> Dolby {
+        Dolby(profile: .digital, sampleRate: entrySampleRate(data, start: start, end: end))
+    }
+
+    private static func eac3Entry(_ data: Data, start: Int, end: Int) -> Dolby {
+        let fallback = entrySampleRate(data, start: start, end: end)
+        guard let children = childrenStart(data, start: start, end: end),
+              let dec3 = findChild(data, start: children, end: end, type: "dec3") else {
+            return Dolby(profile: .digitalPlus, sampleRate: fallback)
+        }
+        let payload = data.subdata(in: dec3.start + 8..<dec3.end)
+        var bits = BitReader(data: payload)
+        guard bits.skip(13), let numInd = bits.read(3), numInd <= 7 else {
+            return Dolby(profile: .digitalPlus, sampleRate: fallback)
+        }
+        var decodedRate: Double?
+        for _ in 0...numInd {
+            guard let fscod = bits.read(2), bits.skip(5), bits.skip(1), bits.skip(1),
+                  bits.skip(3), bits.skip(3), bits.skip(1), bits.skip(3),
+                  let numDep = bits.read(4) else {
+                return Dolby(profile: .digitalPlus, sampleRate: decodedRate ?? fallback)
+            }
+            if numDep > 0 {
+                guard bits.skip(9) else {
+                    return Dolby(profile: .digitalPlus, sampleRate: decodedRate ?? fallback)
+                }
+            } else {
+                guard bits.skip(1) else {
+                    return Dolby(profile: .digitalPlus, sampleRate: decodedRate ?? fallback)
+                }
+            }
+            if decodedRate == nil {
+                switch fscod {
+                case 0: decodedRate = 48_000
+                case 1: decodedRate = 44_100
+                case 2: decodedRate = 32_000
+                default: break
+                }
+            }
+        }
+        // ETSI TS 102 366 Annex F: after the independent substreams, the
+        // optional JOC extension is reserved(7), flag_ec3_extension_type_a(1),
+        // then complexity_index_type_a(8). 1...16 is the valid JOC range.
+        var profile = Dolby.Profile.digitalPlus
+        if bits.remaining >= 8, bits.skip(7), let flag = bits.read(1) {
+            if flag == 1, bits.remaining >= 8, let complexity = bits.read(8),
+               (1...16).contains(complexity) {
+                profile = .atmos
+            }
+        }
+        return Dolby(profile: profile, sampleRate: decodedRate ?? fallback)
+    }
+
+    private static func entrySampleRate(_ data: Data, start: Int, end: Int) -> Double? {
+        guard end - start >= 36 else { return nil }
+        let rate = Double(uint32(data, start + 32)) / 65536
+        return rate > 0 ? rate : nil
+    }
+
+    private static func childrenStart(_ data: Data, start: Int, end: Int) -> Int? {
         guard end - start >= 36 else { return nil }
         let version = (UInt16(data[start + 16]) << 8) | UInt16(data[start + 17])
         let children: Int
@@ -108,27 +213,22 @@ enum M4AAudioInfo {
         case 2: children = start + 72
         default: return nil
         }
-        guard children <= end else { return nil }
-        return findALACChild(data, start: children, end: end, entryStart: start, depth: 0)
+        return children <= end ? children : nil
     }
 
-    private static func findALACChild(_ data: Data, start: Int, end: Int,
-                                      entryStart: Int, depth: Int) -> ALAC? {
+    private static func findChild(_ data: Data, start: Int, end: Int,
+                                  type: String, depth: Int = 0) -> (start: Int, end: Int)? {
         guard depth <= 2 else { return nil }
         var offset = start
         while offset + 8 <= end {
             let size = Int(uint32(data, offset))
             guard size >= 8, offset + size <= end else { return nil }
-            let type = String(data: data.subdata(in: offset + 4..<offset + 8), encoding: .ascii) ?? ""
-            if type == "alac" {
-                if let alac = alacConfig(data, start: offset, end: offset + size, entryStart: entryStart) {
-                    return alac
-                }
-            } else if type == "wave" {
-                if let alac = findALACChild(data, start: offset + 8, end: offset + size,
-                                            entryStart: entryStart, depth: depth + 1) {
-                    return alac
-                }
+            let name = String(data: data.subdata(in: offset + 4..<offset + 8), encoding: .ascii) ?? ""
+            if name == type { return (offset, offset + size) }
+            if name == "wave",
+               let found = findChild(data, start: offset + 8, end: offset + size,
+                                     type: type, depth: depth + 1) {
+                return found
             }
             offset += size
         }
