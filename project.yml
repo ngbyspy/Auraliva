@@ -18,7 +18,10 @@ targets:
     sources: [App]
     settings:
       base:
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # The CI build sets this per channel. Keep it off package resource bundles,
+        # which do not contain the app icon.
+        AURALIVA_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_APPICON_NAME: $(AURALIVA_APPICON_NAME)
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         PRODUCT_BUNDLE_IDENTIFIER: com.spy.auraliva
         TARGETED_DEVICE_FAMILY: '1,2'
