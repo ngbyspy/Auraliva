@@ -462,7 +462,7 @@ private struct LibraryBrowser: View {
 
     private var playlistStack: some View {
         NavigationStack(path: $nav.playlistPath) {
-            PlaylistHome(library: library, player: player, imports: actions.imports, onOpen: actions.open, onRename: actions.rename, onCreate: {
+            PlaylistHome(library: library, player: player, imports: actions.imports, onRename: actions.rename, onCreate: {
                 actions.createPlaylist()
             }, onAddSongs: { actions.addSongs($0) }, onAddToPlaylist: { actions.addToPlaylist($0) })
             .navigationDestination(for: LibraryRoute.self) { route in destination(route) }

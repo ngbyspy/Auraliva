@@ -658,6 +658,36 @@ final class GlassScreenshots: XCTestCase {
         save("now-playing-swipe")
     }
 
+    func testPlaylistListDetailDismissesByDraggingDownAndPinching() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-screenshotMode", "-playlistLayout", "list"]
+        app.launchInChinese()
+        XCTAssertTrue(app.tabBars.buttons["歌单"].waitForExistence(timeout: 20))
+        app.tapTab(app.tabBars.buttons["歌单"])
+        let row = app.buttons["playlist-深夜"]
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["切换为网格"].exists)
+        let slot = row.frame
+        let detail = app.descendants(matching: .any)["playlist-detail"]
+        for pinch in [false, true] {
+            row.tap()
+            XCTAssertTrue(detail.waitForExistence(timeout: 8))
+            if pinch {
+                detail.pinch(withScale: 0.35, velocity: -2)
+            } else {
+                let start = detail.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.22))
+                let end = detail.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.82))
+                start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
+            }
+            XCTAssertTrue(detail.waitForNonExistence(timeout: 8))
+            XCTAssertTrue(row.isHittable)
+            XCTAssertTrue(app.buttons["切换为网格"].exists)
+            XCTAssertEqual(row.frame.minY, slot.minY, accuracy: 0.5)
+            XCTAssertEqual(row.frame.height, slot.height, accuracy: 0.5)
+        }
+    }
+
     func testGridDetailReturnsToSameSlotTwice() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
