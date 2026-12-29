@@ -147,10 +147,7 @@ struct CollectionPage: View {
                     Button("添加到歌单") { onAddToPlaylist([track]) }.tint(MusicTheme.accent)
                 }
                 .swipeActions(edge: .leading, allowsFullSwipe: false) {
-                    Button { library.toggleFavorite(track) } label: {
-                        Label(track.favorite ? appText("取消收藏") : appText("设为收藏"), systemImage: "star")
-                    }
-                    .tint(MusicTheme.accent)
+                    SongContextRow.starSwipeButton
                 }
                 // List traits must be on the row boundary, outside EquatableView
                 // and swipe actions. Inner insets leave the system's vertical padding.

@@ -356,7 +356,7 @@ private struct LibraryTabs: View {
         TabView(selection: $nav.tab) {
             Tab("主页", systemImage: "house.fill", value: AppTab.home) { browser(.home) }
             Tab(value: AppTab.library) { browser(.library) } label: { LibraryTabLabel() }
-            Tab("收藏", systemImage: "star.fill", value: AppTab.favorites) { browser(.favorites) }
+            Tab("置顶项", systemImage: "pin.fill", value: AppTab.favorites) { browser(.favorites) }
             Tab(value: AppTab.search, role: .search) { browser(.search) }
         }
         .searchReselect(title: appText("搜索")) { nav.searchFieldFocused = true }
@@ -366,7 +366,7 @@ private struct LibraryTabs: View {
         TabView(selection: $nav.tab) {
             browser(.home).tabItem { Label("主页", systemImage: "house.fill") }.tag(AppTab.home)
             browser(.library).tabItem { LibraryTabLabel() }.tag(AppTab.library)
-            browser(.favorites).tabItem { Label("收藏", systemImage: "star.fill") }.tag(AppTab.favorites)
+            browser(.favorites).tabItem { Label("置顶项", systemImage: "pin.fill") }.tag(AppTab.favorites)
             browser(.search).tabItem { Label("搜索", systemImage: "magnifyingglass") }.tag(AppTab.search)
         }
         .searchReselect(title: appText("搜索")) { nav.searchFieldFocused = true }
@@ -450,7 +450,7 @@ private struct LibraryBrowser: View {
 
     private var favoritesStack: some View {
         NavigationStack(path: $nav.favoritesPath) {
-            page(library.favoriteTracks, title: appText("收藏"), kind: .favorites, showsBack: false)
+            page(library.favoriteTracks, title: appText("置顶项"), kind: .favorites, showsBack: false)
                 .navigationDestination(for: LibraryRoute.self) { route in destination(route) }
                 .navigationDestination(for: DetailZoomRoute.self) { detail in
                     destination(detail.route)
@@ -558,10 +558,7 @@ private struct LibraryBrowser: View {
                                         Button("添加到歌单") { actions.addToPlaylist([track]) }.tint(MusicTheme.accent)
                                     }
                                     .swipeActions(edge: .leading, allowsFullSwipe: false) {
-                                        Button { library.toggleFavorite(track) } label: {
-                                            Label(track.favorite ? appText("取消收藏") : appText("设为收藏"), systemImage: "star")
-                                        }
-                                        .tint(MusicTheme.accent)
+                                        SongContextRow.starSwipeButton
                                     }
                                     // Apply List traits outside EquatableView and swipe actions.
                                     .listRowInsets(EdgeInsets())

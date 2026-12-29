@@ -101,6 +101,41 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
             "mini.trackTitle", "Apologize", "迷你播放器", "MiniPlayer")).firstMatch
     }
 
+    func testBothPlayerStarsAcceptTapsWithoutRemovingTheFavorite() {
+        continueAfterFailure = false
+        for front in [true, false] {
+            let app = XCUIApplication()
+            app.launchArguments = ["-screenshotMode", "-searchScreenshotLibrary"]
+            if front { app.launchArguments.append("-frontPlayer") }
+            app.launchInChinese()
+            let star: XCUIElement
+            let close: XCUIElement
+            if front {
+                let mini = miniTitle(in: app)
+                XCTAssertTrue(mini.waitForExistence(timeout: 5))
+                mini.tap()
+                star = app.buttons["喜欢"].firstMatch
+                close = app.buttons["player.dismiss"].firstMatch
+            } else {
+                let player = presentSettledPlayer(in: app)
+                star = player.buttons["收藏"].firstMatch
+                close = player.buttons["收起播放器"]
+            }
+            XCTAssertTrue(star.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            XCTAssertTrue(star.isEnabled)
+            let frame = star.frame
+            star.tap()
+            XCTAssertEqual(star.frame.midX, frame.midX, accuracy: 1)
+            XCTAssertEqual(star.frame.midY, frame.midY, accuracy: 1)
+            close.tap()
+            XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+            app.tapTab(app.tabBars.buttons["置顶"])
+            let list = app.descendants(matching: .any)["collection-list"]
+            XCTAssertTrue(list.staticTexts["Apologize"].waitForExistence(timeout: 5))
+            app.terminate()
+        }
+    }
+
     func testFrontQualityChangesInPlaceWithTheSameSong() {
         continueAfterFailure = false
         let app = XCUIApplication()

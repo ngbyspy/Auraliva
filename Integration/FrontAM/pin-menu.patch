@@ -1,0 +1,35 @@
+--- a/Sources/FrontAMPlayer/Shared/PlayerActions.swift
++++ b/Sources/FrontAMPlayer/Shared/PlayerActions.swift
+@@ -226 +226 @@
+-        primary.append(.init(id: "favorite", title: liked ? playerText("取消喜欢") : playerText("喜欢"), systemImage: "star.fill") { actions.toggleFavorite(track) })
++        primary.append(.init(id: "favorite", title: liked ? playerText("取消置顶") : playerText("置顶"), systemImage: liked ? "pin.slash" : "pin") { actions.toggleFavorite(track) })
+@@ -273,6 +273,6 @@
+         } else {
+             Button { actions.toggleFavorite(track) } label: {
+-                Label(liked ? playerText("取消喜欢") : playerText("喜欢"), systemImage: "star.fill")
++                Label(liked ? playerText("取消置顶") : playerText("置顶"), systemImage: liked ? "pin.slash" : "pin")
+             }
+-            .accessibilityLabel(liked ? playerText("取消喜欢") : playerText("喜欢"))
++            .accessibilityLabel(liked ? playerText("取消置顶") : playerText("置顶"))
+         }
+--- a/Sources/FrontAMCore/LibraryToast.swift
++++ b/Sources/FrontAMCore/LibraryToast.swift
+@@ -15,4 +15,2 @@
+-        case .favorited: coreText("已喜爱")
+-        case .unfavorited: coreText("已取消喜爱")
+-        case .pinned: coreText("已置顶")
+-        case .unpinned: coreText("已取消置顶")
++        case .favorited, .pinned: coreText("已置顶")
++        case .unfavorited, .unpinned: coreText("已取消置顶")
+@@ -30,4 +28,2 @@
+-        case .favorited: "star.fill"
+-        case .unfavorited: "star"
+-        case .pinned: "pin.fill"
+-        case .unpinned: "pin.slash"
++        case .favorited, .pinned: "pin.fill"
++        case .unfavorited, .unpinned: "pin.slash"
+--- a/Sources/FrontAMCore/ArtworkView.swift
++++ b/Sources/FrontAMCore/ArtworkView.swift
+@@ -126 +126 @@
+-                        Image(systemName: "star.fill")
++                        Image(systemName: "pin.fill")

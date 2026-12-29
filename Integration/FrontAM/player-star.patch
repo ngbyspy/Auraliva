@@ -1,0 +1,24 @@
+--- a/Sources/FrontAMPlayer/Shared/PlayerActions.swift
++++ b/Sources/FrontAMPlayer/Shared/PlayerActions.swift
+@@ -255,8 +255,8 @@
+     private var liked: Bool { actions.isFavorite(track) }
+     var body: some View {
+         if playerStyle {
+-            Button { actions.toggleFavorite(track) } label: {
+-                Image(systemName: liked ? "star.fill" : "star")
++            Button {} label: {
++                Image(systemName: "star")
+                     .resizable().scaledToFit()
+                     .fontWeight(.medium)
+                     .frame(width: 22.5 * controlScale, height: 22.5 * controlScale)
+@@ -268,8 +268,8 @@
+                 reducesMotion: reducesMotion,
+                 diameter: 44 * controlScale,
+                 showsHighlight: false
+-            ).preparingFeedback(actions.prepareFavoriteFeedback))
+-            .accessibilityLabel(liked ? playerText("取消喜欢") : playerText("喜欢"))
++            ))
++            .accessibilityLabel(playerText("喜欢"))
+         } else {
+             Button { actions.toggleFavorite(track) } label: {
+                 Label(liked ? playerText("取消喜欢") : playerText("喜欢"), systemImage: "star.fill")
