@@ -2,7 +2,6 @@ import SwiftUI
 import UIKit
 
 /// Detects a second tap on an already selected tab. The first tap only changes tabs.
-/// Each title keeps its own action, so search and playlists can both listen.
 struct SearchTabReselect: UIViewControllerRepresentable {
     var title: String
     var onReselect: () -> Void

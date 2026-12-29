@@ -1081,22 +1081,30 @@ final class AudioPathTests: XCTestCase {
 }
 
 final class SearchResultsTests: XCTestCase {
-    func testPlaylistTabReturnsHomeOnlyAfterLeavingIt() throws {
-        XCTAssertEqual(PlaylistTabNavigation.step(pathIsEmpty: true), .stay)
-        XCTAssertEqual(PlaylistTabNavigation.step(pathIsEmpty: false), .popPath)
-        XCTAssertFalse(PlaylistTabNavigation.shouldReturnHome(pathIsEmpty: true))
-        XCTAssertTrue(PlaylistTabNavigation.shouldReturnHome(pathIsEmpty: false))
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("App/LibraryView.swift"), encoding: .utf8)
-        let start = try XCTUnwrap(source.range(of: "private func returnToPlaylistHome()"))
-        let rest = source[start.lowerBound...]
-        let end = rest.range(of: "\n    private func ")
-        let body = String(rest[..<(end?.lowerBound ?? rest.endIndex)])
-        XCTAssertNotNil(body.range(of: "PlaylistTabNavigation.step(pathIsEmpty: nav.playlistPath.isEmpty)"))
-        XCTAssertNotNil(body.range(of: "playlistPath = NavigationPath()"))
-        XCTAssertNil(body.range(of: "closeCard"))
+    @MainActor
+    func testPlaylistNavigationStaysInLibraryAcrossTabChanges() {
+        let nav = LibraryNavigation()
+        XCTAssertEqual(nav.tab, .home)
+        XCTAssertTrue(nav.homePath.isEmpty)
+        nav.open(.artist("Artist"))
+        XCTAssertEqual(nav.homePath.count, 1)
+        XCTAssertTrue(nav.libraryPath.isEmpty)
+
+        let id = UUID()
+        nav.tab = .library
+        nav.open(.playlists)
+        nav.libraryPath.append(DetailZoomRoute(route: .playlist(id), grid: .playlists))
+        nav.tab = .search
+        nav.open(.playlist(id))
+        XCTAssertEqual(nav.searchPath.count, 1)
+        XCTAssertEqual(nav.libraryPath.count, 2)
+        nav.tab = .library
+        nav.libraryPath.removeLast()
+        XCTAssertEqual(nav.libraryPath, NavigationPath([LibraryRoute.playlists]))
+        nav.libraryPath.removeLast()
+        XCTAssertTrue(nav.libraryPath.isEmpty)
+        XCTAssertEqual(nav.homePath.count, 1)
+        XCTAssertEqual(nav.searchPath.count, 1)
     }
 
     func testNativeZoomIdentityIsStableAndSeparatesContentAndGrids() {

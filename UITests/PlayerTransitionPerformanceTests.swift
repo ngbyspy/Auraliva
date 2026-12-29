@@ -6,6 +6,7 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode", "-scrollableScreenshotLibrary", "-frontPlayer"]
         app.launchInChinese()
+        app.openLibrary()
         let songs = app.buttons["歌曲"]
         XCTAssertTrue(songs.waitForExistence(timeout: 20))
         songs.tap()

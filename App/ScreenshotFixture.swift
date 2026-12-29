@@ -43,6 +43,7 @@ enum ScreenshotFixture {
         if ProcessInfo.processInfo.arguments.contains("-searchScreenshotLibrary") {
             playlist.name = "Blue Night"
             tracks[0].favorite = true
+            tracks[0].lastPlayed = tracks[0].addedAt
         }
         playlist.trackIDs = tracks.map(\.id)
         playlist.coverTrackID = tracks.first?.id
