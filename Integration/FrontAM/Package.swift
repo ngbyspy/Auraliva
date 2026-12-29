@@ -38,6 +38,7 @@ let package = Package(
     defaultLocalization: "zh-Hans",
     platforms: [.iOS("27.0")],
     products: [
+        .library(name: "FrontAMCore", targets: ["FrontAMCore"]),
         .library(name: "FrontAMPlayer", targets: ["FrontAMPlayer"]),
         .library(name: "FrontAMPopup", targets: ["FrontAMPopup"]),
         .library(name: "FrontAMNavigation", targets: ["FrontAMNavigation"]),

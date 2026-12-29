@@ -23,6 +23,7 @@ import UIKit
     private var revision: UInt64 = 0
     private(set) var lyricsRevision = 0
     private(set) var favorites = Set<UUID>()
+    private(set) var pins = Set<UUID>()
     private(set) var tracks = [PlayerTrack]()
     private var unqueuedTrack: PlayerTrack?
     private(set) var currentQueueIndex = -1
@@ -96,7 +97,8 @@ import UIKit
         scheduled = false
         if queueDirty {
             queueDirty = false
-            favorites = Set(library.tracks.lazy.filter(\.favorite).map(\.id))
+            favorites = Set(library.favoriteSongIDs)
+            pins = Set(library.pinnedTracks.lazy.map(\.id))
             let playable = store.queuedTracks
             let mapped = playable.map(convert)
             if mapped != tracks {
@@ -317,6 +319,13 @@ import UIKit
         },
         toggleFavorite: { [weak self] id in
             if let item = self?.track(id) { self?.library.toggleFavorite(item) }
+        },
+        isPinned: { [weak self] id in
+            guard let uuid = UUID(uuidString: id) else { return false }
+            return self?.source.pins.contains(uuid) == true
+        },
+        togglePin: { [weak self] id in
+            if let item = self?.track(id) { self?.library.togglePin(item) }
         },
         addToPlaylist: { [weak self] id in
             if let item = self?.track(id) { self?.destination = .playlist(TrackBatch(tracks: [item])) }

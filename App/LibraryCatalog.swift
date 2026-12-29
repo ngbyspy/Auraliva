@@ -24,6 +24,12 @@ struct LibrarySearchQuery {
     }
 }
 
+extension Playlist {
+    func matchesSearch(_ search: LibrarySearchQuery) -> Bool {
+        isFavoriteSongs ? search.matches([name, "喜爱歌曲", "Favorite Songs", "favoritesongs"]) : search.matches(name)
+    }
+}
+
 enum CollectionSearch {
     /// Preserve the page's sort or playlist order, and search only its members.
     static func filter(_ tracks: [Track], query: String) -> [Track] {
@@ -323,7 +329,7 @@ enum PlaylistExchange {
 
 extension Track {
     private enum CodingKeys: String, CodingKey {
-        case id, filename, title, artist, artists, contentHash, album, duration, sampleRate, bitDepth, codec, favorite
+        case id, filename, title, artist, artists, contentHash, album, duration, sampleRate, bitDepth, codec, favorite, favoriteAddedAt
         case folderID, relativePath, fileSize, modifiedAt, addedAt, artworkFilename, trackNumber, missing, lyrics
         case albumArtist, genre, year, discNumber, compilation, playCount, lastPlayed, catalogVersion
         case musicBrainzReleaseMBID, musicBrainzRecordingMBID, albumLookedUp, albumLookupRules
@@ -347,7 +353,8 @@ extension Track {
         codec = try container.decodeIfPresent(String.self, forKey: .codec)
         isrc = try container.decodeIfPresent(String.self, forKey: .isrc)
         hasEmbeddedSongIdentity = try container.decodeIfPresent(Bool.self, forKey: .hasEmbeddedSongIdentity) ?? false
-        favorite = try container.decodeIfPresent(Bool.self, forKey: .favorite) ?? false
+        isPinned = try container.decodeIfPresent(Bool.self, forKey: .favorite) ?? false
+        favoriteAddedAt = try container.decodeIfPresent(Date.self, forKey: .favoriteAddedAt)
         folderID = try container.decodeIfPresent(UUID.self, forKey: .folderID)
         relativePath = try container.decodeIfPresent(String.self, forKey: .relativePath)
         fileSize = try container.decodeIfPresent(Int64.self, forKey: .fileSize)
@@ -386,7 +393,8 @@ extension Track {
         try container.encodeIfPresent(codec, forKey: .codec)
         try container.encodeIfPresent(isrc, forKey: .isrc)
         try container.encode(hasEmbeddedSongIdentity, forKey: .hasEmbeddedSongIdentity)
-        try container.encode(favorite, forKey: .favorite)
+        try container.encode(isPinned, forKey: .favorite)
+        try container.encodeIfPresent(favoriteAddedAt, forKey: .favoriteAddedAt)
         try container.encodeIfPresent(folderID, forKey: .folderID)
         try container.encodeIfPresent(relativePath, forKey: .relativePath)
         try container.encodeIfPresent(fileSize, forKey: .fileSize)

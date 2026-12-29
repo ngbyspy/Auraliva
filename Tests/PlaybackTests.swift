@@ -181,20 +181,32 @@ final class PlaybackQueueTests: XCTestCase {
 
     func testSongMenuUsesLibraryLabelsAndHidesMissingLyrics() {
         var track = Track(id: UUID(), filename: "a.wav", title: "A", artist: "X", album: "Y", duration: 1, sampleRate: 44100, bitDepth: 16)
-        let entries = SongMenuCatalog.groups(for: track, handlers: .ignore).flatMap(\.entries)
+        let groups = SongMenuCatalog.groups(for: track, handlers: .ignore)
+        XCTAssertEqual(groups.first?.entries.map(\.id), ["favorite", "pin"])
+        let entries = groups.flatMap(\.entries)
         let plain = entries.map(\.title)
-        XCTAssertEqual(plain, ["置顶", "添加到歌单", "下一首播放", "稍后播放", "前往专辑", "前往艺术家", "从资料库中删除"])
-        XCTAssertEqual(entries.first?.symbol, "pin")
+        XCTAssertEqual(plain, ["收藏", "置顶", "添加到歌单", "下一首播放", "稍后播放", "前往专辑", "前往艺术家", "从资料库中删除"])
+        XCTAssertEqual(entries.prefix(2).map(\.symbol), ["star.fill", "pin"])
         XCTAssertFalse(plain.contains("查看完整歌词"))
         track.lyrics = "  hello  "
-        track.favorite = true
+        track.isPinned = true
         var handlers = SongHandlers.ignore
+        var actions: [String] = []
+        handlers.favorite = { _ in actions.append("favorite") }
+        handlers.pin = { _ in actions.append("pin") }
+        let quick = SongMenuCatalog.groups(for: track, handlers: handlers).first
+        quick?.entries.first?.action()
+        XCTAssertEqual(actions, ["favorite"])
+        quick?.entries.last?.action()
+        XCTAssertEqual(actions, ["favorite", "pin"])
+        XCTAssertEqual(SongMenuCatalog.groups(for: track, handlers: handlers).first?.entries.map(\.title), ["收藏", "取消置顶"])
+        track.favoriteAddedAt = Date()
         handlers.setCover = { _ in }
         handlers.removeFromPlaylist = { _ in }
         let pinned = SongMenuCatalog.groups(for: track, handlers: handlers).flatMap(\.entries)
-        XCTAssertEqual(pinned.map(\.title), ["取消置顶", "添加到歌单", "下一首播放", "稍后播放", "前往专辑", "前往艺术家", "查看完整歌词", "设为歌单封面", "从歌单中移除", "从资料库中删除"])
-        XCTAssertEqual(pinned.first?.symbol, "pin.slash")
-        XCTAssertEqual(SongMenuModel.baseTitles.first, "置顶")
+        XCTAssertEqual(pinned.map(\.title), ["取消收藏", "取消置顶", "添加到歌单", "下一首播放", "稍后播放", "前往专辑", "前往艺术家", "查看完整歌词", "设为歌单封面", "从歌单中移除", "从资料库中删除"])
+        XCTAssertEqual(pinned.prefix(2).map(\.symbol), ["star.slash.fill", "pin.slash"])
+        XCTAssertEqual(SongMenuModel.baseTitles.first, "收藏")
         XCTAssertEqual(SongMenuModel.baseTitles.last, "从资料库中删除")
     }
 
@@ -289,11 +301,11 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(track.title, "Test Tone")
         XCTAssertEqual(track.sampleRate, 44100)
         XCTAssertEqual(track.duration, 0.1, accuracy: 0.001)
-        library.toggleFavorite(track)
+        library.togglePin(track)
         XCTAssertTrue(RemovalNotice.deletesAppCopy(track))
         library.remember(id: track.id, position: 0.05)
         let restored = LibraryStore(root: root)
-        XCTAssertEqual(restored.tracks.first?.favorite, true)
+        XCTAssertEqual(restored.tracks.first?.isPinned, true)
         XCTAssertEqual(restored.playback.currentID, track.id)
         XCTAssertEqual(restored.playback.position, 0.05)
         restored.remove(track)
@@ -595,7 +607,9 @@ final class FolderScanTests: XCTestCase {
         let source = try XCTUnwrap(library.snapshot.folders.first)
         XCTAssertEqual(track.relativePath, "Album/01.wav")
         XCTAssertEqual(library.url(for: track).standardizedFileURL, first.standardizedFileURL)
+        library.togglePin(track)
         library.toggleFavorite(track)
+        let favoriteDate = try XCTUnwrap(library.track(track.id)?.favoriteAddedAt)
         library.createPlaylist("Test")
         let playlist = try XCTUnwrap(library.snapshot.playlists.first)
         library.add(track, to: playlist)
@@ -605,7 +619,8 @@ final class FolderScanTests: XCTestCase {
         await library.scanFolder(source.id)
         XCTAssertEqual(library.tracks.count, 1)
         XCTAssertEqual(library.tracks.first?.id, track.id)
-        XCTAssertEqual(library.tracks.first?.favorite, true)
+        XCTAssertEqual(library.tracks.first?.isPinned, true)
+        XCTAssertEqual(library.tracks.first?.favoriteAddedAt, favoriteDate)
         XCTAssertEqual(library.tracks.first?.lyrics, "[00:00.00]Test lyrics")
         XCTAssertEqual(library.snapshot.playlists.first?.trackIDs, [track.id])
         // New file in nested directory and disappearance of an old file.
@@ -950,7 +965,8 @@ final class LibraryCatalogTests: XCTestCase {
         {"id":"\(id.uuidString)","filename":"a.wav","title":"A","artist":"B","album":"C","duration":1.5,"sampleRate":44100,"bitDepth":16,"favorite":true}
         """
         let track = try JSONDecoder().decode(Track.self, from: Data(trackJSON.utf8))
-        XCTAssertTrue(track.favorite)
+        XCTAssertTrue(track.isPinned)
+        XCTAssertFalse(track.isFavorite)
         XCTAssertEqual(track.playCount, 0)
         XCTAssertNil(track.albumArtist)
         XCTAssertNil(track.genre)
@@ -983,8 +999,8 @@ final class PlaylistManagementTests: XCTestCase {
         await library.importFiles([first, second])
         XCTAssertEqual(library.tracks.count, 2)
         let tracks = library.tracks.sorted { $0.title < $1.title }
-        library.toggleFavorite(tracks[0])
-        XCTAssertEqual(library.tracks.filter(\.favorite).map(\.id), [tracks[0].id])
+        library.togglePin(tracks[0])
+        XCTAssertEqual(library.tracks.filter(\.isPinned).map(\.id), [tracks[0].id])
         let list = try XCTUnwrap(library.createPlaylist("Mix"))
         library.add(tracks[0], to: list)
         library.add(tracks[1], to: list)
@@ -1003,7 +1019,7 @@ final class PlaylistManagementTests: XCTestCase {
         XCTAssertEqual(library.snapshot.playlists.last?.trackIDs.count, 2)
         let restored = LibraryStore(root: library.root)
         XCTAssertEqual(restored.tracks.first { $0.id == tracks[1].id }?.playCount, 1)
-        XCTAssertEqual(restored.tracks.filter(\.favorite).count, 1)
+        XCTAssertEqual(restored.tracks.filter(\.isPinned).count, 1)
         XCTAssertEqual(restored.snapshot.playlists.first?.name, "Evening")
     }
 
@@ -1435,7 +1451,7 @@ final class BrowseAndArtworkPerformanceTests: XCTestCase {
             )
             track.artists = ["Artist \(index % 40)", "Guest \(index % 7)"]
             track.albumArtist = "Artist \(index % 40)"
-            track.favorite = index.isMultiple(of: 5)
+            track.isPinned = index.isMultiple(of: 5)
             if index.isMultiple(of: 3) { track.lastPlayed = Date(timeIntervalSince1970: Double(index)) }
             tracks.append(track)
         }
@@ -1456,7 +1472,7 @@ final class BrowseAndArtworkPerformanceTests: XCTestCase {
             let direct = tracks.filter { $0.artistNames.contains { AudioTags.normalized($0) == AudioTags.normalized(name) } }
             XCTAssertEqual(derived.byArtist[AudioTags.normalized(name)]?.map(\.id), direct.map(\.id))
         }
-        XCTAssertEqual(derived.favorites.map(\.id), tracks.filter(\.favorite).map(\.id))
+        XCTAssertEqual(derived.favorites.map(\.id), tracks.filter(\.isPinned).map(\.id))
         let recent = tracks.filter { $0.lastPlayed != nil }.sorted { ($0.lastPlayed ?? .distantPast) > ($1.lastPlayed ?? .distantPast) }
         XCTAssertEqual(derived.played.map(\.id), recent.map(\.id))
 
@@ -1516,7 +1532,7 @@ final class BrowseAndArtworkPerformanceTests: XCTestCase {
             recent: albums.sorted { $0.latest > $1.latest },
             names: names,
             byArtist: byArtist,
-            favorites: all.filter(\.favorite),
+            favorites: all.filter(\.isPinned),
             played: all.filter { $0.lastPlayed != nil }.sorted { ($0.lastPlayed ?? .distantPast) > ($1.lastPlayed ?? .distantPast) }
         )
     }

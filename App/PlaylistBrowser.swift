@@ -1,4 +1,5 @@
 import SwiftUI
+import FrontAMCore
 
 struct PlaylistHome: View {
     @ObservedObject var library: LibraryStore
@@ -15,20 +16,12 @@ struct PlaylistHome: View {
     private var layout: PlaylistLayout { PlaylistLayout(rawValue: layoutRaw) ?? .grid }
     private var matchingPlaylists: [Playlist] {
         let search = LibrarySearchQuery(query)
-        return library.snapshot.playlists.filter { search.matches($0.name) }
+        return library.displayedPlaylists.filter { $0.matchesSearch(search) }
     }
 
     var body: some View {
         Group {
-            if library.snapshot.playlists.isEmpty {
-                ContentUnavailableView {
-                    Label("还没有歌单", systemImage: "music.note.list")
-                } description: {
-                    Text("新建一个歌单，再把歌曲加进去。")
-                } actions: {
-                    Button("新建歌单", action: onCreate).buttonStyle(.borderedProminent)
-                }
-            } else if matchingPlaylists.isEmpty {
+            if matchingPlaylists.isEmpty {
                 ContentUnavailableView.search(text: query)
             } else if layout == .grid {
                 grid
@@ -91,10 +84,10 @@ struct PlaylistHome: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(RowPressStyle())
-                    .accessibilityIdentifier("playlist-\(playlist.name)")
+                    .accessibilityIdentifier(playlist.isFavoriteSongs ? "playlist-favorite-songs" : "playlist-\(playlist.name)")
                     .modifier(ActionsContext(
                         sections: playlistGroups(playlist),
-                        preview: MediaPreview(title: playlist.name, subtitle: count, artwork: preview.cover, root: library.root)
+                        preview: MediaPreview(title: playlist.name, subtitle: count, artwork: preview.cover, root: library.root, isFavoriteSongs: playlist.isFavoriteSongs)
                     ))
                 }
             }
@@ -129,19 +122,21 @@ struct PlaylistHome: View {
                     }
                     .buttonStyle(RowPressStyle())
                     .navigationLinkIndicatorVisibility(.hidden)
-                    .accessibilityIdentifier("playlist-\(playlist.name)")
+                    .accessibilityIdentifier(playlist.isFavoriteSongs ? "playlist-favorite-songs" : "playlist-\(playlist.name)")
                     SectionsMenu(sections: groups) { EllipsisLabel() }
                         .buttonStyle(.borderless)
                         .tint(.primary)
                         .accessibilityLabel("更多操作")
                 }
                 .swipeActions(allowsFullSwipe: false) {
-                    Button("重命名") { onRename(playlist) }.tint(MusicTheme.accent)
-                    Button("删除歌单", role: .destructive) { library.removePlaylist(playlist) }
+                    if !playlist.isFavoriteSongs {
+                        Button("重命名") { onRename(playlist) }.tint(MusicTheme.accent)
+                        Button("删除歌单", role: .destructive) { library.removePlaylist(playlist) }
+                    }
                 }
                 .modifier(ActionsContext(
                     sections: groups,
-                    preview: MediaPreview(title: playlist.name, subtitle: count, artwork: preview.cover, root: library.root)
+                    preview: MediaPreview(title: playlist.name, subtitle: count, artwork: preview.cover, root: library.root, isFavoriteSongs: playlist.isFavoriteSongs)
                 ))
                 .alignmentGuide(.listRowSeparatorLeading) { dimensions in dimensions[.leading] + RowMetrics.leadingInset + 56 + 12 }
                 .listRowInsets(EdgeInsets())
@@ -153,7 +148,19 @@ struct PlaylistHome: View {
 
     private func playlistGroups(_ playlist: Playlist) -> [MenuGroup] {
         func tracks() -> [Track] { library.tracks(for: playlist.trackIDs) }
-        return [
+        let addSongs = MenuAction(id: "add-songs", title: appText("添加歌曲"), symbol: "plus") { onAddSongs(playlist) }
+        if playlist.isFavoriteSongs && playlist.trackIDs.isEmpty {
+            return [MenuGroup(id: "edit", entries: [addSongs])]
+        }
+        var edit = [
+            MenuAction(id: "add-playlist", title: appText("添加到歌单"), symbol: "text.badge.plus") { onAddToPlaylist(tracks()) },
+            addSongs
+        ]
+        if !playlist.isFavoriteSongs {
+            edit.append(MenuAction(id: "rename", title: appText("重命名"), symbol: "pencil") { onRename(playlist) })
+            edit.append(MenuAction(id: "cover", title: appText("修改封面"), symbol: "photo") { coverTarget = playlist })
+        }
+        var groups = [
             MenuGroup(id: "play", entries: [
                 MenuAction(id: "play", title: appText("播放"), symbol: "play.fill") { player.play(tracks(), shuffled: false) },
                 MenuAction(id: "shuffle", title: appText("随机播放"), symbol: "shuffle") { player.play(tracks(), shuffled: true) }
@@ -162,16 +169,14 @@ struct PlaylistHome: View {
                 MenuAction(id: "next", title: appText("下一首播放"), symbol: "text.insert") { player.enqueue(tracks(), next: true) },
                 MenuAction(id: "later", title: appText("稍后播放"), symbol: "text.append") { player.enqueue(tracks(), next: false) }
             ]),
-            MenuGroup(id: "edit", entries: [
-                MenuAction(id: "add-playlist", title: appText("添加到歌单"), symbol: "text.badge.plus") { onAddToPlaylist(tracks()) },
-                MenuAction(id: "add-songs", title: appText("添加歌曲"), symbol: "plus") { onAddSongs(playlist) },
-                MenuAction(id: "rename", title: appText("重命名"), symbol: "pencil") { onRename(playlist) },
-                    MenuAction(id: "cover", title: appText("修改封面"), symbol: "photo") { coverTarget = playlist }
-            ]),
-            MenuGroup(id: "delete", entries: [
-                MenuAction(id: "delete", title: appText("删除歌单"), symbol: "trash", role: .destructive) { library.removePlaylist(playlist) }
-            ])
+            MenuGroup(id: "edit", entries: edit)
         ]
+        if !playlist.isFavoriteSongs {
+            groups.append(MenuGroup(id: "delete", entries: [
+                MenuAction(id: "delete", title: appText("删除歌单"), symbol: "trash", role: .destructive) { library.removePlaylist(playlist) }
+            ]))
+        }
+        return groups
     }
 
 }
@@ -197,7 +202,9 @@ struct PlaylistCover: View {
     }
 
     @ViewBuilder private var artwork: some View {
-        if let name = playlist.customArtworkFilename {
+        if playlist.isFavoriteSongs {
+            FrontAMCore.ArtworkView(artwork: .favorites, cornerRadius: 0, showsBorder: false)
+        } else if let name = playlist.customArtworkFilename {
             GeometryReader { geo in
                 FileArtwork(
                     url: library.root.appendingPathComponent(name),
@@ -265,10 +272,7 @@ struct AddToPlaylistSheet: View {
                         .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || tracks.isEmpty)
                 }
                 Section("现有歌单") {
-                    if library.snapshot.playlists.isEmpty {
-                        Text("还没有歌单").foregroundStyle(.secondary)
-                    }
-                    ForEach(library.snapshot.playlists) { playlist in
+                    ForEach(library.displayedPlaylists) { playlist in
                         let preview = library.playlistPreview(for: playlist)
                         Button {
                             library.add(tracks, to: playlist)
@@ -371,7 +375,7 @@ struct SongPickerSheet: View {
     }
 
     private func commit() {
-        guard let live = library.snapshot.playlists.first(where: { $0.id == playlist.id }) else { dismiss(); return }
+        guard let live = library.playlist(id: playlist.id) else { dismiss(); return }
         let chosen = library.tracks.filter { selected.contains($0.id) }
         library.add(chosen, to: live)
         dismiss()

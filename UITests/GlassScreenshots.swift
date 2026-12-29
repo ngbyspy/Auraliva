@@ -236,7 +236,7 @@ final class GlassScreenshots: XCTestCase {
         XCTAssertTrue(detail.staticTexts["Apologize"].waitForExistence(timeout: 5))
     }
 
-    func testSwipeStarLeavesFavoriteIntactAndMenuCanRemoveIt() {
+    func testSwipeFavoriteAndMenuPinAreIndependentAndShareOneRow() {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode", "-searchScreenshotLibrary"]
@@ -254,9 +254,39 @@ final class GlassScreenshots: XCTestCase {
         star.tap()
         XCTAssertTrue(song.exists)
         XCTAssertEqual(song.frame.midY, frame.midY, accuracy: 1)
+        XCTAssertEqual(song.frame.height, frame.height, accuracy: 1)
         list.buttons["更多操作"].firstMatch.tap()
-        app.buttons["取消置顶"].tap()
+        let undo = app.buttons["取消收藏"].firstMatch
+        let unpin = app.buttons["取消置顶"].firstMatch
+        XCTAssertTrue(undo.isHittable)
+        XCTAssertTrue(unpin.isHittable)
+        XCTAssertEqual(undo.frame.midY, unpin.frame.midY, accuracy: 2)
+        XCTAssertLessThan(undo.frame.midX, unpin.frame.midX)
+        undo.tap()
+        XCTAssertTrue(song.exists)
+        XCTAssertEqual(song.frame.midY, frame.midY, accuracy: 1)
+        list.buttons["更多操作"].firstMatch.tap()
+        app.buttons["收藏"].firstMatch.tap()
+        list.buttons["更多操作"].firstMatch.tap()
+        XCTAssertTrue(undo.isHittable)
+        unpin.tap()
         XCTAssertTrue(song.waitForNonExistence(timeout: 5))
+        app.tapTab(app.tabBars.buttons["资料库"])
+        app.buttons["歌单"].tap()
+        let system = app.buttons["playlist-favorite-songs"]
+        let regular = app.buttons["playlist-Blue Night"]
+        XCTAssertTrue(system.isHittable)
+        XCTAssertTrue(regular.exists)
+        XCTAssertTrue(system.frame.midY < regular.frame.midY || system.frame.midX < regular.frame.midX)
+        system.tap()
+        let detail = app.descendants(matching: .any)["playlist-detail"]
+        XCTAssertTrue(detail.staticTexts["Apologize"].waitForExistence(timeout: 5))
+        XCTAssertFalse(detail.staticTexts["Stop and Stare"].exists)
+        detail.buttons["更多操作"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["置顶"].firstMatch.exists)
+        XCTAssertFalse(app.buttons["设为歌单封面"].exists)
+        app.buttons["取消收藏"].firstMatch.tap()
+        XCTAssertTrue(detail.staticTexts["还没有歌曲"].waitForExistence(timeout: 5))
     }
 
     func testFavoritesSearchStaysWithinFavoritesAndShowsNoResults() throws {

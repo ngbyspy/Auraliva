@@ -101,7 +101,7 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
             "mini.trackTitle", "Apologize", "迷你播放器", "MiniPlayer")).firstMatch
     }
 
-    func testBothPlayerStarsAcceptTapsWithoutRemovingTheFavorite() {
+    func testBothPlayerStarsToggleFavoritesInPlaceAndKeepPins() {
         continueAfterFailure = false
         for front in [true, false] {
             let app = XCUIApplication()
@@ -114,7 +114,7 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
                 let mini = miniTitle(in: app)
                 XCTAssertTrue(mini.waitForExistence(timeout: 5))
                 mini.tap()
-                star = app.buttons["喜欢"].firstMatch
+                star = app.buttons["收藏"].firstMatch
                 close = app.buttons["player.dismiss"].firstMatch
             } else {
                 let player = presentSettledPlayer(in: app)
@@ -125,6 +125,13 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
             XCTAssertTrue(star.isEnabled)
             let frame = star.frame
             star.tap()
+            let undo = app.buttons["取消收藏"].firstMatch
+            XCTAssertTrue(undo.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            XCTAssertEqual(undo.frame.midX, frame.midX, accuracy: 1)
+            XCTAssertEqual(undo.frame.midY, frame.midY, accuracy: 1)
+            XCTAssertEqual(undo.frame.height, frame.height, accuracy: 1)
+            undo.tap()
+            XCTAssertTrue(star.wait(for: \.isHittable, toEqual: true, timeout: 5))
             XCTAssertEqual(star.frame.midX, frame.midX, accuracy: 1)
             XCTAssertEqual(star.frame.midY, frame.midY, accuracy: 1)
             close.tap()

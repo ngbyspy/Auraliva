@@ -14,14 +14,14 @@ final class TrackVersionTests: XCTestCase {
         id: UUID = UUID(), filename: String, title: String = "Idol", artist: String = "YOASOBI",
         album: String = "Single", duration: Double, sampleRate: Double, bitDepth: Int,
         codec: String? = nil, isrc: String? = nil, embedded: Bool = true,
-        favorite: Bool = false, playCount: Int = 0, lastPlayed: Date? = nil, missing: Bool? = nil
+        pinned: Bool = false, playCount: Int = 0, lastPlayed: Date? = nil, missing: Bool? = nil
     ) -> Track {
         var track = Track(id: id, filename: filename, title: title, artist: artist, album: album,
                           duration: duration, sampleRate: sampleRate, bitDepth: bitDepth)
         track.codec = codec
         track.isrc = isrc
         track.hasEmbeddedSongIdentity = embedded
-        track.favorite = favorite
+        track.isPinned = pinned
         track.playCount = playCount
         track.lastPlayed = lastPlayed
         track.missing = missing
@@ -48,7 +48,7 @@ final class TrackVersionTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let high = alac(filename: "best.m4a")
         var low = atmos()
-        low.favorite = true
+        low.isPinned = true
         low.playCount = 3
         var snapshot = LibrarySnapshot()
         snapshot.tracks = [low, high]
@@ -59,19 +59,19 @@ final class TrackVersionTests: XCTestCase {
             return TrackVersionIndex(tracks: tracks)
         })
         XCTAssertEqual(builds, 1)
-        XCTAssertTrue(library.preferredVersionSelection(for: low).anchor.favorite)
+        XCTAssertTrue(library.preferredVersionSelection(for: low).anchor.isPinned)
         let list = try XCTUnwrap(library.createPlaylist("Before"))
         library.add([low, high], to: list)
         library.rename(list, to: "After")
         XCTAssertEqual(library.catalogRevision, 0)
-        library.toggleFavorite(high)
+        library.togglePin(high)
         XCTAssertEqual(library.catalogRevision, 1)
         library.recordPlay(id: high.id)
         library.flushPlayHistory()
         let recent = try XCTUnwrap(library.track(high.id))
         XCTAssertEqual(recent.playCount, 4)
         XCTAssertNotNil(recent.lastPlayed)
-        XCTAssertFalse(recent.favorite)
+        XCTAssertFalse(recent.isPinned)
         XCTAssertEqual(library.tracks.first, recent)
         XCTAssertEqual(library.versionChoices(for: low).first?.track, recent)
         XCTAssertEqual(library.preferredVersionSelection(for: high).source, recent)
@@ -108,7 +108,7 @@ final class TrackVersionTests: XCTestCase {
         let other = atmos()
         XCTAssertFalse(TrackVersionIndex.canReuse(from: [original, other], to: [other, original]))
         var updated = original
-        updated.favorite = true
+        updated.isPinned = true
         updated.artworkFilename = "cover.jpg"
         updated.playCount += 1
         XCTAssertTrue(TrackVersionIndex.canReuse(from: [original], to: [updated]))
@@ -278,17 +278,20 @@ final class TrackVersionTests: XCTestCase {
     func testHiddenVersionUserStateMovesToVisibleBase() throws {
         let high = alac(filename: "high.m4a")
         let playedAt = Date(timeIntervalSince1970: 10_000)
-        let low = makeTrack(filename: "low.m4a", duration: 213.23, sampleRate: 44_100,
+        var low = makeTrack(filename: "low.m4a", duration: 213.23, sampleRate: 44_100,
                             bitDepth: 16, codec: "alac", isrc: idolISRC,
-                            favorite: true, playCount: 4, lastPlayed: playedAt)
+                            pinned: true, playCount: 4, lastPlayed: playedAt)
+        low.favoriteAddedAt = playedAt
         let index = TrackVersionIndex(tracks: [high, low])
         let normalized = try XCTUnwrap(index.normalizingUserState([high, low]))
         let base = try XCTUnwrap(normalized.first { $0.id == high.id })
         let hidden = try XCTUnwrap(normalized.first { $0.id == low.id })
-        XCTAssertTrue(base.favorite)
+        XCTAssertTrue(base.isPinned)
+        XCTAssertEqual(base.favoriteAddedAt, playedAt)
+        XCTAssertNil(hidden.favoriteAddedAt)
         XCTAssertEqual(base.playCount, 4)
         XCTAssertEqual(base.lastPlayed, playedAt)
-        XCTAssertFalse(hidden.favorite)
+        XCTAssertFalse(hidden.isPinned)
         XCTAssertEqual(hidden.playCount, 0)
         XCTAssertNil(hidden.lastPlayed)
     }
@@ -300,8 +303,8 @@ final class TrackVersionTests: XCTestCase {
         var high = alac(filename: "high.m4a")
         var low = makeTrack(filename: "low.m4a", duration: 213.23, sampleRate: 44_100,
                             bitDepth: 16, codec: "alac", isrc: idolISRC)
-        high.favorite = false
-        low.favorite = false
+        high.isPinned = false
+        low.isPinned = false
         var playlist = Playlist(name: "Mixed")
         playlist.trackIDs = [low.id, high.id]
         var snapshot = LibrarySnapshot()
@@ -316,6 +319,8 @@ final class TrackVersionTests: XCTestCase {
         XCTAssertEqual(library.versionChoices(for: high).count, 2)
         XCTAssertEqual(library.preferredVersionSelection(for: high).source.id, high.id)
 
+        library.add([low, high], to: library.favoriteSongsPlaylist)
+        XCTAssertEqual(library.favoriteSongIDs, [high.id])
         library.rememberVersion(low.versionQuality.key, for: high)
         XCTAssertEqual(library.rememberedVersionQualityKey(for: high), low.versionQuality.key)
         XCTAssertEqual(library.preferredVersionSelection(for: high).source.id, low.id)
@@ -323,6 +328,9 @@ final class TrackVersionTests: XCTestCase {
 
         let reloaded = LibraryStore(root: root)
         XCTAssertEqual(reloaded.preferredVersionSelection(for: high).source.id, low.id)
+        XCTAssertEqual(reloaded.favoriteSongIDs, [high.id])
+        reloaded.toggleFavorite(low)
+        XCTAssertTrue(reloaded.favoriteSongIDs.isEmpty)
         XCTAssertEqual(reloaded.rememberedVersionQualityKey(for: high), low.versionQuality.key)
 
         reloaded.rememberVersion(high.versionQuality.key, for: high)
@@ -338,13 +346,13 @@ final class TrackVersionTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let high = alac(filename: "high.m4a")
         let low = makeTrack(filename: "low.m4a", duration: 213.23, sampleRate: 44_100,
-                            bitDepth: 16, codec: "alac", isrc: idolISRC, favorite: true)
+                            bitDepth: 16, codec: "alac", isrc: idolISRC, pinned: true)
         var snapshot = LibrarySnapshot()
         snapshot.tracks = [high, low]
         try JSONEncoder().encode(snapshot).write(to: root.appendingPathComponent("library.json"))
         let library = LibraryStore(root: root)
-        XCTAssertEqual(library.tracks.first?.favorite, true)
-        XCTAssertEqual(library.allTracks.first { $0.id == low.id }?.favorite, false)
+        XCTAssertEqual(library.tracks.first?.isPinned, true)
+        XCTAssertEqual(library.allTracks.first { $0.id == low.id }?.isPinned, false)
     }
 
     func testPlaylistPreviewBatchAndImportUseVisibleOrderWithoutRegrouping() throws {
@@ -442,7 +450,7 @@ final class TrackVersionTests: XCTestCase {
         player.load(tail, autoplay: false, context: others + [missing, low, high, low])
         XCTAssertEqual(player.queueIDs, others.map(\.id) + [high.id])
         XCTAssertEqual(player.queueMappingPasses, start + 1)
-        library.toggleFavorite(high)
+        library.togglePin(high)
         player.reconcileLibrary()
         XCTAssertEqual(player.queueMappingPasses, start + 1)
         library.recordPlay(id: high.id)

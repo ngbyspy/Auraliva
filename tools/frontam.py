@@ -51,18 +51,14 @@ PATCHES = {
         'Sources/FrontAMPlayer/NowPlaying/NowPlayingLyricsPage.swift',
         'Sources/FrontAMPlayer/NowPlaying/NowPlayingAirPlayButton.swift',
     },
-    'player-star.patch': {
-        'Sources/FrontAMPlayer/Shared/PlayerActions.swift',
-    },
-    'pin-menu.patch': {
-        'Sources/FrontAMPlayer/Shared/PlayerActions.swift',
-        'Sources/FrontAMCore/LibraryToast.swift',
-        'Sources/FrontAMCore/ArtworkView.swift',
-    },
     'quality-versions.patch': {
         'Sources/FrontAMPlayer/Shared/PlayerActions.swift',
         'Sources/FrontAMPlayer/NowPlaying/NowPlayingAudioQuality.swift',
         'Sources/FrontAMPlayer/NowPlaying/NowPlayingControls.swift',
+    },
+    'pin-menu.patch': {
+        'Sources/FrontAMPlayer/Shared/PlayerActions.swift',
+        'Sources/FrontAMPlayer/NowPlaying/NowPlayingQueuePage.swift',
     },
     'lossless-badge-symbol.patch': {
         'Sources/FrontAMPlayer/NowPlaying/NowPlayingAudioQuality.swift',
@@ -173,6 +169,20 @@ def stage_picker_search(checkout, package):
     target.write_text('import SwiftUI\nimport UIKit\n\n' + bridge, encoding='utf8', newline='\n')
 
 
+def stage_song_controls(checkout, package):
+    """Use the same mark and menu as NeoMusic, without its online library dependencies."""
+    library = checkout / 'Sources/FrontAMPages/Library'
+    components = (library / 'LibraryComponents.swift').read_text(encoding='utf8')
+    menus = (library / 'CollectionMenu.swift').read_text(encoding='utf8')
+    mark = components[components.index('public struct FavoriteMark:'):components.index('public struct TitleSection<')]
+    items = menus[menus.index('public struct LibraryMenuItem:'):menus.index('public func libraryQueueMenuItems(')]
+    contents = menus[menus.index('public struct LibraryMenuContents:'):menus.index('private func favoriteItem(')]
+    if 'ControlGroup {' not in contents or 'Image(systemName: "star.fill")' not in mark:
+        raise ValueError('FrontAM library song controls changed')
+    target = package / 'Sources/FrontAMCore/LibrarySongControls.swift'
+    target.write_text('import SwiftUI\nimport UIKit\n\n' + mark + items + contents, encoding='utf8', newline='\n')
+
+
 def stage(checkout, package):
     """Only touch the generated package, never the upstream working copy."""
     actual = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=checkout, text=True).strip()
@@ -184,6 +194,7 @@ def stage(checkout, package):
     shutil.copytree(CONFIG / 'FrontAMMedia.xcassets',
                     package / 'Sources/FrontAMPlayer/Resources/FrontAMMedia.xcassets')
     stage_picker_search(checkout, package)
+    stage_song_controls(checkout, package)
     shutil.copytree(checkout / 'Vendor', package / 'Vendor', symlinks=True)
     shutil.copyfile(CONFIG / 'Package.swift', package / 'Package.swift')
     resources = package / 'Sources/FrontAMPlayer/Resources'

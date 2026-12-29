@@ -24,7 +24,7 @@
 "专辑艺术家" = "Album Artist";
 "专辑顺序" = "Album Order";
 "主页" = "Home";
-"从喜欢歌曲移除" = "Unpin";
+"从喜欢歌曲移除" = "Undo Favorite";
 "从文件夹创建歌单" = "Create Playlists from Folders";
 "从文件选择" = "Choose File";
 "从歌单中移除" = "Remove from Playlist";
@@ -89,9 +89,10 @@
 "历史记录" = "History";
 "取消" = "Cancel";
 "取消全选" = "Deselect All";
-"取消喜欢" = "Unpin";
+"取消喜欢" = "Undo Favorite";
 "取消扫描" = "Cancel Scan";
 "取消授权并移除资料库条目" = "Revoke Access and Remove from Library";
+"取消收藏" = "Undo Favorite";
 "取消置顶" = "Unpin";
 "只从资料库和歌单里去掉。不会删除磁盘上的文件。" = "Only library and playlist entries will be removed. Files on disk are kept.";
 "只从资料库和歌单里去掉，不会删除原文件。文件回到原路径后，重新扫描会再加入。" = "Removes songs from your library and playlists. Original files are kept. Rescan after restoring files to their original paths to add them again.";
@@ -104,6 +105,7 @@
 "向前移动" = "Move Up";
 "向后移动" = "Move Down";
 "喜欢" = "Favorite";
+"喜爱歌曲" = "Favorite Songs";
 "图片读取失败：%@" = "Couldn’t load the image: %@";
 "失效歌曲" = "Missing Songs";
 "好" = "OK";
@@ -120,13 +122,16 @@
 "将移除这 %@ 首。其中 %@ 首会删除 App 内的副本，其余只移除索引，原文件都会保留。" = "Auraliva will remove %@ songs and delete %@ app copies. Original files are kept.";
 "展开播放器" = "Open Now Playing";
 "已关闭" = "Off";
+"已取消喜爱" = "Favorite Removed";
 "已取消扫描，资料库保持不变" = "Scan canceled. Your library hasn’t changed.";
 "已取消置顶" = "Unpinned";
+"已喜爱" = "Favorited";
 "已在本地" = "Downloaded";
 "已将%lld首歌曲添加到%lld个播放列表" = "Added %lld to %lld playlists";
 "已展开" = "Expanded";
 "已开启" = "On";
 "已按文件夹整理 %@ 个歌单，共 %@ 首歌曲" = "Created %@ playlists from folders with %@ songs in total.";
+"已收藏" = "Favorited";
 "已更新" = "Updated";
 "已更新 %@ 项，未更新 %@ 项。" = "Updated %@, unchanged %@.";
 "已更新封面。" = "Artwork updated.";
@@ -269,8 +274,9 @@
 "源文件无损、输出采样率与源文件一致、数字音量为 100% 且中间没有音效处理，采样可逐位送达有线 / USB 输出。" = "The source is lossless, sample rates match, digital volume is 100%, and no effects are applied. Wired or USB output can preserve every sample.";
 "源文件无损并以原始采样率送往系统输出；该输出设备本身不提供逐位还原的保证。" = "The system receives lossless audio at its original sample rate. The output device may still change the samples.";
 "源文件本身是有损格式，播放链路无法还原已丢失的信息。" = "The source file uses lossy compression. Playback cannot restore the missing information.";
+"点按星标即可收藏歌曲。" = "Tap the star to favorite a song.";
 "现有歌单" = "Existing Playlists";
-"确定要从喜欢歌曲中移除这首歌吗？" = "Unpin this song?";
+"确定要从喜欢歌曲中移除这首歌吗？" = "Remove this song from Favorite Songs?";
 "确定要从该播放列表中移除这首歌吗？" = "Remove this song from this playlist?";
 "确认并应用到资料库" = "Apply Changes to Library";
 "确认改动（仅此曲目）" = "Review Changes for This Song";

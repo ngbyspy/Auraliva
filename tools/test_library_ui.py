@@ -12,28 +12,47 @@ def read(relative):
 
 
 class LibraryUITests(unittest.TestCase):
-    def test_standalone_stars_accept_taps_without_toggling_favorites(self):
+    def test_standalone_stars_and_song_controls_share_favorites(self):
         for page in ('CollectionPage', 'LibraryView', 'NowPlayingView'):
             source = read(f'App/{page}.swift')
             with self.subTest(page=page):
                 self.assertIn('favorite: { library.toggleFavorite($0) }', source)
-                self.assertEqual(source.count('library.toggleFavorite('), 1)
+                self.assertIn('pin: { library.togglePin($0) }', source)
+                self.assertEqual(source.count('library.toggleFavorite('), 2)
                 if page == 'NowPlayingView':
                     star = source.partition('private func titleBlock(compact:')[2].partition('Menu {')[0]
-                    self.assertNotIn('current.favorite', star)
-                    self.assertIn('Image(systemName: "star")', star)
-                    self.assertIn('Button {} label:', star)
+                    self.assertIn('Button { library.toggleFavorite(current) }', star)
+                    self.assertIn('Image(systemName: current.isFavorite ? "star.fill" : "star")', star)
+                    self.assertIn('current.isFavorite ? appText("取消收藏") : appText("设为收藏")', star)
                     self.assertNotIn('.disabled(', star)
                 else:
                     self.assertRegex(source, r'\.swipeActions\(edge: \.leading, allowsFullSwipe: false\) \{'
-                                             r'\s+SongContextRow.starSwipeButton\s+\}')
+                                             r'\s+SongContextRow.starSwipeButton\(track\) \{ library.toggleFavorite\(track\) \}')
         chrome = read('App/MusicChrome.swift')
-        star = chrome.partition('static var starSwipeButton: some View {')[2].partition('\n    }')[0]
-        self.assertIn('Button {} label:', star)
-        self.assertIn('systemImage: "star"', star)
+        star = chrome.partition('static func starSwipeButton(')[2].partition('\n    }')[0]
+        self.assertIn('Button(action: action)', star)
+        self.assertIn('systemImage: track.isFavorite ? "star.slash" : "star"', star)
         self.assertNotIn('.disabled(', star)
-        self.assertNotIn('track.favorite', star)
-        self.assertIn('handlers.favorite(track)', chrome)
+        self.assertIn('FavoriteMark(isFavorite: track.isFavorite', chrome)
+        self.assertIn('LibraryMenuContents(sections:', chrome)
+        quick = chrome.partition('MenuGroup(id: "songActions"')[2].partition(']),')[0]
+        self.assertEqual(re.findall(r'MenuAction\(id: "([^"]+)"', quick), ['favorite', 'pin'])
+        self.assertIn('handlers.favorite(track)', quick)
+        self.assertIn('handlers.pin(track)', quick)
+
+    def test_favorite_songs_uses_a_distinct_id_and_frontam_cover(self):
+        store = read('App/LibraryStore.swift')
+        self.assertIn('[favoriteSongsPlaylist] + snapshot.playlists', store)
+        self.assertIn('snapshot.didSeedFavoriteSongs ? nil', store)
+        self.assertIn('addFavorites(seed.trackIDs, to: &initial)', store)
+        self.assertIn('Playlist(id: Playlist.favoriteSongsID, name: appText("喜爱歌曲")', store)
+        self.assertIn('let playlist = library.playlist(id: id)', read('App/LibraryView.swift'))
+        playlists = read('App/PlaylistBrowser.swift')
+        self.assertIn('library.displayedPlaylists.filter', playlists)
+        self.assertIn('ForEach(library.displayedPlaylists)', playlists)
+        self.assertIn('FrontAMCore.ArtworkView(artwork: .favorites', playlists)
+        self.assertNotIn('library.snapshot.playlists.isEmpty', playlists)
+        self.assertIn('guard let playlist, !playlist.isFavoriteSongs, !isFiltering', read('App/CollectionPage.swift'))
 
     def test_home_is_first_and_playlists_open_from_the_library(self):
         library = read('App/LibraryView.swift')
@@ -45,7 +64,7 @@ class LibraryUITests(unittest.TestCase):
         self.assertRegex(library, r'case \.playlists:\s+PlaylistHome\(')
         self.assertNotIn('playlistPath', library)
         self.assertIn('NavigationStack(path: $nav.favoritesPath)', library)
-        self.assertIn('page(library.favoriteTracks, title: appText("置顶项"), kind: .favorites, showsBack: false)', library)
+        self.assertIn('page(library.pinnedTracks, title: appText("置顶项"), kind: .favorites, showsBack: false)', library)
         self.assertEqual(self.strings('en')['主页'], 'Home')
         self.assertEqual(self.strings('zh-Hans')['主页'], '主页')
 
@@ -53,21 +72,21 @@ class LibraryUITests(unittest.TestCase):
         library = read('App/LibraryView.swift')
         self.assertIn('Tab("置顶项", systemImage: "pin.fill", value: AppTab.favorites)', library)
         self.assertIn('Label("置顶项", systemImage: "pin.fill") }.tag(AppTab.favorites)', library)
-        for lang, labels in [('zh-Hans', ['置顶', '置顶', '取消置顶', '收藏', '喜欢']),
-                             ('en', ['Pins', 'Pin', 'Unpin', 'Favorite', 'Favorite'])]:
+        keys = ('置顶项', '置顶', '取消置顶', '设为收藏', '喜欢', '取消喜欢', '取消收藏', '喜爱歌曲')
+        for lang, labels in [('zh-Hans', ['置顶', '置顶', '取消置顶', '收藏', '收藏', '取消收藏', '取消收藏', '喜爱歌曲']),
+                             ('en', ['Pins', 'Pin', 'Unpin', 'Favorite', 'Favorite', 'Undo Favorite', 'Undo Favorite', 'Favorite Songs'])]:
             strings = self.strings(lang)
-            self.assertEqual([strings[key] for key in ('置顶项', '置顶', '取消置顶', '设为收藏', '喜欢')], labels)
-            self.assertEqual({key for key, text in strings.items() if re.search('收藏|喜欢|喜爱|Favorite', text)},
-                             {'喜欢', '设为收藏'})
+            self.assertEqual([strings[key] for key in keys], labels)
+            for key, text in strings.items():
+                if re.search('收藏|喜欢|喜爱', key):
+                    self.assertNotRegex(text, '置顶|[Pp]in')
         chrome = read('App/MusicChrome.swift')
-        self.assertIn('favorite ? appText("取消置顶") : appText("置顶")', chrome)
-        self.assertIn('favorite ? "pin.slash" : "pin"', chrome)
-        self.assertIn('Label(appText("设为收藏"), systemImage: "star")', chrome)
-        self.assertIn('.accessibilityLabel(appText("设为收藏"))', read('App/NowPlayingView.swift'))
-        self.assertIn('+            .accessibilityLabel(playerText("喜欢"))', read('Integration/FrontAM/player-star.patch'))
+        self.assertIn('isPinned ? appText("取消置顶") : appText("置顶")', chrome)
+        self.assertIn('isPinned ? "pin.slash" : "pin"', chrome)
+        self.assertIn('track.isFavorite ? "star.slash.fill" : "star.fill"', chrome)
         menu = read('Integration/FrontAM/pin-menu.patch')
-        self.assertIn('title: liked ? playerText("取消置顶") : playerText("置顶"), '
-                      'systemImage: liked ? "pin.slash" : "pin") { actions.toggleFavorite(track) }', menu)
+        self.assertIn('title: pinned ? playerText("取消置顶") : playerText("置顶"), '
+                      'systemImage: pinned ? "pin.slash" : "pin") { actions.togglePin(track.id) }', menu)
         self.assertNotRegex(menu, r'(?m)^\+.*"star')
 
     def test_playlist_grid_and_list_both_zoom_from_the_cover(self):

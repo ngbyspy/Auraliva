@@ -280,10 +280,14 @@ struct TrackVersionIndex: Sendable {
         var changed = false
         for (index, base) in transfers {
             let hidden = tracks[index]
-            guard hidden.favorite || hidden.playCount > 0 || hidden.lastPlayed != nil else { continue }
-            if hidden.favorite {
-                result[base].favorite = true
-                result[index].favorite = false
+            guard hidden.isPinned || hidden.isFavorite || hidden.playCount > 0 || hidden.lastPlayed != nil else { continue }
+            if let date = hidden.favoriteAddedAt {
+                result[base].favoriteAddedAt = max(date, result[base].favoriteAddedAt ?? .distantPast)
+                result[index].favoriteAddedAt = nil
+            }
+            if hidden.isPinned {
+                result[base].isPinned = true
+                result[index].isPinned = false
             }
             if hidden.playCount > 0 {
                 result[base].playCount += hidden.playCount

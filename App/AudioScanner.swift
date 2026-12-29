@@ -115,7 +115,8 @@ actor AudioScanner {
                 }
                 track.folderID = folder.id; track.relativePath = relative
                 track.filename = file.lastPathComponent
-                track.favorite = old[relative]?.favorite ?? false
+                track.isPinned = old[relative]?.isPinned ?? false
+                track.favoriteAddedAt = old[relative]?.favoriteAddedAt
                 track.addedAt = old[relative]?.addedAt ?? Date()
                 result.tracks.append(track)
             } catch is CancellationError { throw CancellationError() }

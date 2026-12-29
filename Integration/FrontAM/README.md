@@ -4,8 +4,9 @@
 
 - FrontAMPlayerPopup 提供迷你栏、点击和交互式下拉。FullScreenPlayerView 与它共用同一窗口的 PlayerState，FrontAMPopupArtworkTransition 负责封面衔接。Auraliva 提供标签栏、本地播放、歌词、封面缓存和资料库操作。
 - language.patch 让播放器、队列、菜单与迷你栏读取应用的中英文资源。SwiftUI 使用所选语言的 locale，UIKit 和包内格式化文字按同一偏好读取对应的 lproj。
-- player-star.patch 将播放页独立星标的点击操作留空，移除对收藏状态的读取和收藏触感反馈，保留原有按压样式。封面、歌词和队列共用该按钮。
-- pin-menu.patch 把歌曲菜单改为「置顶」和「取消置顶」，沿用 FrontAM 0.4.10 的 CollectionMenu 和 LibraryToast 使用的系统图钉符号。同步调整提示和默认图形。沿用原来的歌曲标记，独立星标不参与置顶。
+- 播放页的封面、歌词和队列保留上游 FavoriteButton，按钮读取和切换本地收藏。pin-menu.patch 新增独立的置顶查询和操作，播放页「更多」菜单继续使用图钉。队列行也使用 FavoriteMark。
+- tools/frontam.py 从同版 FrontAMPages 的 LibraryComponents.swift 和 CollectionMenu.swift 提取原版 FavoriteMark、LibraryMenuItem、LibraryMenuSections 和 LibraryMenuContents 到生成包的 FrontAMCore。歌曲菜单沿用首组 ControlGroup，将快捷操作设为收藏和置顶。系统歌单封面使用 FrontAMCore 的 ArtworkView 和 .favorites。
+- [NeoMusic v0.3.4 的 SongLibrary.orderedFavorites](https://github.com/Fab1e2000/NeoMusic/blob/de40176c2b53466acec3772e63466e21ce662c11/NeoMusic/Core/Library/LocalLibrary.swift#L477-L487) 由 NeoMusic 贡献者按 GPL-3.0 提供。2026-12-30，Auraliva 将该方法适配为 App/LibraryStore.swift 中的 Track 排序，使用本地 favoriteAddedAt。系统歌单用保留 ID 区分普通歌单，仅在首次升级时复制同名歌单的曲目。GPL-3.0 原文随应用提供。
 - player.patch 只调整三种行为，涉及四个源文件。独立的点词回调保留暂停时点歌词续播，进度条跳转仍保留暂停。停用 CoreBluetooth 耳机型号查询，保留系统路由显示。隐藏两套队列布局里不支持的 AutoMix 和心动模式。
 - lyrics-header.patch 在歌词顶栏按实际布局测量触摸区域，让既有下拉手势在该区域优先于普通控件手势。向切歌手势提供单栏及分栏下的封面、标题位置，保留原有点按动作。
 - Dev 9.2 沿用 NeoMusic 的选曲顺序和按索引取曲方式，在 Auraliva 的 FrontPlayback 和 PlayerStore 中适配本地引擎。FrontAM 确认横滑后，先更新当前索引，再处理音频加载。待播列表按需读取，淡出期间沿用目标曲，加载失败或取消时恢复已加载的曲目。

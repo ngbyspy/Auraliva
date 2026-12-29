@@ -450,7 +450,7 @@ private struct LibraryBrowser: View {
 
     private var favoritesStack: some View {
         NavigationStack(path: $nav.favoritesPath) {
-            page(library.favoriteTracks, title: appText("置顶项"), kind: .favorites, showsBack: false)
+            page(library.pinnedTracks, title: appText("置顶项"), kind: .favorites, showsBack: false)
                 .navigationDestination(for: LibraryRoute.self) { route in destination(route) }
                 .navigationDestination(for: DetailZoomRoute.self) { detail in
                     destination(detail.route)
@@ -558,7 +558,7 @@ private struct LibraryBrowser: View {
                                         Button("添加到歌单") { actions.addToPlaylist([track]) }.tint(MusicTheme.accent)
                                     }
                                     .swipeActions(edge: .leading, allowsFullSwipe: false) {
-                                        SongContextRow.starSwipeButton
+                                        SongContextRow.starSwipeButton(track) { library.toggleFavorite(track) }
                                     }
                                     // Apply List traits outside EquatableView and swipe actions.
                                     .listRowInsets(EdgeInsets())
@@ -577,6 +577,7 @@ private struct LibraryBrowser: View {
         SongHandlers(
             play: { player.load($0, context: songs) },
             favorite: { library.toggleFavorite($0) },
+            pin: { library.togglePin($0) },
             playlist: { actions.addToPlaylist([$0]) },
             playNext: { player.enqueue([$0], next: true) },
             addToQueue: { player.enqueue([$0], next: false) },
@@ -710,7 +711,7 @@ private struct LibraryBrowser: View {
             page(library.tracks.filter { $0.albumID == id }, title: library.tracks.first { $0.albumID == id }?.albumTitle ?? appText("单张专辑"), kind: .album, showsBack: true)
         case .recent: page(library.recentlyPlayed, title: appText("最近播放"), kind: .recent, showsBack: true)
         case .playlist(let id):
-            let playlist = library.snapshot.playlists.first { $0.id == id }
+            let playlist = library.playlist(id: id)
             page(library.tracks(for: playlist?.trackIDs ?? []),
                  title: playlist?.name ?? appText("单个歌单"), kind: .playlist, playlist: playlist, showsBack: true)
         }
@@ -912,7 +913,7 @@ struct SearchResults {
         }
         var tracksByArtist: [String: [Track]] = [:]
         for artist in artists { tracksByArtist[artist] = byNorm[AudioTags.normalized(artist)] ?? [] }
-        let matchingPlaylists = playlists.filter { search.matches($0.name) }
+        let matchingPlaylists = playlists.filter { $0.matchesSearch(search) }
         return SearchResults(songs: songs, albums: AlbumGroup.groups(matched), artists: artists,
                              playlists: matchingPlaylists, tracksByArtist: tracksByArtist)
     }

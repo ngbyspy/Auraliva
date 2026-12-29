@@ -133,11 +133,16 @@ final class MiniAccessoryStabilityTests: XCTestCase {
         XCTAssertEqual(store.current?.id, tracks[1].id)
         XCTAssertEqual(library.playback.currentID, tracks[1].id)
         source.refresh()
-        library.toggleFavorite(tracks[2])
+        library.togglePin(tracks[2])
         source.skip(toQueueIndex: 2)
         XCTAssertEqual(store.current?.id, tracks[1].id)
         source.refresh()
+        XCTAssertTrue(source.pins.contains(tracks[2].id))
+        XCTAssertFalse(source.favorites.contains(tracks[2].id))
+        library.toggleFavorite(tracks[2])
+        source.refresh()
         XCTAssertTrue(source.favorites.contains(tracks[2].id))
+        XCTAssertTrue(source.pins.contains(tracks[2].id))
         source.skip(toQueueIndex: 2)
         XCTAssertEqual(store.current?.id, tracks[2].id)
         store.seek(0.25)
@@ -392,7 +397,7 @@ final class MiniAccessoryStabilityTests: XCTestCase {
             case .storeUpdate:
                 // A library change the shell observes, then a playback change
                 // the mini itself shows.
-                library.toggleFavorite(tracks[2])
+                library.togglePin(tracks[2])
                 let next = tracks[round % 2]
                 player.load(next, autoplay: false, context: tracks)
                 waitUntil("mini shows the next track") { MiniAccessoryProbe.trackID(for: player) == next.id }
