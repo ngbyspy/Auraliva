@@ -217,7 +217,7 @@ struct CollectionPage: View {
             .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
         } else if let playlist {
             VStack(spacing: 0) {
-                PlaylistCover(playlist: playlist, library: library)
+                PlaylistCover(playlist: playlist, library: library, members: tracks)
                     .frame(maxWidth: 300)
                     .containerRelativeFrame(.horizontal) { width, _ in min(300, width * 0.65) }
                     .padding(.top, 16)
@@ -238,7 +238,7 @@ struct CollectionPage: View {
     }
 
     private var coverTrack: Track? {
-        if let playlist { return library.coverTrack(for: playlist) }
+        if let playlist { return library.coverTrack(for: playlist, members: tracks) }
         if kind == .album { return sorted.first { $0.artworkFilename != nil } ?? sorted.first }
         return nil
     }

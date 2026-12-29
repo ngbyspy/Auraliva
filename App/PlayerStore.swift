@@ -14,7 +14,12 @@ final class PlaybackClock: ObservableObject {
 
 @MainActor
 final class PlayerStore: NSObject, ObservableObject {
+    /// The logical library song, including its visible title and queue identity.
     @Published private(set) var current: Track?
+    /// The loaded file has its own ID. Switching versions leaves the logical
+    /// song and its queue ID in `current` unchanged.
+    @Published private(set) var currentAudio: Track?
+    private var activeVariantID: UUID?
     @Published private(set) var playing = false
     /// Drives the now-playing slider only. Library screens do not observe this clock.
     let clock = PlaybackClock()
@@ -26,6 +31,8 @@ final class PlayerStore: NSObject, ObservableObject {
     /// End-to-end judgement of the current playback chain, refreshed
     /// whenever the track, route or actual session rate may have changed.
     @Published private(set) var pathAssessment: AudioPathAssessment?
+    private var outputSampleRate: Double = 0
+    private var outputRoute: AudioRouteKind = .other
     @Published private(set) var shuffle = false
     @Published var repeatMode: RepeatMode = .all {
         didSet {
@@ -41,7 +48,20 @@ final class PlayerStore: NSObject, ObservableObject {
     private var interruptedWhilePlaying = false
     private var ordering = QueueOrdering()
     private var playbackReady = false
-    var queuedTracks: [Track] { library.tracks(for: queueIDs).filter(\.available) }
+    private var queueRevision: UInt64 = 0
+    private(set) var queueMappingPasses: UInt64 = 0
+
+    private func playableIDs<S: Sequence>(_ ids: S) -> [UUID] where S.Element == UUID {
+        queueMappingPasses &+= 1
+        return library.versionIndex.visibleIDs(from: ids) { library.track($0)?.available == true }
+    }
+
+    // A catalog change may precede the SwiftUI reconciliation callback.
+    private var playableQueueIDs: [UUID] {
+        queueRevision == library.versionRevision ? queueIDs : playableIDs(queueIDs)
+    }
+
+    var queuedTracks: [Track] { playableQueueIDs.compactMap { library.track($0) } }
     /// The list the user started, in its pre-shuffle order.
     var contextIDs: [UUID] { ordering.context }
     @Published var errorMessage: String?
@@ -51,6 +71,13 @@ final class PlayerStore: NSObject, ObservableObject {
     /// Only populated while the engine is fading out the previous file.
     /// current and playbackGeneration still describe the last successful load.
     @Published private(set) var pendingQueueSelection: (track: Track, autoplay: Bool)?
+
+    private struct PendingPreload {
+        var anchor: Track
+        var source: Track
+        var variantID: UUID?
+    }
+    private var pendingPreload: PendingPreload?
 
     private func clearPendingSelection() {
         if pendingQueueSelection != nil { pendingQueueSelection = nil }
@@ -66,11 +93,11 @@ final class PlayerStore: NSObject, ObservableObject {
         self.library = library
         super.init()
         let saved = library.playback
-        let available: (UUID) -> Bool = { id in library.tracks.contains { $0.id == id && $0.available } }
-        ordering.queue = saved.queueIDs.filter(available)
-        ordering.context = saved.contextOrder.filter(available)
+        ordering.queue = playableIDs(saved.queueIDs)
+        ordering.context = saved.contextOrder == saved.queueIDs ? ordering.queue : playableIDs(saved.contextOrder)
         if ordering.context.isEmpty { ordering.context = ordering.queue }
         ordering.shuffle = saved.shuffle
+        queueRevision = library.versionRevision
         queueIDs = ordering.queue
         shuffle = saved.shuffle
         repeatMode = saved.repeatMode
@@ -104,7 +131,7 @@ final class PlayerStore: NSObject, ObservableObject {
             Task { @MainActor [weak self] in self?.tick() }
         }
         playbackReady = true
-        if let track = library.track(saved.currentID), track.available {
+        if let track = saved.currentID.flatMap({ library.visibleTrack(for: $0) }), track.available {
             load(track, autoplay: false, at: saved.position, keepTransport: true)
         }
         updateOutput()
@@ -119,14 +146,46 @@ final class PlayerStore: NSObject, ObservableObject {
     }
 
     func load(_ track: Track, autoplay: Bool = true, at time: Double = 0, context: [Track]? = nil, keepTransport: Bool = false) {
-        guard track.available else { errorMessage = appText("文件已移动或删除，请重新扫描文件夹"); return }
+        loadVersionSelection(library.preferredVersionSelection(for: track), autoplay: autoplay, at: time,
+                             context: context, keepTransport: keepTransport, recordPlay: true)
+    }
+
+    /// Switches only the audio version of the loaded song. Queue identity, play
+    /// order and the recording's user state stay with `current`; transport is
+    /// preserved and a manual choice is remembered after the new file loads.
+    func switchVersion(to qualityKey: String) {
+        guard let anchor = current, !isLoading, pendingQueueSelection == nil else { return }
+        let selection = library.versionSelection(for: anchor, qualityKey: qualityKey)
+        guard selection.anchor.id == anchor.id, selection.qualityKey == qualityKey else { return }
+        let currentQuality = (currentAudio ?? anchor).versionQuality.key
+        if selection.qualityKey == currentQuality {
+            library.rememberVersion(qualityKey, for: anchor)
+            return
+        }
+        let time = engine.currentTime.isFinite ? engine.currentTime : position
+        loadVersionSelection(selection, autoplay: playing, at: time, context: nil,
+                             keepTransport: true, recordPlay: false) { [weak self] in
+            self?.library.rememberVersion(qualityKey, for: selection.anchor)
+        }
+    }
+
+    private func loadVersionSelection(_ selection: TrackVersionSelection, autoplay: Bool, at time: Double,
+                                      context: [Track]?, keepTransport: Bool, recordPlay: Bool,
+                                      onSuccess: (() -> Void)? = nil) {
+        let anchor = selection.anchor
+        let source = selection.source
+        guard anchor.available, source.available else {
+            errorMessage = appText("文件已移动或删除，请重新扫描文件夹")
+            return
+        }
         let switching = current != nil
+        pendingPreload = nil
         pause(discardingPreload: false)
         engine.prepareForLoad { [self] in
             defer { clearPendingSelection() }
             do {
                 let newAccess: URL?
-                if let id = track.folderID {
+                if let id = source.folderID {
                     guard let folder = library.snapshot.folders.first(where: { $0.id == id }) else {
                         throw CocoaError(.fileReadNoPermission)
                     }
@@ -139,9 +198,9 @@ final class PlayerStore: NSObject, ObservableObject {
                 // Wireless outputs retain their system-selected rate across tracks.
                 // The request is only a preference; `updateOutput` re-reads the
                 // actual rate afterwards and the path assessment judges that.
-                if autoplay { try prepareSession(for: track, activate: true) }
-                else { prepareSessionPassively(for: track) }
-                try engine.load(url: library.url(for: track), at: time)
+                if autoplay { try prepareSession(for: source, activate: true) }
+                else { prepareSessionPassively(for: source) }
+                try engine.load(url: library.url(for: source), at: time)
                 releaseNextAccess()
                 accessRoot?.stopAccessingSecurityScopedResource()
                 accessRoot = scoped ? newAccess : nil
@@ -149,23 +208,26 @@ final class PlayerStore: NSObject, ObservableObject {
                 if !keepTransport {
                     if let context {
                         shuffle = false
-                        setQueue(context.map(\.id), replacingContext: true)
-                    } else if !queueIDs.contains(track.id) {
+                        setQueue(context.lazy.map(\.id))
+                    } else if !queueIDs.contains(anchor.id) {
                         shuffle = false
-                        setQueue(library.tracks.filter(\.available).map(\.id), replacingContext: true)
+                        setQueue(library.tracks.lazy.map(\.id))
                     }
                 }
                 engine.enablePreloadForLoadedTrack()
                 playbackGeneration &+= 1
-                current = track
+                current = anchor
+                currentAudio = source
+                activeVariantID = selection.variantID
                 position = min(max(0, time), engine.duration)
-                if switching { library.checkpointPlayback(id: track.id, position: position) }
-                else { library.remember(id: track.id, position: position) }
+                if switching { library.checkpointPlayback(id: anchor.id, position: position) }
+                else { library.remember(id: anchor.id, position: position) }
                 updateOutput()
                 updateNowPlaying()
+                onSuccess?()
                 if autoplay {
                     resume()
-                    if playing { recordCurrentPlay() }
+                    if playing && recordPlay { recordCurrentPlay() }
                 }
             } catch {
                 invalidatePreload(.trackChange)
@@ -200,16 +262,14 @@ final class PlayerStore: NSObject, ObservableObject {
 
     /// Plays `tracks` in list order, or shuffled. Shuffle on remembers the list order so it can be restored.
     func play(_ tracks: [Track], shuffled: Bool) {
-        let available = tracks.filter(\.available)
-        guard !available.isEmpty else { return }
-        let ordered = available.map(\.id)
+        let ordered = playableIDs(tracks.lazy.filter(\.available).map(\.id))
+        guard !ordered.isEmpty else { return }
         var queue = ordered
         if shuffled { queue.shuffle() }
         ordering.applyPlay(orderedIDs: ordered, queue: queue, shuffle: shuffled)
         shuffle = ordering.shuffle
-        queueIDs = ordering.queue
-        library.rememberQueue(queueIDs, contextOrder: ordering.context, shuffle: shuffle)
-        guard let first = available.first(where: { $0.id == queue.first }) else { return }
+        saveQueue()
+        guard let firstID = queue.first, let first = library.track(firstID) else { return }
         load(first, keepTransport: true)
     }
 
@@ -217,7 +277,7 @@ final class PlayerStore: NSObject, ObservableObject {
         interruptedWhilePlaying = false
         guard engine.hasFile else { return }
         do {
-            if let current { try prepareSession(for: current, activate: true) }
+            if let audio = currentAudio ?? current { try prepareSession(for: audio, activate: true) }
             playing = try engine.play()
             if !playing { errorMessage = appText("音频设备无法开始播放") }
             updateOutput()
@@ -273,6 +333,8 @@ final class PlayerStore: NSObject, ObservableObject {
         playing = false
         accessRoot?.stopAccessingSecurityScopedResource(); accessRoot = nil
         current = nil
+        currentAudio = nil
+        activeVariantID = nil
         position = 0
         pathAssessment = nil
         library.remember(id: nil, position: 0)
@@ -301,16 +363,33 @@ final class PlayerStore: NSObject, ObservableObject {
         }
     }
 
-    func setQueue(_ ids: [UUID], replacingContext: Bool = true) {
-        var seen = Set<UUID>()
-        let filtered = ids.filter { id in
-            seen.insert(id).inserted && library.track(id)?.available == true
-        }
+    func setQueue<S: Sequence>(_ ids: S, replacingContext: Bool = true) where S.Element == UUID {
+        if !replacingContext { refreshOrderingIfNeeded() }
+        installQueue(playableIDs(ids), replacingContext: replacingContext)
+    }
+
+    private func refreshOrderingIfNeeded() {
+        guard queueRevision != library.versionRevision else { return }
+        let mapped = playableIDs(queueIDs)
+        ordering.context = ordering.context == queueIDs ? mapped : playableIDs(ordering.context)
+        ordering.queue = mapped
+    }
+
+    private func installQueue(_ filtered: [UUID], replacingContext: Bool) {
         // An unchanged queue must not cancel the segment we just appended.
         if filtered != queueIDs { invalidatePreload(.queueChange) }
         ordering.queue = filtered
-        if replacingContext { ordering.context = filtered }
-        else { ordering.context.removeAll { !seen.contains($0) } }
+        if replacingContext {
+            ordering.context = filtered
+        } else if ordering.context != filtered {
+            let keep = Set(filtered)
+            ordering.context.removeAll { !keep.contains($0) }
+        }
+        saveQueue()
+    }
+
+    private func saveQueue() {
+        queueRevision = library.versionRevision
         queueIDs = ordering.queue
         library.rememberQueue(queueIDs, contextOrder: ordering.context, shuffle: shuffle)
     }
@@ -319,12 +398,11 @@ final class PlayerStore: NSObject, ObservableObject {
 
     func toggleShuffle() {
         invalidatePreload(.queueChange)
-        ordering.queue = queueIDs
+        refreshOrderingIfNeeded()
         ordering.shuffle = shuffle
         ordering.toggleShuffle(current: current?.id)
         shuffle = ordering.shuffle
-        queueIDs = ordering.queue
-        library.rememberQueue(queueIDs, contextOrder: ordering.context, shuffle: shuffle)
+        saveQueue()
     }
 
     func enqueue(_ track: Track, next: Bool) {
@@ -335,78 +413,90 @@ final class PlayerStore: NSObject, ObservableObject {
     /// With nothing loaded, Play Next starts in list order and Add to Queue pauses on the first track.
     /// Both of those idle cases turn shuffle off so the new queue order is the order the user asked for.
     func enqueue(_ tracks: [Track], next: Bool) {
-        var seen = Set<UUID>()
-        let chosen = tracks.filter { track in
-            guard track.available, seen.insert(track.id).inserted else { return false }
-            if let current, track.id == current.id { return false }
-            return true
-        }
+        let chosen = playableIDs(tracks.lazy.map(\.id)).filter { $0 != current?.id }
         guard !chosen.isEmpty else { return }
         invalidatePreload(.queueChange)
         if current == nil {
-            if next {
-                play(chosen, shuffled: false)
-            } else {
-                let ids = chosen.map(\.id)
-                ordering.applyPlay(orderedIDs: ids, queue: ids, shuffle: false)
-                shuffle = ordering.shuffle
-                queueIDs = ordering.queue
-                library.rememberQueue(queueIDs, contextOrder: ordering.context, shuffle: shuffle)
-                if let first = chosen.first { load(first, autoplay: false, keepTransport: true) }
-            }
+            ordering.applyPlay(orderedIDs: chosen, queue: chosen, shuffle: false)
+            shuffle = ordering.shuffle
+            saveQueue()
+            if let first = library.track(chosen.first) { load(first, autoplay: next, keepTransport: true) }
             return
         }
-        ordering.queue = queueIDs
+        refreshOrderingIfNeeded()
         ordering.shuffle = shuffle
-        ordering.insert(chosen.map(\.id), after: current?.id, next: next)
-        queueIDs = ordering.queue
-        library.rememberQueue(queueIDs, contextOrder: ordering.context, shuffle: shuffle)
+        ordering.insert(chosen, after: current?.id, next: next)
+        saveQueue()
+    }
+
+    private func upcomingStart(in ids: [UUID]) -> Int {
+        guard let id = current?.id, let index = ids.firstIndex(of: id) else { return 0 }
+        return index + 1
     }
 
     var upcomingTracks: [Track] {
-        let tracks = queuedTracks
-        guard let id = current?.id, let index = tracks.firstIndex(where: { $0.id == id }) else { return tracks }
-        return Array(tracks.dropFirst(index + 1))
+        let ids = playableQueueIDs
+        return ids.dropFirst(upcomingStart(in: ids)).compactMap { library.track($0) }
     }
 
     func removeUpcoming(at offsets: IndexSet) {
-        let start = queuedTracks.count - upcomingTracks.count
+        let start = upcomingStart(in: playableQueueIDs)
         removeQueue(at: IndexSet(offsets.map { $0 + start }))
     }
 
     func moveUpcoming(from offsets: IndexSet, to destination: Int) {
-        let start = queuedTracks.count - upcomingTracks.count
+        let start = upcomingStart(in: playableQueueIDs)
         moveQueue(from: IndexSet(offsets.map { $0 + start }), to: destination + start)
     }
 
     func removeQueue(at offsets: IndexSet) {
-        var ids = queuedTracks.map(\.id)
-        let removed = Set(offsets.compactMap { ids.indices.contains($0) ? ids[$0] : nil })
+        refreshOrderingIfNeeded()
+        var ids = ordering.queue
         for index in offsets.sorted(by: >) where ids.indices.contains(index) { ids.remove(at: index) }
-        ordering.context.removeAll { removed.contains($0) }
-        setQueue(ids, replacingContext: false)
+        installQueue(ids, replacingContext: false)
     }
 
     func moveQueue(from offsets: IndexSet, to destination: Int) {
-        var ids = queuedTracks.map(\.id)
+        refreshOrderingIfNeeded()
+        var ids = ordering.queue
         let moving = offsets.sorted().compactMap { ids.indices.contains($0) ? ids[$0] : nil }
         for index in offsets.sorted(by: >) where ids.indices.contains(index) { ids.remove(at: index) }
         let insertion = destination - offsets.filter { $0 < destination }.count
         let clamped = min(max(0, insertion), ids.count)
         ids.insert(contentsOf: moving, at: clamped)
         if !shuffle { ordering.context = ids }
-        setQueue(ids, replacingContext: false)
+        installQueue(ids, replacingContext: false)
     }
 
     func reconcileLibrary() {
-        let live = Set(library.tracks.filter(\.available).map(\.id))
-        ordering.context.removeAll { !live.contains($0) }
-        setQueue(queueIDs.filter { live.contains($0) }, replacingContext: false)
+        if queueRevision != library.versionRevision {
+            refreshOrderingIfNeeded()
+            installQueue(ordering.queue, replacingContext: false)
+        }
         if let old = current {
-            if let track = library.track(old.id) {
+            if old.available,
+               let mappedID = library.visibleTrackID(for: old.id), mappedID != old.id,
+               let mapped = library.track(mappedID), mapped.available {
+                // The playing file became a hidden lower-quality version after
+                // a scan. Keep its audio uninterrupted while the queue and
+                // labels move to the newly visible best version.
+                current = mapped
+                if activeVariantID == nil { activeVariantID = old.id }
+            } else if let track = library.track(old.id) {
                 current = track
                 if !track.available { pause() }
             } else { stopIfCurrent(old) }
+        }
+        guard let current else {
+            currentAudio = nil
+            activeVariantID = nil
+            return
+        }
+        if let variantID = activeVariantID, let variant = library.track(variantID), variant.available {
+            currentAudio = variant
+        } else {
+            currentAudio = current
+            activeVariantID = nil
         }
     }
 
@@ -421,10 +511,10 @@ final class PlayerStore: NSObject, ObservableObject {
 
     func skip(backwards: Bool = false) {
         if backwards && position > 3 { seek(0); return }
-        let id = PlaybackQueue(ids: queuedTracks.map(\.id), repeatAll: repeatMode != .off)
+        let id = PlaybackQueue(ids: playableQueueIDs, repeatAll: repeatMode != .off)
             .next(after: current?.id, backwards: backwards)
         // Skipping keeps the transport state: playing stays playing, paused stays paused.
-        if let track = library.track(id), track.available { load(track, autoplay: playing) }
+        if let track = library.track(id), track.available { load(track, autoplay: playing, keepTransport: true) }
         else { pause(); seek(0) }
     }
 
@@ -437,26 +527,37 @@ final class PlayerStore: NSObject, ObservableObject {
     private func releaseNextAccess() {
         nextAccessRoot?.stopAccessingSecurityScopedResource()
         nextAccessRoot = nil
+        pendingPreload = nil
+    }
+
+    func nextPreloadSelection() -> TrackVersionSelection? {
+        guard let current, repeatMode != .one else { return nil }
+        let id = GaplessQueueState.nextTrack(in: playableQueueIDs, after: current.id, repeatMode: repeatMode)
+        guard let track = library.track(id), track.available else { return nil }
+        return library.preferredVersionSelection(for: track)
     }
 
     /// Resolve scoped files before appending, and keep the next scope alive
     /// until it is either cancelled or becomes the current track's scope.
+    /// The preloaded file may be a remembered non-default quality version;
+    /// its queue identity is still the visible song anchor.
     private func preloadNextTrack() {
-        guard let current else { return }
-        let id = GaplessQueueState.nextTrack(in: queuedTracks.map(\.id), after: current.id,
-                                            repeatMode: repeatMode)
-        guard let track = library.track(id), track.available else { return }
+        guard let selection = nextPreloadSelection() else { return }
+        let track = selection.anchor
+        let source = selection.source
+        guard source.available else { return }
         do {
             var root: URL?
-            if let folderID = track.folderID {
+            if let folderID = source.folderID {
                 guard let folder = library.snapshot.folders.first(where: { $0.id == folderID }) else { return }
                 root = try library.resolve(folder)
             }
             let scoped = root?.startAccessingSecurityScopedResource() == true
             var accepted = false
             defer { if scoped && !accepted { root?.stopAccessingSecurityScopedResource() } }
-            if try engine.preload(url: library.url(for: track), id: track.id) {
+            if try engine.preload(url: library.url(for: source), id: track.id) {
                 nextAccessRoot = scoped ? root : nil
+                pendingPreload = PendingPreload(anchor: track, source: source, variantID: selection.variantID)
                 accepted = true
             }
         } catch {
@@ -468,7 +569,10 @@ final class PlayerStore: NSObject, ObservableObject {
         guard let id = current?.id else { return }
         library.recordPlay(id: id)
         // A play no longer triggers a whole-library reconciliation.
-        if let updated = library.track(id) { current = updated }
+        if let updated = library.track(id) {
+            current = updated
+            if activeVariantID == nil { currentAudio = updated }
+        }
     }
 
     private func advancePreloadedTrack(_ id: UUID) {
@@ -477,11 +581,22 @@ final class PlayerStore: NSObject, ObservableObject {
             skip()
             return
         }
+        let selection: TrackVersionSelection
+        if let pendingPreload, pendingPreload.anchor.id == id {
+            let loaded = library.track(pendingPreload.source.id) ?? pendingPreload.source
+            selection = TrackVersionSelection(anchor: track, source: loaded,
+                                              variantID: pendingPreload.variantID)
+        } else {
+            selection = library.preferredVersionSelection(for: track)
+        }
+        pendingPreload = nil
         accessRoot?.stopAccessingSecurityScopedResource()
         accessRoot = nextAccessRoot
         nextAccessRoot = nil
         playbackGeneration &+= 1
         current = track
+        currentAudio = selection.source
+        activeVariantID = selection.variantID
         position = engine.currentTime
         library.checkpointPlayback(id: id, position: position)
         recordCurrentPlay()
@@ -508,28 +623,37 @@ final class PlayerStore: NSObject, ObservableObject {
         let session = AVAudioSession.sharedInstance()
         let outputs = session.currentRoute.outputs
         let names = outputs.map(\.portName).joined(separator: ", ")
-        let nextOutput = "\(names.isEmpty ? appText("系统输出") : names) · \(String(format: "%.1f", session.sampleRate / 1000)) kHz"
+        outputSampleRate = session.sampleRate
+        outputRoute = outputs.first.map { AudioRouteKind.from($0.portType) } ?? .other
+        let nextOutput = "\(names.isEmpty ? appText("系统输出") : names) · \(String(format: "%.1f", outputSampleRate / 1000)) kHz"
         if output != nextOutput { output = nextOutput }
+        guard let current = currentAudio ?? current else { return }
+        let assessment = outputAssessment(for: current)
+        if pathAssessment != assessment { pathAssessment = assessment }
+    }
+
+    /// Measure alternate descriptions against the same route as the loaded
+    /// source, without querying the audio session from SwiftUI layout.
+    func outputAssessment(for track: Track) -> AudioPathAssessment {
         // The engine's digital volume is pinned at 1.0 (see EnginePlayer);
         // the system volume shown in the player is the output device gain,
         // not a scaling of the samples inside the engine.
-        guard let current else { return }
-        let assessment = AudioPathAssessment.assess(
-            isLosslessSource: current.isLosslessSource,
-            sourceSampleRate: current.sampleRate,
-            sessionSampleRate: session.sampleRate,
-            route: outputs.first.map { AudioRouteKind.from($0.portType) } ?? .other,
+        return AudioPathAssessment.assess(
+            isLosslessSource: track.isLosslessSource,
+            sourceSampleRate: track.sampleRate,
+            sessionSampleRate: outputSampleRate,
+            route: outputRoute,
             digitalVolume: 1.0)
-        if pathAssessment != assessment { pathAssessment = assessment }
     }
 
     private func updateNowPlaying() {
         guard let current else { return }
+        let audio = currentAudio ?? current
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: current.title,
             MPMediaItemPropertyArtist: current.artist,
             MPMediaItemPropertyAlbumTitle: current.albumTitle,
-            MPMediaItemPropertyPlaybackDuration: current.duration,
+            MPMediaItemPropertyPlaybackDuration: audio.duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: position,
             MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0
         ]

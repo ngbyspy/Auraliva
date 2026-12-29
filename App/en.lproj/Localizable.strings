@@ -357,6 +357,7 @@
 "音频质量设置" = "Audio Quality Settings";
 "音频质量，%@" = "Audio Quality, %@";
 "音频输出" = "Audio Output";
+"版本" = "Versions";
 "风格" = "Genre";
 "风格：取数中…" = "Looking Up Genre…";
 "高音质本地播放，声音经过 iOS 系统混音。文件格式和输出采样率都不表示逐位还原。" = "iOS mixes local audio. The file format and output sample rate alone don’t guarantee bit-perfect playback.";

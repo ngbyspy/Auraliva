@@ -8,6 +8,8 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var snapshot = LibrarySnapshot()
     // History updates the library UI without changing the player's queue metadata.
     @Published private(set) var catalogRevision: UInt64 = 0
+    // Favorites and artwork update the catalog without changing queue IDs.
+    private(set) var versionRevision: UInt64 = 0
     private let catalogWrites = DispatchQueue(label: "auraliva.catalog-writes", qos: .utility)
     private var queuedHistoryWrite: DispatchWorkItem?
     @Published var errorMessage: String?
@@ -31,7 +33,19 @@ final class LibraryStore: ObservableObject {
     private var playbackURL: URL { root.appendingPathComponent("playback.json") }
     /// Resume point, queue, shuffle, and repeat. Not `@Published`, so playback ticks do not refresh the library UI.
     private(set) var playback = PlaybackState()
-    var tracks: [Track] { snapshot.tracks }
+    /// Library-visible songs. A strictly lower-quality version of a recording
+    /// is only reachable through that song's quality popup.
+    var tracks: [Track] { visibleTracks }
+    /// Every indexed file, including hidden lower-quality versions. Folder
+    /// management and rescanning still need the original rows.
+    var allTracks: [Track] { snapshot.tracks }
+    private var filteredTracks: [Track]?
+    var visibleTracks: [Track] { filteredTracks ?? snapshot.tracks }
+    private static let emptyVersionIndex = TrackVersionIndex(tracks: [])
+    private(set) var versionIndex = LibraryStore.emptyVersionIndex
+    private let makeVersionIndex: ([Track]) -> TrackVersionIndex
+    private var versionPreferences: [String: String] = [:]
+    private var versionPreferencesURL: URL { root.appendingPathComponent("version-preferences.json") }
     /// ID → track index for render paths. Queues, playlists and pages used to
     /// linear-scan `tracks` for every ID on every view update — O(n²) on a
     /// large library. Edits rebuild the index. History updates replace one entry.
@@ -60,8 +74,82 @@ final class LibraryStore: ObservableObject {
     }
 
     /// The tracks for `ids`, in the order asked for, skipping unknown IDs.
+    /// Hidden lower-quality versions resolve to their visible song and
+    /// duplicates collapse, so playlists and queues always address the song
+    /// the library actually shows.
     func tracks(for ids: [UUID]) -> [Track] {
-        ids.compactMap { trackByID[$0] }
+        var members: [Track] = []
+        versionIndex.forEachVisibleID(from: ids) { id in
+            if let track = trackByID[id] { members.append(track) }
+        }
+        return members
+    }
+
+    /// Visible ID for a stored track ID, or nil when the ID is unknown.
+    func visibleTrackID(for id: UUID) -> UUID? { versionIndex.visibleID(for: id) }
+
+    func visibleTrack(for id: UUID) -> Track? {
+        guard let id = visibleTrackID(for: id) else { return nil }
+        return trackByID[id]
+    }
+
+    /// Maps stored IDs to visible song IDs, preserving order and removing
+    /// duplicates produced by hidden versions of the same recording.
+    func visibleTrackIDs(from ids: [UUID]) -> [UUID] { versionIndex.visibleIDs(from: ids) }
+
+    private func versionAnchor(for track: Track) -> Track {
+        visibleTrack(for: track.id) ?? track
+    }
+
+    /// The versions available for this song, highest quality first, with the
+    /// visible anchor standing in for its own quality class.
+    func versionChoices(for track: Track) -> [TrackVersionChoice] {
+        versionIndex.choices(for: versionAnchor(for: track), in: snapshot.tracks)
+    }
+
+    /// Resolves one requested quality class. Unknown or unavailable classes
+    /// fall back to the visible anchor.
+    func versionSelection(for track: Track, qualityKey: String) -> TrackVersionSelection {
+        versionIndex.selection(for: versionAnchor(for: track), qualityKey: qualityKey, in: snapshot.tracks)
+    }
+
+    /// Applies a remembered manual choice. A song without a stored choice
+    /// starts at its visible (highest-quality) version.
+    func preferredVersionSelection(for track: Track) -> TrackVersionSelection {
+        let anchor = versionAnchor(for: track)
+        let key = versionIndex.groupID(containing: anchor.id).flatMap { versionPreferences[$0] }
+        return versionIndex.selection(for: anchor, qualityKey: key, in: snapshot.tracks)
+    }
+
+    /// Records the popup choice. Selecting the best class clears the override,
+    /// so a later better version becomes the default again.
+    func rememberVersion(_ qualityKey: String, for track: Track) {
+        let anchor = versionAnchor(for: track)
+        guard anchor.available, let groupID = versionIndex.groupID(containing: anchor.id) else { return }
+        if anchor.versionQuality.key == qualityKey {
+            guard versionPreferences.removeValue(forKey: groupID) != nil else { return }
+        } else {
+            guard versionPreferences[groupID] != qualityKey,
+                  versionIndex.selection(for: anchor, qualityKey: qualityKey, in: snapshot.tracks).variantID != nil else { return }
+            versionPreferences[groupID] = qualityKey
+        }
+        saveVersionPreferences()
+    }
+
+    func rememberedVersionQualityKey(for track: Track) -> String? {
+        let anchor = versionAnchor(for: track)
+        return versionIndex.groupID(containing: anchor.id).flatMap { versionPreferences[$0] }
+    }
+
+    private func loadVersionPreferences() {
+        guard let data = try? Data(contentsOf: versionPreferencesURL),
+              let decoded = try? JSONDecoder().decode([String: String].self, from: data) else { return }
+        versionPreferences = decoded
+    }
+
+    private func saveVersionPreferences() {
+        guard let data = try? JSONEncoder().encode(versionPreferences) else { return }
+        try? data.write(to: versionPreferencesURL, options: .atomic)
     }
 
     /// The tracks credited to `artist`, in library order. Matching is by
@@ -69,11 +157,6 @@ final class LibraryStore: ObservableObject {
     /// as a full-library filter for every row on every render.
     func tracks(forArtist artist: String) -> [Track] {
         artistTracks[AudioTags.normalized(artist)] ?? []
-    }
-
-    private func rebuildIndex() {
-        trackByID = Dictionary(snapshot.tracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        cachedSearch = nil
     }
 
     /// Memoized for the current catalog. `LibraryView` calls this from `body`;
@@ -86,10 +169,12 @@ final class LibraryStore: ObservableObject {
         return results
     }
 
-    /// Rebuilds the derived collections declared above from `snapshot`.
-    /// Called at exactly the same two places as `rebuildIndex()`.
-    private func rebuildDerived() {
-        let all = snapshot.tracks
+    /// Use the same relationships that normalized the snapshot's user state.
+    private func rebuildDerived(using index: TrackVersionIndex) {
+        versionIndex = index
+        trackByID = Dictionary(snapshot.tracks.lazy.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let all = index.visibleTracks(in: snapshot.tracks)
+        filteredTracks = index.hasHiddenTracks ? all : nil
         albumGroups = AlbumGroup.groups(all)
         recentAlbums = albumGroups.sorted { $0.latest > $1.latest }
         artistNames = Array(Set(all.flatMap(\.artistNames)))
@@ -106,13 +191,16 @@ final class LibraryStore: ObservableObject {
             .sorted { ($0.lastPlayed ?? .distantPast) > ($1.lastPlayed ?? .distantPast) }
     }
 
-    init(root: URL? = nil, defaults: UserDefaults = .standard) {
+    init(root: URL? = nil, defaults: UserDefaults = .standard,
+         makeVersionIndex: @escaping ([Track]) -> TrackVersionIndex = { TrackVersionIndex(tracks: $0) }) {
+        self.makeVersionIndex = makeVersionIndex
         self.defaults = defaults
         self.root = root ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Music", isDirectory: true)
         self.scanner = AudioScanner(root: self.root)
         do {
             try FileManager.default.createDirectory(at: self.root, withIntermediateDirectories: true)
+            var recoveredBackup = false
             if FileManager.default.fileExists(atPath: indexURL.path) {
                 do {
                     snapshot = try JSONDecoder().decode(LibrarySnapshot.self, from: Data(contentsOf: indexURL))
@@ -124,11 +212,18 @@ final class LibraryStore: ObservableObject {
                           let recovered = try? JSONDecoder().decode(LibrarySnapshot.self, from: data) else { throw error }
                     snapshot = recovered
                     errorMessage = appText("资料库主文件损坏，已从备份恢复")
-                    persist(snapshot)
+                    recoveredBackup = true
                 }
             }
-            rebuildIndex()
-            rebuildDerived()
+            let index = makeVersionIndex(snapshot.tracks)
+            let normalized = index.normalizingUserState(snapshot.tracks)
+            if let normalized { snapshot.tracks = normalized }
+            rebuildDerived(using: index)
+            if recoveredBackup {
+                let restored = persist(snapshot)
+                if restored, normalized != nil { catalogRevision &+= 1 }
+            }
+            loadVersionPreferences()
             loadPlayback()
         } catch { errorMessage = appText("资料库读取失败：%@", "\(error.localizedDescription)") }
     }
@@ -177,16 +272,28 @@ final class LibraryStore: ObservableObject {
     private func persist(_ candidate: LibrarySnapshot) -> Bool {
         do {
             var candidate = candidate
+            var tracksChanged = snapshot.tracks != candidate.tracks
+            var index = versionIndex
+            let regroup = tracksChanged && !TrackVersionIndex.canReuse(from: snapshot.tracks, to: candidate.tracks)
+            if tracksChanged {
+                if regroup { index = makeVersionIndex(candidate.tracks) }
+                if let normalized = index.normalizingUserState(candidate.tracks) {
+                    candidate.tracks = normalized
+                    tracksChanged = snapshot.tracks != normalized
+                }
+            }
             candidate.version = LibrarySnapshot.currentVersion
             // Order edits after any in-flight play history write to the same file.
             let file = indexURL, backup = backupURL
             try catalogWrites.sync { try Self.writeCatalog(candidate, to: file, backup: backup) }
             queuedHistoryWrite = nil
-            let tracksChanged = snapshot.tracks != candidate.tracks
             snapshot = candidate
-            rebuildIndex()
-            rebuildDerived()
-            if tracksChanged { catalogRevision &+= 1 }
+            cachedSearch = nil // Playlist-only edits change search results too.
+            if tracksChanged {
+                rebuildDerived(using: index)
+                if regroup { versionRevision &+= 1 }
+                catalogRevision &+= 1
+            }
             return true
         } catch { errorMessage = appText("资料库保存失败：%@", "\(error.localizedDescription)"); return false }
     }
@@ -562,7 +669,7 @@ final class LibraryStore: ObservableObject {
 
     func toggleFavorite(_ track: Track) {
         var s = snapshot
-        guard let i = s.tracks.firstIndex(where: { $0.id == track.id }) else { return }
+        guard let id = visibleTrackID(for: track.id), let i = versionIndex.position(for: id) else { return }
         s.tracks[i].favorite.toggle(); persist(s)
     }
 
@@ -582,12 +689,14 @@ final class LibraryStore: ObservableObject {
         var s = snapshot
         guard let i = s.playlists.firstIndex(where: { $0.id == playlist.id }) else { return }
         var ids = s.playlists[i].trackIDs
-        var changed = false
-        for track in tracks where !ids.contains(track.id) {
-            ids.append(track.id)
-            changed = true
+        var existing = Set(ids.lazy.map { self.visibleTrackID(for: $0) ?? $0 })
+        let originalCount = ids.count
+        for track in tracks {
+            let id = visibleTrackID(for: track.id) ?? track.id
+            guard existing.insert(id).inserted else { continue }
+            ids.append(id)
         }
-        guard changed else { return }
+        guard ids.count != originalCount else { return }
         s.playlists[i].trackIDs = ids
         persist(s)
     }
@@ -600,8 +709,12 @@ final class LibraryStore: ObservableObject {
     func removeFromPlaylist(_ track: Track, playlist: Playlist) {
         var s = snapshot
         guard let i = s.playlists.firstIndex(where: { $0.id == playlist.id }) else { return }
-        s.playlists[i].trackIDs.removeAll { $0 == track.id }
-        if s.playlists[i].coverTrackID == track.id { s.playlists[i].coverTrackID = nil }
+        let removedID = visibleTrackID(for: track.id) ?? track.id
+        s.playlists[i].trackIDs.removeAll { (visibleTrackID(for: $0) ?? $0) == removedID }
+        if let cover = s.playlists[i].coverTrackID,
+           (visibleTrackID(for: cover) ?? cover) == removedID {
+            s.playlists[i].coverTrackID = nil
+        }
         persist(s)
     }
 
@@ -620,7 +733,8 @@ final class LibraryStore: ObservableObject {
         for index in offsets.sorted(by: >) where ids.indices.contains(index) { ids.remove(at: index) }
         let insertion = min(max(0, destination - offsets.filter { $0 < destination }.count), ids.count)
         ids.insert(contentsOf: moving, at: insertion)
-        let hidden = playlist.trackIDs.filter { !Set(displayed).contains($0) }
+        let shown = Set(displayed)
+        let hidden = playlist.trackIDs.filter { !shown.contains($0) }
         var s = snapshot
         guard let i = s.playlists.firstIndex(where: { $0.id == playlist.id }) else { return }
         s.playlists[i].trackIDs = ids + hidden
@@ -629,10 +743,12 @@ final class LibraryStore: ObservableObject {
 
     func setCover(_ track: Track, for playlist: Playlist) {
         var s = snapshot
-        guard let i = s.playlists.firstIndex(where: { $0.id == playlist.id }), s.playlists[i].trackIDs.contains(track.id) else { return }
+        guard let i = s.playlists.firstIndex(where: { $0.id == playlist.id }) else { return }
+        let visibleID = visibleTrackID(for: track.id) ?? track.id
+        guard s.playlists[i].trackIDs.contains(where: { (visibleTrackID(for: $0) ?? $0) == visibleID }) else { return }
         let previous = s.playlists[i].customArtworkFilename
         s.playlists[i].customArtworkFilename = nil
-        s.playlists[i].coverTrackID = track.id
+        s.playlists[i].coverTrackID = visibleID
         if persist(s), let previous { try? FileManager.default.removeItem(at: root.appendingPathComponent(previous)) }
     }
 
@@ -708,14 +824,28 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    func coverTrack(for playlist: Playlist) -> Track? {
-        if let track = track(playlist.coverTrackID) { return track }
-        let members = tracks(for: playlist.trackIDs)
+    /// A row needs a count, at most four mosaic tiles and one menu preview.
+    /// Resolve the full track list only when a playlist action is invoked.
+    func playlistPreview(for playlist: Playlist) -> (count: Int, tiles: [Track], cover: Track?) {
+        var count = 0
+        var tiles: [Track] = []
+        var cover = playlist.coverTrackID.flatMap { visibleTrack(for: $0) }
+        versionIndex.forEachVisibleID(from: playlist.trackIDs) { id in
+            count += 1
+            guard tiles.count < 4 || cover == nil, let member = trackByID[id] else { return }
+            if tiles.count < 4 { tiles.append(member) }
+            if cover == nil, member.artworkFilename != nil { cover = member }
+        }
+        return (count, tiles, cover ?? tiles.first)
+    }
+
+    func coverTrack(for playlist: Playlist, members: [Track]) -> Track? {
+        if let id = playlist.coverTrackID, let track = visibleTrack(for: id) { return track }
         return members.first { $0.artworkFilename != nil } ?? members.first
     }
 
     func recordPlay(id: UUID) {
-        guard let index = snapshot.tracks.firstIndex(where: { $0.id == id }) else { return }
+        guard let id = visibleTrackID(for: id), let index = versionIndex.position(for: id) else { return }
         var played = snapshot.tracks[index]
         let now = Date()
         played.playCount += 1
@@ -732,6 +862,7 @@ final class LibraryStore: ObservableObject {
         for name in played.artistNames {
             update(&artistTracks[AudioTags.normalized(name), default: []])
         }
+        if let position = versionIndex.visiblePosition(for: id) { filteredTracks?[position] = played }
         if played.favorite { update(&favoriteTracks) }
         recentlyPlayed.removeAll { $0.id == id }
         let insertion = recentlyPlayed.firstIndex { ($0.lastPlayed ?? .distantPast) <= now } ?? recentlyPlayed.count
@@ -759,10 +890,16 @@ final class LibraryStore: ObservableObject {
             let name = url.deletingPathExtension().lastPathComponent
             guard let list = createPlaylist(name) else { continue }
             var matched = 0
+            var added = Set<UUID>()
             for entry in entries {
-                if let track = PlaylistExchange.match(entry, in: tracks) {
-                    add(track, to: list)
+                if let track = PlaylistExchange.match(entry, in: allTracks) {
                     matched += 1
+                    let id = visibleTrackID(for: track.id) ?? track.id
+                    guard !added.contains(id), let index = snapshot.playlists.firstIndex(where: { $0.id == list.id }) else { continue }
+                    // Preserve per-entry saves. A failed write can be retried by a later duplicate.
+                    var candidate = snapshot
+                    candidate.playlists[index].trackIDs.append(id)
+                    if persist(candidate) { added.insert(id) }
                 }
             }
             notes.append(appText("%@：匹配 %@ 首，未匹配 %@ 条", "\(name)", "\(matched)", "\(entries.count - matched)"))
@@ -878,12 +1015,12 @@ final class LibraryStore: ObservableObject {
         guard !Task.isCancelled, !attemptedCatalogMigration else { return }
         attemptedCatalogMigration = true
         func stale(_ track: Track) -> Bool { (track.catalogVersion ?? 0) < AudioTags.catalogVersion }
-        let folderIDs = Set(tracks.filter(stale).compactMap(\.folderID))
+        let folderIDs = Set(allTracks.filter(stale).compactMap(\.folderID))
         for folder in snapshot.folders where folderIDs.contains(folder.id) {
             if Task.isCancelled { return }
             await scanFolder(folder.id)
         }
-        let copies = tracks.filter { $0.folderID == nil && stale($0) }
+        let copies = allTracks.filter { $0.folderID == nil && stale($0) }
         guard !copies.isEmpty, !Task.isCancelled, !importing else { return }
         importing = true
         defer { importing = false }
@@ -923,7 +1060,7 @@ final class LibraryStore: ObservableObject {
         do {
             let url = try resolve(folder)
             let result = try await scanner.scan(url: url, folder: folder,
-                existing: tracks.filter { $0.folderID == id }) { [weak self] done, total, name in
+                existing: allTracks.filter { $0.folderID == id }) { [weak self] done, total, name in
                 await self?.updateProgress(done, total: total, name: name)
             }
             try Task.checkCancellation()
@@ -986,7 +1123,7 @@ final class LibraryStore: ObservableObject {
             updateProgress(i + 1, total: urls.count, name: source.lastPathComponent)
             do {
                 let track = try await scanner.importCopy(source)
-                let duplicate = tracks.contains { existing in
+                let duplicate = allTracks.contains { existing in
                     guard existing.available else { return false }
                     if let hash = track.contentHash {
                         let legacyHash = (existing.filename as NSString).deletingPathExtension
@@ -996,10 +1133,10 @@ final class LibraryStore: ObservableObject {
                 }
                 if duplicate {
                     duplicates += 1
-                    if !tracks.contains(where: { $0.folderID == nil && $0.filename == track.filename }) {
+                    if !allTracks.contains(where: { $0.folderID == nil && $0.filename == track.filename }) {
                         try? FileManager.default.removeItem(at: root.appendingPathComponent(track.filename))
                     }
-                    if let name = track.artworkFilename, !tracks.contains(where: { $0.artworkFilename == name }) {
+                    if let name = track.artworkFilename, !allTracks.contains(where: { $0.artworkFilename == name }) {
                         try? FileManager.default.removeItem(at: root.appendingPathComponent(name))
                     }
                 } else {

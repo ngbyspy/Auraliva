@@ -24,7 +24,7 @@ struct SourcesView: View {
                 ForEach(library.snapshot.folders) { folder in
                     Section {
                         Label(folder.name, systemImage: "folder.fill").font(.headline)
-                        let songs = library.tracks.filter { $0.folderID == folder.id }
+                        let songs = library.allTracks.filter { $0.folderID == folder.id }
                         let missing = songs.filter { !$0.available }
                         Text(appText("%@ 首歌曲 · %@ 首失效", "\(songs.count)", "\(missing.count)")).font(.caption).foregroundStyle(.secondary)
                         if !missing.isEmpty {
@@ -79,7 +79,7 @@ struct MissingTracksView: View {
     @State private var confirming = false
 
     private var tracks: [Track] {
-        library.tracks.filter { $0.folderID == folderID && !$0.available }
+        library.allTracks.filter { $0.folderID == folderID && !$0.available }
     }
 
     var body: some View {

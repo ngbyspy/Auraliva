@@ -12,6 +12,12 @@ struct Track: Identifiable, Codable, Equatable, Sendable {
     /// Parsed codec when the container is more specific than the extension:
     /// "alac", "atmos", "digitalPlus" or "digital".
     var codec: String? = nil
+    /// Normalized embedded ISRC. Quality versions of one recording are grouped
+    /// by this and other embedded tags, never by filename or folder.
+    var isrc: String? = nil
+    /// True when title and artist came from embedded tags. Fallback version
+    /// grouping may use them only in that case, not when guessed from a filename.
+    var hasEmbeddedSongIdentity = false
     var artists: [String]?
     var contentHash: String?
     var musicBrainzReleaseMBID: String?
@@ -112,7 +118,7 @@ struct Track: Identifiable, Codable, Equatable, Sendable {
 
     /// Codec and sample rate for a Dolby source's quality popup.
     var dolbySpecification: String? {
-        let rate = sampleRate > 0 ? String(format: "%.1f kHz", sampleRate / 1000) : appText("未知")
+        var rate: String { sampleRate > 0 ? String(format: "%.1f kHz", sampleRate / 1000) : appText("未知") }
         switch codec ?? "" {
         case "atmos": return "Dolby Atmos · E-AC-3 · \(rate)"
         case "digitalPlus": return "Dolby Digital Plus · E-AC-3 · \(rate)"

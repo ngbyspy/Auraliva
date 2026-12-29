@@ -28,6 +28,14 @@ import UIKit
     private(set) var currentQueueIndex = -1
     // Like NeoMusic's ReferencePlayerState, all three swipe slots use one index.
     var currentTrack: PlayerTrack? { item(at: currentQueueIndex)?.track ?? unqueuedTrack }
+    // The queue keeps the same song when its audio file changes. Publish the
+    // loaded file and its output description together for SwiftUI Observation.
+    struct LoadedAudio: Equatable {
+        let songID: UUID
+        let file: Track
+        let pathDetail: String?
+    }
+    private(set) var loadedAudio: LoadedAudio?
     private(set) var playbackGeneration: UInt64 = 0
     private var playing = false
     private(set) var isLoading = false
@@ -122,6 +130,9 @@ import UIKit
             currentQueueIndex = current.flatMap { queueIDs.firstIndex(of: $0.id) } ?? -1
         }
         unqueuedTrack = currentQueueIndex < 0 ? current.map(convert) : nil
+        loadedAudio = store.current.map {
+            LoadedAudio(songID: $0.id, file: store.currentAudio ?? $0, pathDetail: store.pathAssessment?.detail)
+        }
         if activeLyrics != current?.lyrics {
             activeLyrics = current?.lyrics
             lyricsRevision &+= 1
@@ -271,6 +282,34 @@ import UIKit
 
     private func track(_ id: String) -> Track? { library.track(UUID(uuidString: id)) }
 
+    private struct VersionLabel {
+        let fileID: UUID
+        let key: String
+        let title: String
+        let detail: String
+        let badge: String
+        let specification: String?
+    }
+
+    // The badge and open dialog ask separately. Cache only the last song's
+    // file descriptions, never its selection or its route assessment.
+    private var cachedLabels: (song: UUID, revision: UInt64, language: AppLanguage, labels: [VersionLabel])?
+
+    private func versionLabels(for anchor: Track) -> [VersionLabel] {
+        guard library.versionIndex.hasAlternatives(for: anchor.id) else { return [] }
+        let language = AppLanguage.current.resolved
+        if let cache = cachedLabels, cache.song == anchor.id,
+           cache.revision == library.versionRevision, cache.language == language { return cache.labels }
+        let labels = library.versionChoices(for: anchor).map { choice in
+            let file = choice.track
+            return VersionLabel(fileID: file.id, key: choice.quality.key, title: file.versionDisplayTitle,
+                                detail: file.versionDisplayDetail, badge: file.qualityBadge,
+                                specification: file.dolbySpecification ?? (choice.quality.isLossless ? file.losslessSpecification : nil))
+        }
+        cachedLabels = (anchor.id, library.versionRevision, language, labels)
+        return labels
+    }
+
     private lazy var actions = PlayerActions(
         isFavorite: { [weak self] id in
             guard let uuid = UUID(uuidString: id) else { return false }
@@ -294,27 +333,47 @@ import UIKit
         },
         audioQuality: { [weak self] id in
             guard let self, let item = self.track(id) else { return nil }
-            if let dolby = item.dolbySpecification {
-                let detail = [dolby, self.store.pathAssessment?.detail]
-                    .compactMap { $0 }
-                    .filter { !$0.isEmpty }
-                    .joined(separator: "\n")
-                return PlayerAudioQuality(title: item.qualityBadge,
-                                          detail: detail, kind: .dolby)
+            let anchor = self.library.visibleTrack(for: item.id) ?? item
+            let loaded = self.source.loadedAudio.flatMap { $0.songID == anchor.id ? $0 : nil }
+            let active = loaded?.file ?? anchor
+            let dolby = active.dolbySpecification
+            let lossless = active.isLosslessSource
+            let spec = dolby ?? (lossless ? active.losslessSpecification : nil)
+            let detail = Self.qualityDetail(spec, path: loaded?.pathDetail)
+            let versions = self.versionLabels(for: anchor).compactMap { label -> PlayerAudioQuality.Version? in
+                guard let file = self.library.track(label.fileID) else { return nil }
+                // Measure all descriptions on this route so a longer explanation
+                // doesn't move the buttons. Only the loaded file drives selection.
+                let summary = file.id != active.id
+                    ? Self.qualityDetail(label.specification, path: self.store.outputAssessment(for: file).detail)
+                    : detail
+                return PlayerAudioQuality.Version(id: label.key, title: label.title, detail: label.detail,
+                                                  badgeTitle: label.badge, summary: summary)
             }
-            if item.isLosslessSource {
-                let detail = [item.losslessSpecification, self.store.pathAssessment?.detail]
-                    .compactMap { $0 }
-                    .filter { !$0.isEmpty }
-                    .joined(separator: "\n")
-                return PlayerAudioQuality(title: item.qualityBadge,
-                                          detail: detail, kind: .lossless)
+            if dolby != nil {
+                return PlayerAudioQuality(title: active.qualityBadge, detail: detail, kind: .dolby,
+                                          versions: versions, currentVersionID: active.versionQuality.key)
             }
-            let format = (item.filename as NSString).pathExtension.uppercased()
-            return PlayerAudioQuality(title: format.isEmpty ? appText("本地文件") : item.formatName,
-                                      detail: self.store.pathAssessment?.detail, kind: .localFile)
+            if lossless {
+                return PlayerAudioQuality(title: active.qualityBadge, detail: detail, kind: .lossless,
+                                          versions: versions, currentVersionID: active.versionQuality.key)
+            }
+            let format = (active.filename as NSString).pathExtension
+            return PlayerAudioQuality(title: format.isEmpty ? appText("本地文件") : active.formatName,
+                                      detail: detail, kind: .localFile,
+                                      versions: versions, currentVersionID: active.versionQuality.key)
+        },
+        selectAudioQualityVersion: { [weak self] id, versionID in
+            guard let self, let uuid = UUID(uuidString: id), self.store.current?.id == uuid else { return }
+            self.store.switchVersion(to: versionID)
         }
     )
+
+    private static func qualityDetail(_ spec: String?, path: String?) -> String? {
+        guard let path, !path.isEmpty else { return spec }
+        guard let spec, !spec.isEmpty else { return path }
+        return spec + "\n" + path
+    }
 
     static func lyrics(_ text: String?) async throws -> PlayerLyrics {
 #if canImport(MelismaFormats)

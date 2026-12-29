@@ -137,8 +137,13 @@ enum ReleaseMatching {
     }
 
     static func known(_ text: String) -> Bool {
+        normalizedKnown(text) != nil
+    }
+
+    static func normalizedKnown(_ text: String) -> String? {
         let value = normalized(text)
-        return !value.isEmpty && !["未知专辑", "未知艺术家", "unknown album", "unknown artist"].contains(value)
+        guard !value.isEmpty, !["未知专辑", "未知艺术家", "unknown album", "unknown artist"].contains(value) else { return nil }
+        return value
     }
 
     private static func similarity(_ a: String, _ b: String, weight: Int) -> Int {

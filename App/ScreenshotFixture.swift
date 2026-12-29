@@ -49,6 +49,27 @@ enum ScreenshotFixture {
         var snapshot = LibrarySnapshot()
         snapshot.tracks = tracks
         snapshot.playlists = [playlist]
+        if ProcessInfo.processInfo.arguments.contains("-qualityVersionFixture"),
+           let bookmark = try? root.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil) {
+            // The catalog supplies the two codec labels. The simulator opens
+            // separate silent WAVs by relative path, without a Dolby decoder.
+            let folder = MusicFolder(id: UUID(), name: "Versions", bookmark: bookmark)
+            snapshot.folders = [folder]
+            let recording = UUID().uuidString
+            snapshot.tracks[0].musicBrainzRecordingMBID = recording
+            snapshot.tracks[0].codec = "alac"
+            snapshot.tracks[0].sampleRate = 96_000
+            var alternate = tracks[0]
+            alternate.id = UUID()
+            alternate.musicBrainzRecordingMBID = recording
+            alternate.filename = "alternate.m4a"
+            alternate.folderID = folder.id
+            alternate.relativePath = "alternate.wav"
+            alternate.codec = "atmos"
+            alternate.bitDepth = 0
+            try? audio.write(to: root.appendingPathComponent("alternate.wav"), options: .atomic)
+            snapshot.tracks.append(alternate)
+        }
         let encoder = JSONEncoder()
         if let data = try? encoder.encode(snapshot) {
             try? data.write(to: root.appendingPathComponent("library.json"), options: .atomic)

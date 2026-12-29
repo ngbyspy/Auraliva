@@ -90,7 +90,7 @@
 | `load` / `prefetch` / `prepare` / `prepareQueue` | 走共享异步加载和进行中的任务合并。`artworkLoadID` 包含曲目身份和封面版本。同路径换图时失效所有档位并通知视图重取。仅预取当前、相邻和可见行，优先保证当前曲。拒绝非本地 URL，缺图显示占位，不自动启动 MusicBrainz |
 | `isFavorite` / `toggleFavorite` / `addToPlaylist` | 反查最新 Track，收藏使用 `LibraryStore.toggleFavorite` 并同步其他窗口。添加歌单复用已有选择器，避免两次提示或写入失败后仍提示成功 |
 | `openAlbum` / `openArtist` / `artistNames` / `openNamedArtist` | 保留 `albumID` 分组和多艺术家选择。根据发起操作的窗口路由，收起后打开相应页面。失效实体不跳转 |
-| 音质与附加操作 | 从原有文件属性和实际 `pathAssessment` 显示音质与播放路径，保留查看详情的途径。不伪造音质切换、相似歌曲、电台或在线设置 |
+| 音质与附加操作 | 从实际播放文件的属性和 `pathAssessment` 显示音质与播放路径。同一录音的本地音质版本由音质弹窗列出并调用宿主，选择后切换文件且保留队列身份。不伪造在线音质切换、相似歌曲、电台或在线设置 |
 | 本地化与 `PlayerDiagnostics` | [包内本地化](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/Sources/FrontAMPlayer/Localization.swift)经 `String(localized:bundle:)` 取模块资源，切换 SwiftUI 环境语言后须逐项验证两种语言是否一致。诊断只接 Dev 的本地记录，按[验收方案](auraliva-frontam-architecture.md#验证顺序与判定)区分开合、面板切换和列表更新 |
 
 ## 最先补的自动化用例

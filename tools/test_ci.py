@@ -106,8 +106,10 @@ class IPAPackagingTests(unittest.TestCase):
                                        ('-configuration', 'Release'), ('-sdk', 'iphoneos')):
                         self.assertEqual(command[command.index(key) + 1], value)
                     self.assertIn('CODE_SIGNING_ALLOWED=NO', command)
-                    self.assertIn(f'PRODUCT_BUNDLE_IDENTIFIER={identifier}', command)
-                    self.assertIn(f'ASSETCATALOG_COMPILER_APPICON_NAME={icon}', command)
+                    self.assertIn(f'AURALIVA_APP_BUNDLE_IDENTIFIER={identifier}', command)
+                    self.assertIn(f'AURALIVA_APPICON_NAME={icon}', command)
+                    self.assertNotIn('PRODUCT_BUNDLE_IDENTIFIER=', command)
+                    self.assertNotIn('ASSETCATALOG_COMPILER_APPICON_NAME=', command)
                     self.assertIn('CURRENT_PROJECT_VERSION=180.1', command)
                     self.assertEqual(ci.DIAGNOSTICS in command, channel == 'dev')
                 elif command[0] == 'ditto':
@@ -249,6 +251,63 @@ class ProjectTests(unittest.TestCase):
         playback = (ROOT / 'App/FrontPlayback.swift').read_text(encoding='utf8')
         self.assertIn('kind: .dolby', playback)
 
+    def test_frontam_quality_versions_patch(self):
+        paths = {
+            'Sources/FrontAMPlayer/Shared/PlayerActions.swift',
+            'Sources/FrontAMPlayer/NowPlaying/NowPlayingAudioQuality.swift',
+            'Sources/FrontAMPlayer/NowPlaying/NowPlayingControls.swift',
+        }
+        self.assertEqual(ci.frontam.PATCHES['quality-versions.patch'], paths)
+        patch_order = list(ci.frontam.PATCHES)
+        self.assertLess(patch_order.index('dolby-icon.patch'),
+                        patch_order.index('quality-versions.patch'))
+        diff = (ci.frontam.CONFIG / 'quality-versions.patch').read_text(encoding='utf8')
+        for prefix in ('--- a/', '+++ b/'):
+            self.assertCountEqual([line[len(prefix):] for line in diff.splitlines()
+                                   if line.startswith(prefix)], paths)
+        for text in ('+    public struct Version:', '+    public var versions:',
+                     '+    public func selectAudioQualityVersion', 'selectVersion:',
+                     '+                        ForEach(qualityVersions)',
+                     '+                        readQuality: { [actions, song] in actions.audioQuality(for: song) }',
+                     '+        let quality = self.quality()',
+                     '-        .onChange(of: player?.currentTrackTransitionKey)',
+                     '+        .onChange(of: player?.currentTrack?.id)'):
+            self.assertIn(text, diff)
+        for path in ('en', 'zh-Hans'):
+            strings = (ROOT / f'App/{path}.lproj/Localizable.strings').read_text(encoding='utf8')
+            self.assertIn('"版本" = ', strings)
+
+    def test_frontam_lossless_badge_symbol_patch(self):
+        path = 'Sources/FrontAMPlayer/NowPlaying/NowPlayingAudioQuality.swift'
+        self.assertEqual(ci.frontam.PATCHES['lossless-badge-symbol.patch'], {path})
+        order = list(ci.frontam.PATCHES)
+        self.assertLess(order.index('quality-versions.patch'), order.index('lossless-badge-symbol.patch'))
+        diff = (ci.frontam.CONFIG / 'lossless-badge-symbol.patch').read_text(encoding='utf8')
+        for prefix in ('--- a/', '+++ b/'):
+            self.assertCountEqual([line[len(prefix):] for line in diff.splitlines()
+                                   if line.startswith(prefix)], [path])
+        for text in ('+private struct PlayerQualityBadgeIcon: View',
+                     '+            Image(_internalSystemName: "apple.music.lossless")',
+                     '+                .fontWeight(.semibold)',
+                     '+            PlayerQualityBadgeIcon(kind: quality.kind)'):
+            self.assertIn(text, diff)
+        self.assertNotIn('LosslessBadgeMark', diff)
+        self.assertNotIn('playerLosslessBadgeStyle', diff)
+        catalog = ci.frontam.CONFIG / 'FrontAMMedia.xcassets'
+        for name in ('LosslessBadgeMarkA', 'LosslessBadgeMarkB'):
+            self.assertFalse((catalog / f'{name}.imageset').exists())
+        settings = (ROOT / 'App/SettingsView.swift').read_text(encoding='utf8')
+        for text in ('LosslessBadgeSettingsSection', 'PlayerLosslessBadgeStyle',
+                     'losslessBadgeStyle', '音质小图标', 'Lossless 小图标'):
+            self.assertNotIn(text, settings)
+        playback = (ROOT / 'App/FrontPlayback.swift').read_text(encoding='utf8')
+        for text in ('LosslessBadgePreference', 'playerLosslessBadgeStyle'):
+            self.assertNotIn(text, playback)
+        for language in ('en', 'zh-Hans'):
+            strings = (ROOT / f'App/{language}.lproj/Localizable.strings').read_text(encoding='utf8')
+            for key in ('音质小图标', 'Lossless 小图标', 'A · 官方线条', 'B · 略加粗'):
+                self.assertNotIn(f'"{key}" = ', strings)
+
     def test_front_lyrics_use_melisma_formats(self):
         source = (ROOT / 'App/FrontLyrics.swift').read_text(encoding='utf8')
         self.assertIn('import MelismaFormats', source)
@@ -316,7 +375,10 @@ class ProjectTests(unittest.TestCase):
         project = (ROOT / 'project.yml').read_text()
         self.assertTrue(project.startswith('name: Auraliva\n'))
         self.assertIn("iOS: '27.0'", project)
-        for value in ['PRODUCT_BUNDLE_IDENTIFIER: com.spy.auraliva', 'ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon',
+        for value in ['AURALIVA_APP_BUNDLE_IDENTIFIER: com.spy.auraliva',
+                      'PRODUCT_BUNDLE_IDENTIFIER: $(AURALIVA_APP_BUNDLE_IDENTIFIER)',
+                      'AURALIVA_APPICON_NAME: AppIcon',
+                      'ASSETCATALOG_COMPILER_APPICON_NAME: $(AURALIVA_APPICON_NAME)',
                       'INFOPLIST_KEY_CFBundleDisplayName: Auraliva', 'CFBundleDisplayName: Auraliva',
                       'CFBundleVersion: $(CURRENT_PROJECT_VERSION)', 'CFBundleShortVersionString: $(MARKETING_VERSION)']:
             self.assertIn(value, [line.strip() for line in project.splitlines()])

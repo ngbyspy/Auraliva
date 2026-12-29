@@ -18,9 +18,15 @@ targets:
     sources: [App]
     settings:
       base:
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # CI overrides these app-only values per channel. Do not pass the built-in
+        # PRODUCT_BUNDLE_IDENTIFIER or ASSETCATALOG_COMPILER_APPICON_NAME globally:
+        # SwiftPM resource bundles need their own bundle identifiers for asset
+        # catalogs and have no app icon.
+        AURALIVA_APP_BUNDLE_IDENTIFIER: com.spy.auraliva
+        PRODUCT_BUNDLE_IDENTIFIER: $(AURALIVA_APP_BUNDLE_IDENTIFIER)
+        AURALIVA_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_APPICON_NAME: $(AURALIVA_APPICON_NAME)
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        PRODUCT_BUNDLE_IDENTIFIER: com.spy.auraliva
         TARGETED_DEVICE_FAMILY: '1,2'
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Auraliva

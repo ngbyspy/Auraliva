@@ -78,13 +78,15 @@ struct PlaylistHome: View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 156), spacing: 16)], spacing: 22) {
                 ForEach(matchingPlaylists) { playlist in
+                    let preview = library.playlistPreview(for: playlist)
+                    let count = songCount(preview.count)
                     DetailZoomLink(route: .playlist(playlist.id), grid: .playlists) {
-                        PlaylistCover(playlist: playlist, library: library)
+                        PlaylistCover(playlist: playlist, library: library, members: preview.tiles)
                     } label: { artwork in
                         VStack(alignment: .leading, spacing: 8) {
                             artwork
                             Text(playlist.name).font(.subheadline.weight(.semibold)).lineLimit(1).foregroundStyle(.primary)
-                            Text(songCount(playlist.trackIDs.count)).font(.caption).foregroundStyle(.secondary)
+                            Text(count).font(.caption).foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
@@ -93,7 +95,7 @@ struct PlaylistHome: View {
                     .accessibilityIdentifier("playlist-\(playlist.name)")
                     .modifier(ActionsContext(
                         sections: playlistGroups(playlist),
-                        preview: MediaPreview(title: playlist.name, subtitle: songCount(playlist.trackIDs.count), artwork: coverTrack(playlist), root: library.root)
+                        preview: MediaPreview(title: playlist.name, subtitle: count, artwork: preview.cover, root: library.root)
                     ))
                 }
             }
@@ -105,13 +107,16 @@ struct PlaylistHome: View {
     private var list: some View {
         List {
             ForEach(matchingPlaylists) { playlist in
+                let preview = library.playlistPreview(for: playlist)
+                let count = songCount(preview.count)
+                let groups = playlistGroups(playlist)
                 HStack(spacing: 0) {
                     Button { onOpen(.playlist(playlist.id)) } label: {
                         HStack(spacing: 12) {
-                            PlaylistCover(playlist: playlist, library: library).frame(width: 56, height: 56)
+                            PlaylistCover(playlist: playlist, library: library, members: preview.tiles).frame(width: 56, height: 56)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(playlist.name).lineLimit(1).foregroundStyle(.primary)
-                                Text(songCount(playlist.trackIDs.count)).font(.subheadline).foregroundStyle(.secondary)
+                                Text(count).font(.subheadline).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 4)
                         }
@@ -121,7 +126,7 @@ struct PlaylistHome: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(RowPressStyle())
-                    SectionsMenu(sections: playlistGroups(playlist)) { EllipsisLabel() }
+                    SectionsMenu(sections: groups) { EllipsisLabel() }
                         .buttonStyle(.borderless)
                         .tint(.primary)
                         .accessibilityLabel("更多操作")
@@ -131,8 +136,8 @@ struct PlaylistHome: View {
                     Button("删除歌单", role: .destructive) { library.removePlaylist(playlist) }
                 }
                 .modifier(ActionsContext(
-                    sections: playlistGroups(playlist),
-                    preview: MediaPreview(title: playlist.name, subtitle: songCount(playlist.trackIDs.count), artwork: coverTrack(playlist), root: library.root)
+                    sections: groups,
+                    preview: MediaPreview(title: playlist.name, subtitle: count, artwork: preview.cover, root: library.root)
                 ))
                 .alignmentGuide(.listRowSeparatorLeading) { dimensions in dimensions[.leading] + RowMetrics.leadingInset + 56 + 12 }
                 .listRowInsets(EdgeInsets())
@@ -143,18 +148,18 @@ struct PlaylistHome: View {
     }
 
     private func playlistGroups(_ playlist: Playlist) -> [MenuGroup] {
-        let tracks = tracks(in: playlist)
+        func tracks() -> [Track] { library.tracks(for: playlist.trackIDs) }
         return [
             MenuGroup(id: "play", entries: [
-                MenuAction(id: "play", title: appText("播放"), symbol: "play.fill") { player.play(tracks, shuffled: false) },
-                MenuAction(id: "shuffle", title: appText("随机播放"), symbol: "shuffle") { player.play(tracks, shuffled: true) }
+                MenuAction(id: "play", title: appText("播放"), symbol: "play.fill") { player.play(tracks(), shuffled: false) },
+                MenuAction(id: "shuffle", title: appText("随机播放"), symbol: "shuffle") { player.play(tracks(), shuffled: true) }
             ]),
             MenuGroup(id: "queue", entries: [
-                MenuAction(id: "next", title: appText("下一首播放"), symbol: "text.insert") { player.enqueue(tracks, next: true) },
-                MenuAction(id: "later", title: appText("稍后播放"), symbol: "text.append") { player.enqueue(tracks, next: false) }
+                MenuAction(id: "next", title: appText("下一首播放"), symbol: "text.insert") { player.enqueue(tracks(), next: true) },
+                MenuAction(id: "later", title: appText("稍后播放"), symbol: "text.append") { player.enqueue(tracks(), next: false) }
             ]),
             MenuGroup(id: "edit", entries: [
-                MenuAction(id: "add-playlist", title: appText("添加到歌单"), symbol: "text.badge.plus") { onAddToPlaylist(tracks) },
+                MenuAction(id: "add-playlist", title: appText("添加到歌单"), symbol: "text.badge.plus") { onAddToPlaylist(tracks()) },
                 MenuAction(id: "add-songs", title: appText("添加歌曲"), symbol: "plus") { onAddSongs(playlist) },
                 MenuAction(id: "rename", title: appText("重命名"), symbol: "pencil") { onRename(playlist) },
                     MenuAction(id: "cover", title: appText("修改封面"), symbol: "photo") { coverTarget = playlist }
@@ -165,13 +170,6 @@ struct PlaylistHome: View {
         ]
     }
 
-    private func tracks(in playlist: Playlist) -> [Track] {
-        library.tracks(for: playlist.trackIDs)
-    }
-
-    private func coverTrack(_ playlist: Playlist) -> Track? {
-        library.coverTrack(for: playlist)
-    }
 }
 
 private enum PlaylistLayout: String {
@@ -182,6 +180,7 @@ private enum PlaylistLayout: String {
 struct PlaylistCover: View {
     let playlist: Playlist
     @ObservedObject var library: LibraryStore
+    let members: [Track]
 
     var body: some View {
         Color.clear
@@ -209,7 +208,7 @@ struct PlaylistCover: View {
     }
 
     @ViewBuilder private var automaticArtwork: some View {
-        let choice = Self.choice(for: playlist, in: library)
+        let choice = Self.choice(for: playlist, members: members, in: library)
         GeometryReader { geo in
             if choice.single {
                 ArtworkView(track: choice.tracks.compactMap { $0 }.first, root: library.root, size: geo.size.width)
@@ -227,8 +226,7 @@ struct PlaylistCover: View {
         ArtworkView(track: tracks.indices.contains(index) ? tracks[index] : nil, root: library.root, size: side)
     }
 
-    static func choice(for playlist: Playlist, in library: LibraryStore) -> (tracks: [Track?], single: Bool) {
-        let members = library.tracks(for: playlist.trackIDs)
+    static func choice(for playlist: Playlist, members: [Track], in library: LibraryStore) -> (tracks: [Track?], single: Bool) {
         if let coverID = playlist.coverTrackID,
            !members.contains(where: { $0.id == coverID }),
            let cover = library.track(coverID) {
@@ -267,15 +265,16 @@ struct AddToPlaylistSheet: View {
                         Text("还没有歌单").foregroundStyle(.secondary)
                     }
                     ForEach(library.snapshot.playlists) { playlist in
+                        let preview = library.playlistPreview(for: playlist)
                         Button {
                             library.add(tracks, to: playlist)
                             dismiss()
                         } label: {
                             HStack {
-                                PlaylistCover(playlist: playlist, library: library).frame(width: 44, height: 44)
+                                PlaylistCover(playlist: playlist, library: library, members: preview.tiles).frame(width: 44, height: 44)
                                 VStack(alignment: .leading) {
                                     Text(playlist.name).foregroundStyle(.primary)
-                                    Text(songCount(playlist.trackIDs.count)).font(.caption).foregroundStyle(.secondary)
+                                    Text(songCount(preview.count)).font(.caption).foregroundStyle(.secondary)
                                 }
                             }
                         }
@@ -306,7 +305,7 @@ struct SongPickerSheet: View {
     @State private var selected: Set<UUID> = []
 
     private var candidates: [Track] {
-        let existing = Set(playlist.trackIDs)
+        let existing = Set(library.visibleTrackIDs(from: playlist.trackIDs))
         let search = LibrarySearchQuery(query)
         return library.tracks
             .filter { !existing.contains($0.id) && $0.matchesSearch(search) }

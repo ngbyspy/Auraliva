@@ -78,13 +78,15 @@ enum LibrarySort: String, CaseIterable, Identifiable {
 }
 
 enum AudioTags {
+    /// 10: embedded ISRC and whether the title/artist came from tags, for
+    /// grouping quality versions of one recording without filenames.
     /// 9: M4A E-AC-3/AC-3 sample descriptions identify Dolby Atmos, Digital
     /// Plus and Digital.
     /// 8: M4A sample descriptions distinguish ALAC from AAC and supply ALAC
     /// bit depth and sample rate.
     /// 7: a full read keeps embedded lyrics when no sidecar .lrc is present.
     /// 6: untagged files named 歌名-艺人 take their title and artist from the name.
-    static let catalogVersion = 9
+    static let catalogVersion = 10
 
     /// A file with neither title nor artist tag, named 歌名-艺人, takes both
     /// from its name, split at the last hyphen.
@@ -99,7 +101,7 @@ enum AudioTags {
         track.artist = artist
     }
 
-    enum Role: Equatable { case track, disc, artist, artists, album, albumArtist, genre, year, compilation, lyrics }
+    enum Role: Equatable { case track, disc, artist, artists, album, albumArtist, genre, year, compilation, lyrics, isrc }
 
     static func role(for key: String) -> Role? {
         let value = key.lowercased()
@@ -116,7 +118,18 @@ enum AudioTags {
         if value.hasSuffix("uslt") || value.contains("/uslt") || value.hasSuffix("©lyr") || value.hasSuffix("/lyr")
             || leaf == "lyrics" || leaf == "unsyncedlyrics"
             || value.hasSuffix(":lyrics") || value.hasSuffix(":unsyncedlyrics") { return .lyrics }
+        if leaf == "isrc" || value.hasSuffix(":isrc") || value.hasSuffix("/isrc") || value.hasSuffix("tsrc") {
+            return .isrc
+        }
         return nil
+    }
+
+    /// ISRC is twelve letters/digits, sometimes printed with hyphens. Grouping
+    /// compares only the normalized value, so spacing and case do not matter.
+    static func normalizedISRC(_ value: String) -> String? {
+        let allowed: Set<Character> = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+        let compact = String(value.uppercased().filter { allowed.contains($0) })
+        return compact.count == 12 ? compact : nil
     }
 
     static func normalized(_ value: String) -> String {
@@ -314,6 +327,7 @@ extension Track {
         case folderID, relativePath, fileSize, modifiedAt, addedAt, artworkFilename, trackNumber, missing, lyrics
         case albumArtist, genre, year, discNumber, compilation, playCount, lastPlayed, catalogVersion
         case musicBrainzReleaseMBID, musicBrainzRecordingMBID, albumLookedUp, albumLookupRules
+        case isrc, hasEmbeddedSongIdentity
     }
 
     init(from decoder: Decoder) throws {
@@ -331,6 +345,8 @@ extension Track {
         sampleRate = try container.decode(Double.self, forKey: .sampleRate)
         bitDepth = try container.decode(Int.self, forKey: .bitDepth)
         codec = try container.decodeIfPresent(String.self, forKey: .codec)
+        isrc = try container.decodeIfPresent(String.self, forKey: .isrc)
+        hasEmbeddedSongIdentity = try container.decodeIfPresent(Bool.self, forKey: .hasEmbeddedSongIdentity) ?? false
         favorite = try container.decodeIfPresent(Bool.self, forKey: .favorite) ?? false
         folderID = try container.decodeIfPresent(UUID.self, forKey: .folderID)
         relativePath = try container.decodeIfPresent(String.self, forKey: .relativePath)
@@ -368,6 +384,8 @@ extension Track {
         try container.encode(sampleRate, forKey: .sampleRate)
         try container.encode(bitDepth, forKey: .bitDepth)
         try container.encodeIfPresent(codec, forKey: .codec)
+        try container.encodeIfPresent(isrc, forKey: .isrc)
+        try container.encode(hasEmbeddedSongIdentity, forKey: .hasEmbeddedSongIdentity)
         try container.encode(favorite, forKey: .favorite)
         try container.encodeIfPresent(folderID, forKey: .folderID)
         try container.encodeIfPresent(relativePath, forKey: .relativePath)

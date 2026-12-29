@@ -203,8 +203,13 @@ actor AudioScanner {
         let format = audio.fileFormat
         let values = try url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
         let m4a: M4AAudioInfo.Codec?
+        var m4aISRC: String?
         if url.pathExtension.lowercased() == "m4a" {
-            do { m4a = try M4AAudioInfo.read(url) }
+            do {
+                let metadata = try M4AAudioInfo.readMetadata(url)
+                m4a = metadata.codec
+                m4aISRC = metadata.isrc
+            }
             catch is CancellationError { throw CancellationError() }
             catch { m4a = nil }
         } else {
@@ -243,6 +248,9 @@ actor AudioScanner {
         track.codec = codec
         track.fileSize = Int64(values.fileSize ?? 0); track.modifiedAt = values.contentModificationDate
         track.addedAt = Date(); track.missing = false
+        var isrc = m4aISRC.flatMap { AudioTags.normalizedISRC($0) }
+        var taggedTitle = false
+        var taggedArtist = false
         let flac = try FLACComments.readMetadata(url)
         if url.pathExtension.lowercased() == "flac" {
             if let folderArtwork { track.artworkFilename = storeThumbnail(at: folderArtwork, id: id, record: recordArtwork) }
@@ -261,10 +269,16 @@ actor AudioScanner {
             }
             if let value = try? await item.load(.stringValue), !value.isEmpty {
                 switch item.commonKey {
-                case .commonKeyTitle: track.title = value
-                case .commonKeyArtist: track.artist = value
-                case .commonKeyAlbumName: track.album = value
-                default: break
+                case .commonKeyTitle:
+                    track.title = value
+                    taggedTitle = true
+                case .commonKeyArtist:
+                    track.artist = value
+                    taggedArtist = true
+                case .commonKeyAlbumName:
+                    track.album = value
+                default:
+                    break
                 }
             }
         }
@@ -301,28 +315,44 @@ actor AudioScanner {
                    !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     embeddedLyrics = value
                 }
+            case .isrc:
+                if isrc == nil, let value = try? await item.load(.stringValue) {
+                    isrc = AudioTags.normalizedISRC(value)
+                }
             }
         }
         let comments = flac.comments
         explicitArtists += comments["ARTISTS"] ?? []
         alternateArtist += (comments["ARTIST"] ?? []) + (comments["ARTIS"] ?? [])
         let names = AudioTags.artistNames(from: explicitArtists.isEmpty ? alternateArtist : explicitArtists)
-        if !names.isEmpty { track.artists = names; track.artist = names.joined(separator: ", ") }
+        if !names.isEmpty {
+            track.artists = names
+            track.artist = names.joined(separator: ", ")
+            taggedArtist = true
+        }
         func firstNonempty(_ keys: [String]) -> String? {
             keys.flatMap { comments[$0] ?? [] }
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                 .first { !$0.isEmpty }
         }
+        if isrc == nil, let value = firstNonempty(["ISRC"]) {
+            isrc = AudioTags.normalizedISRC(value)
+        }
         if track.albumArtist == nil { track.albumArtist = firstNonempty(["ALBUMARTIST", "ALBUM ARTIST"]) }
         if track.album == "未知专辑", let album = firstNonempty(["ALBUM"]) { track.album = album }
         if track.title == url.deletingPathExtension().lastPathComponent,
-           let title = firstNonempty(["TITLE"]) { track.title = title }
+           let title = firstNonempty(["TITLE"]) {
+            track.title = title
+            taggedTitle = true
+        }
         if track.genre == nil, let value = firstNonempty(["GENRE"]) { track.genre = AudioTags.genre(from: value) }
         if track.year == nil, let value = firstNonempty(["DATE"]) { track.year = AudioTags.year(from: value) }
         if track.trackNumber == nil, let value = firstNonempty(["TRACKNUMBER"]) { track.trackNumber = AudioTags.number(from: value) }
         if track.discNumber == nil, let value = firstNonempty(["DISCNUMBER"]) { track.discNumber = AudioTags.number(from: value) }
         if embeddedLyrics == nil { embeddedLyrics = firstNonempty(["LYRICS", "UNSYNCEDLYRICS"]) }
         track.lyrics = sidecarLyrics(url) ?? embeddedLyrics
+        track.isrc = isrc
+        track.hasEmbeddedSongIdentity = taggedTitle && taggedArtist
         track.catalogVersion = AudioTags.catalogVersion
         return track
     }

@@ -26,6 +26,32 @@ class SelectionTests(unittest.TestCase):
                 self.assertIn("-only-testing:AuralivaTests/FrontLyricsTests",
                               select_tests([path])["only_testing"])
 
+    def test_track_version_mapping(self):
+        result = select_tests(["App/TrackVersions.swift"])
+        self.assertFalse(result["full"])
+        self.assertFalse(result["screenshots"])
+        self.assertEqual(result["only_testing"], ["-only-testing:AuralivaTests/TrackVersionTests"])
+        for path in ("App/LibraryStore.swift", "App/PlayerStore.swift", "App/Track.swift",
+                     "App/LibraryCatalog.swift", "App/FrontPlayback.swift", "App/ReleaseMatching.swift",
+                     "App/PlaylistBrowser.swift", "App/LibraryView.swift", "App/CollectionPage.swift"):
+            with self.subTest(path=path):
+                self.assertIn("-only-testing:AuralivaTests/TrackVersionTests",
+                              select_tests([path])["only_testing"])
+        self.assertEqual(select_tests(["Tests/TrackVersionTests.swift"])["only_testing"],
+                         ["-only-testing:AuralivaTests/TrackVersionTests"])
+
+    def test_quality_version_performance_coverage(self):
+        for path, classes in {
+            "App/ReleaseMatching.swift": ("MusicBrainzTests", "LibraryIndexAndPersistenceTests", "SearchResultsTests"),
+            "App/PlayerStore.swift": ("MiniAccessoryStabilityTests", "GaplessPlaybackTests"),
+            "App/PlaylistBrowser.swift": ("PlaylistManagementTests", "LibraryCatalogTests"),
+        }.items():
+            with self.subTest(path=path):
+                result = select_tests([path])
+                self.assertFalse(result["full"])
+                for name in classes:
+                    self.assertIn(f"-only-testing:AuralivaTests/{name}", result["only_testing"])
+
     def test_m4a_audio_info_mapping(self):
         result = select_tests(["App/M4AAudioInfo.swift"])
         self.assertFalse(result["full"])
@@ -100,7 +126,8 @@ class SelectionTests(unittest.TestCase):
         self.assertFalse(fader["full"])
         self.assertFalse(fader["screenshots"])
         self.assertEqual(fader["only_testing"], engine["only_testing"])
-        self.assertEqual(fader["only_testing"], store["only_testing"])
+        self.assertIn("-only-testing:AuralivaTests/TrackVersionTests", store["only_testing"])
+        self.assertTrue(set(fader["only_testing"]).issubset(set(store["only_testing"])))
         self.assertIn("-only-testing:AuralivaTests/TransportFaderTests", fader["only_testing"])
 
     def test_now_playing_keeps_lyrics_coverage_and_screenshots(self):
