@@ -16,7 +16,7 @@
 | 组件及固定源码 | 许可与修改说明 |
 | --- | --- |
 | [FrontAM 0.4.10](https://github.com/Fab1e2000/FrontAM/tree/967500f61747bb9fd3527be5b793ec68f91830a2) | 原创部分按 [MIT](licenses/FrontAM-MIT.txt) 授权。源自 MeloX 的播放器代码保留 GPLv3，见[上游声明](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/THIRD_PARTY_NOTICES.md)和[来源清单](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/Sources/FrontAMPlayer/Resources/PlayerSourceManifest.json)。 |
-| [Apple Music Lossless 图形](https://support.apple.com/en-tm/guide/iphone/iph14e213417/ios) | Auraliva 的无损音质标记使用 Apple 的官方 Lossless 图形及其音质徽标小尺寸派生图作为模板图片。版权归 Apple Inc. 所有，不适用 MIT；该图形不是 SF Symbol。 |
+| [Apple Music Lossless 图形](https://support.apple.com/en-tm/guide/iphone/iph14e213417/ios) | Auraliva 的无损音质大图使用 Apple 的官方 Lossless 图形作为模板图片；播放页音质标签的小图标使用 CoreGlyphsPrivate 的私有 SF Symbol `apple.music.lossless`。版权归 Apple Inc. 所有，不适用 MIT；该图形不是公开 SF Symbol。 |
 | [Dolby 双 D 图形](https://support.apple.com/en-asia/guide/iphone/iphac459a29e/18.0) | Auraliva 的杜比音质标记使用官方 Dolby 双 D 图形作为模板图片。版权归 Dolby Laboratories 所有，不适用 MIT；该图形不是 SF Symbol。 |
 | [MelismaKit 1.3.0](https://github.com/kmgcc/melismakit/tree/a8313e30cb41cde2d37487edbbe121c6defaf6fc) | Auraliva 使用 MelismaFormats、MelismaModel 解析逐字歌词，FrontAM 使用 MelismaControls。版权归 MelismaKit 贡献者所有，适用 AGPL-3.0-only，见[第三方声明](https://github.com/kmgcc/melismakit/blob/a8313e30cb41cde2d37487edbbe121c6defaf6fc/NOTICE)。 |
 | [LNPopupUI 和 LNPopupController](https://github.com/Fab1e2000/FrontAM/tree/967500f61747bb9fd3527be5b793ec68f91830a2/Vendor) | 采用 FrontAM 随附版本，见[两份 MIT 原文](licenses/LN-dependencies.md)和[本地改动](../Integration/FrontAM/README.md)。 |

@@ -429,7 +429,6 @@ struct FrontPlayerHost: ViewModifier {
     @State private var isPresented = false
     @State private var playlist: TrackBatch?
     @Environment(\.scenePhase) private var phase
-    @AppStorage(LosslessBadgePreference.key) private var losslessBadgeStyle: PlayerLosslessBadgeStyle = .bold
     private let library: LibraryStore
     private let open: (LibraryRoute) -> Void
 
@@ -460,11 +459,9 @@ struct FrontPlayerHost: ViewModifier {
                 )
                 .environment(\.scenePhase, phase)
                 .environment(\.locale, AppLanguage.current.locale)
-                .environment(\.playerLosslessBadgeStyle, losslessBadgeStyle)
             })
             .environment(session.player)
             .environment(session.services.actions)
-            .environment(\.playerLosslessBadgeStyle, losslessBadgeStyle)
             #if AURALIVA_DIAGNOSTICS
             .onChange(of: isPresented) { _, presented in
                 AnimationDiagnostics.shared.frontPresentationChanged(isPresented: presented)

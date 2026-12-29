@@ -56,7 +56,7 @@ PATCHES = {
         'Sources/FrontAMPlayer/NowPlaying/NowPlayingAudioQuality.swift',
         'Sources/FrontAMPlayer/NowPlaying/NowPlayingControls.swift',
     },
-    'lossless-badge-style.patch': {
+    'lossless-badge-symbol.patch': {
         'Sources/FrontAMPlayer/NowPlaying/NowPlayingAudioQuality.swift',
     },
     'artwork-close.patch': {

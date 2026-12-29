@@ -362,8 +362,3 @@
 "风格：取数中…" = "Looking Up Genre…";
 "高音质本地播放，声音经过 iOS 系统混音。文件格式和输出采样率都不表示逐位还原。" = "iOS mixes local audio. The file format and output sample rate alone don’t guarantee bit-perfect playback.";
 "，失效 %@ 首" = ", missing %@";
-"音质小图标" = "Quality Icon";
-"Lossless 小图标" = "Lossless Icon";
-"A · 官方线条" = "A · Official Lines";
-"B · 略加粗" = "B · Slightly Bolder";
-"只影响播放页音质标签中的 Lossless 小图标；音质弹窗里的大图不变。" = "Only the small Lossless icon in the player quality badge changes; the large icon in the quality sheet stays the same.";

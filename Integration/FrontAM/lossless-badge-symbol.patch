@@ -9,42 +9,23 @@
                  .frame(width: symbolWidth * s, height: symbolWidth * s * 2 / 3)
                  .id(quality.kind)
                  .transition(.opacity)
-@@ -495,6 +495,44 @@
+@@ -495,6 +495,25 @@
      }
  }
  
-+public enum PlayerLosslessBadgeStyle: String, CaseIterable, Sendable {
-+    case official
-+    case bold
-+
-+    var imageName: String {
-+        switch self {
-+        case .official:
-+            return "LosslessBadgeMarkA"
-+        case .bold:
-+            return "LosslessBadgeMarkB"
-+        }
-+    }
-+}
-+
-+extension EnvironmentValues {
-+    @Entry public var playerLosslessBadgeStyle: PlayerLosslessBadgeStyle = .official
-+}
-+
-+/// The quality badge uses a size-specific Lossless asset; the quality sheet
-+/// keeps the detailed LosslessMark.
++/// Apple Music uses the private CoreGlyphsPrivate apple.music.lossless
++/// symbol for the quality badge; the quality sheet keeps LosslessMark.
 +private struct PlayerQualityBadgeIcon: View {
 +    let kind: PlayerAudioQuality.Kind
-+    @Environment(\.playerLosslessBadgeStyle) private var style
 +
 +    @ViewBuilder
 +    var body: some View {
 +        switch kind {
 +        case .lossless:
-+            Image(style.imageName, bundle: .module)
-+                .renderingMode(.template)
++            Image(_internalSystemName: "apple.music.lossless")
 +                .resizable()
 +                .scaledToFit()
++                .fontWeight(.semibold)
 +        default:
 +            PlayerQualityIcon(kind: kind)
 +        }

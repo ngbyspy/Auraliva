@@ -84,7 +84,7 @@ class LibraryUITests(unittest.TestCase):
         self.assertIn('SettingsView(library: library)', read('App/LibraryView.swift'))
         folders = read('App/SourcesView.swift')
         for control in ('AnimationDiagnosticsSection()', 'LibraryStore.albumLookupKey',
-                        'PlayerSettingsSection()', 'LosslessBadgeSettingsSection()'):
+                        'PlayerSettingsSection()'):
             self.assertIn(control, read('App/SettingsView.swift'))
             self.assertNotIn(control, folders)
         self.assertIn('library.scanSummary', folders)

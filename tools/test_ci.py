@@ -277,46 +277,36 @@ class ProjectTests(unittest.TestCase):
             strings = (ROOT / f'App/{path}.lproj/Localizable.strings').read_text(encoding='utf8')
             self.assertIn('"版本" = ', strings)
 
-    def test_frontam_lossless_badge_style_patch(self):
+    def test_frontam_lossless_badge_symbol_patch(self):
         path = 'Sources/FrontAMPlayer/NowPlaying/NowPlayingAudioQuality.swift'
-        self.assertEqual(ci.frontam.PATCHES['lossless-badge-style.patch'], {path})
+        self.assertEqual(ci.frontam.PATCHES['lossless-badge-symbol.patch'], {path})
         order = list(ci.frontam.PATCHES)
-        self.assertLess(order.index('quality-versions.patch'), order.index('lossless-badge-style.patch'))
-        diff = (ci.frontam.CONFIG / 'lossless-badge-style.patch').read_text(encoding='utf8')
+        self.assertLess(order.index('quality-versions.patch'), order.index('lossless-badge-symbol.patch'))
+        diff = (ci.frontam.CONFIG / 'lossless-badge-symbol.patch').read_text(encoding='utf8')
         for prefix in ('--- a/', '+++ b/'):
             self.assertCountEqual([line[len(prefix):] for line in diff.splitlines()
                                    if line.startswith(prefix)], [path])
-        for text in ('+public enum PlayerLosslessBadgeStyle',
-                     '+    @Entry public var playerLosslessBadgeStyle: PlayerLosslessBadgeStyle = .official',
-                     '+private struct PlayerQualityBadgeIcon: View',
-                     '+            Image(style.imageName, bundle: .module)',
+        for text in ('+private struct PlayerQualityBadgeIcon: View',
+                     '+            Image(_internalSystemName: "apple.music.lossless")',
+                     '+                .fontWeight(.semibold)',
                      '+            PlayerQualityBadgeIcon(kind: quality.kind)'):
             self.assertIn(text, diff)
-        self.assertNotIn('+            Image("LosslessMark", bundle: .module)', diff)
+        self.assertNotIn('LosslessBadgeMark', diff)
+        self.assertNotIn('playerLosslessBadgeStyle', diff)
         catalog = ci.frontam.CONFIG / 'FrontAMMedia.xcassets'
         for name in ('LosslessBadgeMarkA', 'LosslessBadgeMarkB'):
-            imageset = catalog / f'{name}.imageset'
-            contents = json.loads((imageset / 'Contents.json').read_text(encoding='utf8'))
-            self.assertEqual(contents['properties']['template-rendering-intent'], 'template')
-            expected = {'1x': (15, 10), '2x': (30, 20), '3x': (45, 30)}
-            for entry in contents['images']:
-                data = (imageset / entry['filename']).read_bytes()
-                self.assertTrue(data.startswith(b'\x89PNG\r\n\x1a\n'))
-                self.assertEqual(struct.unpack('>II', data[16:24]), expected[entry['scale']])
+            self.assertFalse((catalog / f'{name}.imageset').exists())
         settings = (ROOT / 'App/SettingsView.swift').read_text(encoding='utf8')
-        for text in ('@AppStorage(LosslessBadgePreference.key) private var losslessBadgeStyle: PlayerLosslessBadgeStyle = .bold',
-                     'Picker("Lossless 小图标"',
-                     'Text("A · 官方线条").tag(PlayerLosslessBadgeStyle.official)',
-                     'Text("B · 略加粗").tag(PlayerLosslessBadgeStyle.bold)',
-                     '.accessibilityIdentifier("settings.losslessBadgeStyle")'):
-            self.assertIn(text, settings)
+        for text in ('LosslessBadgeSettingsSection', 'PlayerLosslessBadgeStyle',
+                     'losslessBadgeStyle', '音质小图标', 'Lossless 小图标'):
+            self.assertNotIn(text, settings)
         playback = (ROOT / 'App/FrontPlayback.swift').read_text(encoding='utf8')
-        self.assertIn('@AppStorage(LosslessBadgePreference.key) private var losslessBadgeStyle: PlayerLosslessBadgeStyle = .bold', playback)
-        self.assertIn('.environment(\\.playerLosslessBadgeStyle, losslessBadgeStyle)', playback)
+        for text in ('LosslessBadgePreference', 'playerLosslessBadgeStyle'):
+            self.assertNotIn(text, playback)
         for language in ('en', 'zh-Hans'):
             strings = (ROOT / f'App/{language}.lproj/Localizable.strings').read_text(encoding='utf8')
             for key in ('音质小图标', 'Lossless 小图标', 'A · 官方线条', 'B · 略加粗'):
-                self.assertIn(f'"{key}" = ', strings)
+                self.assertNotIn(f'"{key}" = ', strings)
 
     def test_front_lyrics_use_melisma_formats(self):
         source = (ROOT / 'App/FrontLyrics.swift').read_text(encoding='utf8')
