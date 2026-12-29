@@ -4,7 +4,6 @@ struct PlaylistHome: View {
     @ObservedObject var library: LibraryStore
     @ObservedObject var player: PlayerStore
     var imports: ImportCommands
-    var onOpen: (LibraryRoute) -> Void
     var onRename: (Playlist) -> Void
     var onCreate: () -> Void
     var onAddSongs: (Playlist) -> Void
@@ -111,9 +110,12 @@ struct PlaylistHome: View {
                 let count = songCount(preview.count)
                 let groups = playlistGroups(playlist)
                 HStack(spacing: 0) {
-                    Button { onOpen(.playlist(playlist.id)) } label: {
+                    DetailZoomLink(route: .playlist(playlist.id), grid: .playlists) {
+                        PlaylistCover(playlist: playlist, library: library, members: preview.tiles)
+                            .frame(width: 56, height: 56)
+                    } label: { artwork in
                         HStack(spacing: 12) {
-                            PlaylistCover(playlist: playlist, library: library, members: preview.tiles).frame(width: 56, height: 56)
+                            artwork
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(playlist.name).lineLimit(1).foregroundStyle(.primary)
                                 Text(count).font(.subheadline).foregroundStyle(.secondary)
@@ -126,6 +128,8 @@ struct PlaylistHome: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(RowPressStyle())
+                    .navigationLinkIndicatorVisibility(.hidden)
+                    .accessibilityIdentifier("playlist-\(playlist.name)")
                     SectionsMenu(sections: groups) { EllipsisLabel() }
                         .buttonStyle(.borderless)
                         .tint(.primary)

@@ -12,6 +12,17 @@ def read(relative):
 
 
 class LibraryUITests(unittest.TestCase):
+    def test_playlist_grid_and_list_both_zoom_from_the_cover(self):
+        playlists = read('App/PlaylistBrowser.swift')
+        grid = playlists.split('private var grid: some View {', 1)[1].split('private var list:', 1)[0]
+        rows = playlists.split('private var list: some View {', 1)[1].split('private func playlistGroups', 1)[0]
+        for layout in (grid, rows):
+            self.assertRegex(layout, r'DetailZoomLink\(route: \.playlist\(playlist.id\), grid: \.playlists\) \{\s+PlaylistCover\(')
+            self.assertNotIn('onOpen(.playlist(', layout)
+        self.assertIn('SectionsMenu(sections: groups)', rows)
+        self.assertIn('.swipeActions(allowsFullSwipe: false)', rows)
+        self.assertIn('.modifier(ActionsContext(', rows)
+
     def test_search_routing_preserves_the_global_tab_and_covers_every_local_entry(self):
         library = read('App/LibraryView.swift')
         self.assertIn('.searchable(text: $nav.query, isPresented: $nav.searchFieldFocused,', library)
