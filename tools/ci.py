@@ -266,7 +266,7 @@ def build_ipa(build, channel):
     run(['xcodebuild', 'build', '-project', 'Auraliva.xcodeproj', '-scheme', 'Auraliva',
          '-configuration', IPA_CONFIGURATION, '-sdk', 'iphoneos', '-destination', 'generic/platform=iOS',
          '-derivedDataPath', 'build/device', 'CODE_SIGNING_ALLOWED=NO',
-         f'PRODUCT_BUNDLE_IDENTIFIER={bundle_id}', f'AURALIVA_APPICON_NAME={icon}',
+         f'AURALIVA_APP_BUNDLE_IDENTIFIER={bundle_id}', f'AURALIVA_APPICON_NAME={icon}',
          f'CURRENT_PROJECT_VERSION={build}', *extra], log=ROOT / 'ipa-build.log', timeout=IPA_MINUTES * 60)
     payload = ROOT / 'build/ipa/Payload'
     if payload.exists():

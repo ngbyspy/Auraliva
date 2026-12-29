@@ -106,8 +106,9 @@ class IPAPackagingTests(unittest.TestCase):
                                        ('-configuration', 'Release'), ('-sdk', 'iphoneos')):
                         self.assertEqual(command[command.index(key) + 1], value)
                     self.assertIn('CODE_SIGNING_ALLOWED=NO', command)
-                    self.assertIn(f'PRODUCT_BUNDLE_IDENTIFIER={identifier}', command)
+                    self.assertIn(f'AURALIVA_APP_BUNDLE_IDENTIFIER={identifier}', command)
                     self.assertIn(f'AURALIVA_APPICON_NAME={icon}', command)
+                    self.assertNotIn('PRODUCT_BUNDLE_IDENTIFIER=', command)
                     self.assertNotIn('ASSETCATALOG_COMPILER_APPICON_NAME=', command)
                     self.assertIn('CURRENT_PROJECT_VERSION=180.1', command)
                     self.assertEqual(ci.DIAGNOSTICS in command, channel == 'dev')
@@ -343,7 +344,9 @@ class ProjectTests(unittest.TestCase):
         project = (ROOT / 'project.yml').read_text()
         self.assertTrue(project.startswith('name: Auraliva\n'))
         self.assertIn("iOS: '27.0'", project)
-        for value in ['PRODUCT_BUNDLE_IDENTIFIER: com.spy.auraliva', 'AURALIVA_APPICON_NAME: AppIcon',
+        for value in ['AURALIVA_APP_BUNDLE_IDENTIFIER: com.spy.auraliva',
+                      'PRODUCT_BUNDLE_IDENTIFIER: $(AURALIVA_APP_BUNDLE_IDENTIFIER)',
+                      'AURALIVA_APPICON_NAME: AppIcon',
                       'ASSETCATALOG_COMPILER_APPICON_NAME: $(AURALIVA_APPICON_NAME)',
                       'INFOPLIST_KEY_CFBundleDisplayName: Auraliva', 'CFBundleDisplayName: Auraliva',
                       'CFBundleVersion: $(CURRENT_PROJECT_VERSION)', 'CFBundleShortVersionString: $(MARKETING_VERSION)']:

@@ -13,6 +13,7 @@
 
 ### 修复
 
+- 修复 Dev 和正式 IPA 中 Lossless 与 Dolby 音质图标位置空白的问题。构建时不再把 App 的 Bundle ID 全局写入 FrontAM 等 SwiftPM 资源包，资源包保留各自的标识；包内已编译的 `LosslessMark` 和 `DolbyMark` 图片可以按名称加载。待真机验证。
 - 修复新版播放器切换到杜比后，音质弹窗仍显示 ALAC 的问题。同曲切换时弹窗保持打开，文件加载成功后一起更新勾选、标题、规格、播放路径说明和播放页音质标签。待 iPad 复测。
 - 修复包含官方 Lossless/Dolby 音质图标后 Dev IPA 无法打包的问题。应用图标设置现在只作用于主应用，不再传给没有应用图标的 FrontAM 音质资源包。Dev Build 16 已打包并安装。
 - M4A 中的杜比音轨现在按样本描述识别：E-AC-3 JOC 显示 Dolby Atmos，普通 E-AC-3 显示 Dolby Digital Plus，AC-3 显示 Dolby Digital，不再只显示 M4A。识别的是实际编码；E-AC-3/AC-3 仍属有损源，播放路径说明保持不变。待 iPad 验证。
