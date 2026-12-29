@@ -1,0 +1,16 @@
+--- a/Sources/FrontAMPlayer/Shared/PlayerActions.swift
++++ b/Sources/FrontAMPlayer/Shared/PlayerActions.swift
+@@ -8 +8 @@
+-        case standard, high, lossless, hiRes, localFile
++        case standard, high, lossless, hiRes, localFile, dolby
+--- a/Sources/FrontAMPlayer/NowPlaying/NowPlayingAudioQuality.swift
++++ b/Sources/FrontAMPlayer/NowPlaying/NowPlayingAudioQuality.swift
+@@ -409,0 +410,5 @@
++        case .dolby:
++            Image("DolbyMark", bundle: .module)
++                .renderingMode(.template)
++                .resizable()
++                .scaledToFit()
+@@ -439 +444 @@
+-        case .lossless: bars([0.28, 0.6, 1, 0.46, 0.82, 0.56, 0.28], width: 1.9, gap: 1.5)
++        case .lossless, .dolby: bars([0.28, 0.6, 1, 0.46, 0.82, 0.56, 0.28], width: 1.9, gap: 1.5)
