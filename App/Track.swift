@@ -22,7 +22,10 @@ struct Track: Identifiable, Codable, Equatable, Sendable {
     var contentHash: String?
     var musicBrainzReleaseMBID: String?
     var musicBrainzRecordingMBID: String?
-    var favorite = false
+    // Build 22 uses the original "favorite" storage key for Pins.
+    var isPinned = false
+    var favoriteAddedAt: Date?
+    var isFavorite: Bool { favoriteAddedAt != nil }
     // Nil values preserve compatibility with the original copied-file library.
     var folderID: UUID?
     var relativePath: String?
@@ -145,6 +148,10 @@ struct MusicFolder: Identifiable, Codable, Equatable, Sendable {
 }
 
 struct Playlist: Identifiable, Equatable, Sendable {
+    // Reserved for the derived playlist. User playlists use random v4 UUIDs.
+    static let favoriteSongsID = UUID(uuidString: "C94BAF47-0FB9-5495-B79A-6794E909BF33")!
+    var isFavoriteSongs: Bool { id == Self.favoriteSongsID }
+
     var id = UUID()
     var name: String
     var trackIDs: [UUID] = []
@@ -189,9 +196,10 @@ struct LibrarySnapshot: Codable {
     var position: Double = 0
     var folders: [MusicFolder] = []
     var playlists: [Playlist] = []
+    var didSeedFavoriteSongs = false
     var queueIDs: [UUID] = []
     init() {}
-    private enum CodingKeys: CodingKey { case version, tracks, currentID, position, folders, playlists, queueIDs }
+    private enum CodingKeys: CodingKey { case version, tracks, currentID, position, folders, playlists, didSeedFavoriteSongs, queueIDs }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 0
@@ -200,6 +208,7 @@ struct LibrarySnapshot: Codable {
         position = try c.decodeIfPresent(Double.self, forKey: .position) ?? 0
         folders = try c.decodeIfPresent([MusicFolder].self, forKey: .folders) ?? []
         playlists = try c.decodeIfPresent([Playlist].self, forKey: .playlists) ?? []
+        didSeedFavoriteSongs = try c.decodeIfPresent(Bool.self, forKey: .didSeedFavoriteSongs) ?? false
         queueIDs = try c.decodeIfPresent([UUID].self, forKey: .queueIDs) ?? []
     }
 }

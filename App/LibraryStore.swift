@@ -61,10 +61,19 @@ final class LibraryStore: ObservableObject {
     private(set) var artistNames: [String] = []
     /// Tracks keyed by normalized artist name; see `tracks(forArtist:)`.
     private var artistTracks: [String: [Track]] = [:]
-    private(set) var favoriteTracks: [Track] = []
+    private(set) var pinnedTracks: [Track] = []
+    private(set) var favoriteSongIDs: [UUID] = []
+    var favoriteSongsPlaylist: Playlist {
+        Playlist(id: Playlist.favoriteSongsID, name: appText("喜爱歌曲"), trackIDs: favoriteSongIDs)
+    }
+    var displayedPlaylists: [Playlist] { [favoriteSongsPlaylist] + snapshot.playlists }
+
+    func playlist(id: UUID) -> Playlist? {
+        id == Playlist.favoriteSongsID ? favoriteSongsPlaylist : snapshot.playlists.first { $0.id == id }
+    }
     private(set) var recentlyPlayed: [Track] = []
     /// Invalidated on catalog edits and plays.
-    private var cachedSearch: (query: String, results: SearchResults)?
+    private var cachedSearch: (query: String, language: AppLanguage, results: SearchResults)?
     private let playbackCheckpoint = PlaybackCheckpoint()
     static let extensions = AudioScanner.extensions
 
@@ -163,9 +172,10 @@ final class LibraryStore: ObservableObject {
     /// play/pause must not regroup the library on every refresh.
     func searchResults(matching query: String) -> SearchResults {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let cachedSearch, cachedSearch.query == trimmed { return cachedSearch.results }
-        let results = SearchResults.group(tracks: tracks, playlists: snapshot.playlists, query: trimmed)
-        cachedSearch = (trimmed, results)
+        let language = AppLanguage.current.resolved
+        if let cachedSearch, cachedSearch.query == trimmed, cachedSearch.language == language { return cachedSearch.results }
+        let results = SearchResults.group(tracks: tracks, playlists: displayedPlaylists, query: trimmed)
+        cachedSearch = (trimmed, language, results)
         return results
     }
 
@@ -186,7 +196,8 @@ final class LibraryStore: ObservableObject {
             }
         }
         artistTracks = byArtist
-        favoriteTracks = all.filter(\.favorite)
+        pinnedTracks = all.filter(\.isPinned)
+        favoriteSongIDs = Self.orderedFavorites(all).map(\.id)
         recentlyPlayed = all.filter { $0.lastPlayed != nil }
             .sorted { ($0.lastPlayed ?? .distantPast) > ($1.lastPlayed ?? .distantPast) }
     }
@@ -219,9 +230,16 @@ final class LibraryStore: ObservableObject {
             let normalized = index.normalizingUserState(snapshot.tracks)
             if let normalized { snapshot.tracks = normalized }
             rebuildDerived(using: index)
-            if recoveredBackup {
-                let restored = persist(snapshot)
-                if restored, normalized != nil { catalogRevision &+= 1 }
+            // Only legacy libraries can supply a seed. Never follow the name again.
+            let seed = snapshot.didSeedFavoriteSongs ? nil : snapshot.playlists.first { Self.isFavoriteSongsName($0.name) }
+            if recoveredBackup || seed != nil {
+                var initial = snapshot
+                initial.didSeedFavoriteSongs = true
+                if let seed { addFavorites(seed.trackIDs, to: &initial) }
+                if persist(initial), normalized != nil { catalogRevision &+= 1 }
+            } else if !snapshot.didSeedFavoriteSongs {
+                // A new library will store the marker on its first write.
+                snapshot.didSeedFavoriteSongs = true
             }
             loadVersionPreferences()
             loadPlayback()
@@ -667,10 +685,56 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    func toggleFavorite(_ track: Track) {
+    func togglePin(_ track: Track) {
         var s = snapshot
         guard let id = visibleTrackID(for: track.id), let i = versionIndex.position(for: id) else { return }
-        s.tracks[i].favorite.toggle(); persist(s)
+        s.tracks[i].isPinned.toggle(); persist(s)
+    }
+
+    // Adapted from NeoMusic v0.3.4, SongLibrary.orderedFavorites (GPL-3.0).
+    private static func orderedFavorites(_ songs: [Track]) -> [Track] {
+        songs.enumerated().filter { $0.element.isFavorite }.sorted { lhs, rhs in
+            switch (lhs.element.favoriteAddedAt, rhs.element.favoriteAddedAt) {
+            case let (a?, b?) where a != b: return a > b
+            case (_?, nil): return true
+            case (nil, _?): return false
+            default: return lhs.offset < rhs.offset
+            }
+        }.map(\.element)
+    }
+
+    static func isFavoriteSongsName(_ name: String) -> Bool {
+        let key = name.filter { !$0.isWhitespace }.lowercased()
+        return key == "favoritesongs" || key == "喜爱歌曲"
+    }
+
+    /// A batch keeps its visible order, ahead of older favorites. Duplicate
+    /// entries and alternate qualities never move an already-favorited song.
+    @discardableResult
+    private func addFavorites(_ ids: [UUID], to candidate: inout LibrarySnapshot) -> Bool {
+        let newest = favoriteSongIDs.first.flatMap { trackByID[$0]?.favoriteAddedAt } ?? .distantPast
+        let indices = visibleTrackIDs(from: ids).compactMap { versionIndex.position(for: $0) }
+            .filter { !candidate.tracks[$0].isFavorite }
+        guard !indices.isEmpty else { return false }
+        let first = max(Date(), newest.addingTimeInterval(Double(indices.count) * 0.001))
+        for (offset, index) in indices.enumerated() {
+            candidate.tracks[index].favoriteAddedAt = first.addingTimeInterval(-Double(offset) * 0.001)
+        }
+        return true
+    }
+
+    func toggleFavorite(_ track: Track) {
+        guard let current = visibleTrack(for: track.id) else { return }
+        setFavorite(current, !current.isFavorite)
+    }
+
+    func setFavorite(_ track: Track, _ value: Bool) {
+        guard let id = visibleTrackID(for: track.id), let index = versionIndex.position(for: id),
+              snapshot.tracks[index].isFavorite != value else { return }
+        var updated = snapshot
+        if value { addFavorites([id], to: &updated) }
+        else { updated.tracks[index].favoriteAddedAt = nil }
+        persist(updated)
     }
 
     @discardableResult
@@ -687,6 +751,10 @@ final class LibraryStore: ObservableObject {
 
     func add(_ tracks: [Track], to playlist: Playlist) {
         var s = snapshot
+        if playlist.isFavoriteSongs {
+            if addFavorites(tracks.map(\.id), to: &s) { persist(s) }
+            return
+        }
         guard let i = s.playlists.firstIndex(where: { $0.id == playlist.id }) else { return }
         var ids = s.playlists[i].trackIDs
         var existing = Set(ids.lazy.map { self.visibleTrackID(for: $0) ?? $0 })
@@ -701,12 +769,14 @@ final class LibraryStore: ObservableObject {
         persist(s)
     }
     func removePlaylist(_ playlist: Playlist) {
+        guard !playlist.isFavoriteSongs else { return }
         var s = snapshot
         let cover = s.playlists.first { $0.id == playlist.id }?.customArtworkFilename
         s.playlists.removeAll { $0.id == playlist.id }
         if persist(s), let cover { try? FileManager.default.removeItem(at: root.appendingPathComponent(cover)) }
     }
     func removeFromPlaylist(_ track: Track, playlist: Playlist) {
+        if playlist.isFavoriteSongs { setFavorite(track, false); return }
         var s = snapshot
         guard let i = s.playlists.firstIndex(where: { $0.id == playlist.id }) else { return }
         let removedID = visibleTrackID(for: track.id) ?? track.id
@@ -827,6 +897,7 @@ final class LibraryStore: ObservableObject {
     /// A row needs a count, at most four mosaic tiles and one menu preview.
     /// Resolve the full track list only when a playlist action is invoked.
     func playlistPreview(for playlist: Playlist) -> (count: Int, tiles: [Track], cover: Track?) {
+        if playlist.isFavoriteSongs { return (favoriteSongIDs.count, [], nil) }
         var count = 0
         var tiles: [Track] = []
         var cover = playlist.coverTrackID.flatMap { visibleTrack(for: $0) }
@@ -840,6 +911,7 @@ final class LibraryStore: ObservableObject {
     }
 
     func coverTrack(for playlist: Playlist, members: [Track]) -> Track? {
+        if playlist.isFavoriteSongs { return nil }
         if let id = playlist.coverTrackID, let track = visibleTrack(for: id) { return track }
         return members.first { $0.artworkFilename != nil } ?? members.first
     }
@@ -863,7 +935,7 @@ final class LibraryStore: ObservableObject {
             update(&artistTracks[AudioTags.normalized(name), default: []])
         }
         if let position = versionIndex.visiblePosition(for: id) { filteredTracks?[position] = played }
-        if played.favorite { update(&favoriteTracks) }
+        if played.isPinned { update(&pinnedTracks) }
         recentlyPlayed.removeAll { $0.id == id }
         let insertion = recentlyPlayed.firstIndex { ($0.lastPlayed ?? .distantPast) <= now } ?? recentlyPlayed.count
         recentlyPlayed.insert(played, at: insertion)
@@ -1033,7 +1105,8 @@ final class LibraryStore: ObservableObject {
                 try Task.checkCancellation()
                 var s = snapshot
                 guard let i = s.tracks.firstIndex(where: { $0.id == old.id }) else { continue }
-                track.favorite = s.tracks[i].favorite
+                track.isPinned = s.tracks[i].isPinned
+                track.favoriteAddedAt = s.tracks[i].favoriteAddedAt
                 track.playCount = s.tracks[i].playCount
                 track.lastPlayed = s.tracks[i].lastPlayed
                 s.tracks[i] = track
@@ -1072,7 +1145,8 @@ final class LibraryStore: ObservableObject {
             // Keep favorites/playlist membership edited while the worker was running.
             for var track in accepted {
                 if let i = s.tracks.firstIndex(where: { $0.id == track.id }) {
-                    track.favorite = s.tracks[i].favorite
+                    track.isPinned = s.tracks[i].isPinned
+                    track.favoriteAddedAt = s.tracks[i].favoriteAddedAt
                     track.playCount = s.tracks[i].playCount
                     track.lastPlayed = s.tracks[i].lastPlayed
                     s.tracks[i] = track

@@ -149,7 +149,8 @@ final class FLACPictureTests: XCTestCase {
         let originalHash = legacy.contentHash
         legacy.album = "未知专辑"
         legacy.catalogVersion = 3
-        legacy.favorite = true
+        legacy.isPinned = true
+        legacy.favoriteAddedAt = Date(timeIntervalSince1970: 54321)
         // File size, modification date and hash are unchanged; version alone
         // must force read(), instead of preserving the stale unknown album.
         let migrated = try await scanner.scan(url: source, folder: folder, existing: [legacy]) { _, _, _ in }
@@ -159,7 +160,8 @@ final class FLACPictureTests: XCTestCase {
         XCTAssertEqual(updated.contentHash, originalHash)
         XCTAssertEqual(updated.modifiedAt, legacy.modifiedAt)
         XCTAssertEqual(updated.fileSize, legacy.fileSize)
-        XCTAssertTrue(updated.favorite)
+        XCTAssertTrue(updated.isPinned)
+        XCTAssertEqual(updated.favoriteAddedAt, legacy.favoriteAddedAt)
         XCTAssertEqual(updated.catalogVersion, AudioTags.catalogVersion)
         XCTAssertGreaterThan(AudioTags.catalogVersion, 3)
         let second = try await scanner.scan(url: source, folder: folder, existing: migrated.tracks) { _, _, _ in }
@@ -347,7 +349,8 @@ final class FLACPictureTests: XCTestCase {
             snapshot.tracks[i].album = "未知专辑"
             snapshot.tracks[i].genre = nil; snapshot.tracks[i].year = nil
             snapshot.tracks[i].trackNumber = nil; snapshot.tracks[i].discNumber = nil
-            snapshot.tracks[i].favorite = true; snapshot.tracks[i].playCount = 7
+            snapshot.tracks[i].isPinned = true; snapshot.tracks[i].playCount = 7
+            snapshot.tracks[i].favoriteAddedAt = played
             snapshot.tracks[i].lastPlayed = played; snapshot.tracks[i].addedAt = added
         }
         let lastScans = Dictionary(uniqueKeysWithValues: snapshot.folders.map { ($0.id, $0.lastScan) })
@@ -367,7 +370,8 @@ final class FLACPictureTests: XCTestCase {
             XCTAssertEqual(track.year, 2026)
             XCTAssertEqual(track.trackNumber, 3)
             XCTAssertEqual(track.discNumber, 2)
-            XCTAssertTrue(track.favorite)
+            XCTAssertTrue(track.isPinned)
+            XCTAssertEqual(track.favoriteAddedAt, played)
             XCTAssertEqual(track.playCount, 7)
             XCTAssertEqual(track.lastPlayed, played)
             XCTAssertEqual(track.addedAt, added)

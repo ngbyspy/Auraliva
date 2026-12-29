@@ -253,7 +253,8 @@ final class MusicBrainzTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         var track = localTrack()
         track.album = "未知专辑"; track.albumArtist = "  "
-        track.favorite = true; track.playCount = 7; track.lastPlayed = Date(timeIntervalSince1970: 1234)
+        track.favoriteAddedAt = Date(timeIntervalSince1970: 123)
+        track.isPinned = true; track.playCount = 7; track.lastPlayed = Date(timeIntervalSince1970: 1234)
         track.artworkFilename = "existing.artwork"
         let library = try makeLibrary(track: track, root: root)
         library.remember(id: track.id, position: 42)
@@ -286,7 +287,8 @@ final class MusicBrainzTests: XCTestCase {
         XCTAssertEqual(updated.albumArtist, "Ada")
         XCTAssertEqual(updated.year, 2021)
         XCTAssertEqual(updated.genre, "Rock")
-        XCTAssertEqual(updated.favorite, track.favorite)
+        XCTAssertEqual(updated.isPinned, track.isPinned)
+        XCTAssertEqual(updated.favoriteAddedAt, track.favoriteAddedAt)
         XCTAssertEqual(updated.playCount, track.playCount)
         XCTAssertEqual(updated.lastPlayed, track.lastPlayed)
         XCTAssertEqual(library.playback, playback)
@@ -430,12 +432,12 @@ final class MusicBrainzTests: XCTestCase {
         XCTAssertLessThanOrEqual(image.size.width, 700)
         XCTAssertLessThanOrEqual(image.size.height, 700)
         XCTAssertNotNil(ArtworkCache.shared.image(at: root.appendingPathComponent(name)))
-        library.toggleFavorite(library.tracks[0])
+        library.togglePin(library.tracks[0])
         do {
             _ = try await library.applyMusicBrainz(candidate, reviewed: track, client: client)
             XCTFail("A stale review must fail")
         } catch { XCTAssertTrue(error is MusicBrainzApplyError) }
-        XCTAssertTrue(library.tracks[0].favorite)
+        XCTAssertTrue(library.tracks[0].isPinned)
     }
 
     // MARK: Background album and cover lookup
@@ -548,7 +550,7 @@ final class MusicBrainzTests: XCTestCase {
     func testLookupNamesUntaggedSongAndFallsBackToReleaseGroupCover() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        var track = localTrack(); track.album = "未知专辑"; track.favorite = true
+        var track = localTrack(); track.album = "未知专辑"; track.isPinned = true
         let library = try makeLibrary(tracks: [track], root: root)
         let png = coverPNG()
         let search = search([release(releaseID, "Record", date: "2005-06-07", group: Self.groupID)])
@@ -563,7 +565,7 @@ final class MusicBrainzTests: XCTestCase {
         XCTAssertEqual(found.album, "Record")
         XCTAssertEqual(found.year, 2005)
         XCTAssertEqual(found.title, "Song")
-        XCTAssertTrue(found.favorite)
+        XCTAssertTrue(found.isPinned)
         XCTAssertEqual(found.albumLookedUp, true)
         let name = try XCTUnwrap(found.artworkFilename)
         XCTAssertNotNil(UIImage(contentsOfFile: root.appendingPathComponent(name).path))

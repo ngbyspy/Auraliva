@@ -139,7 +139,9 @@ struct CollectionPage: View {
                 )
                 .equatable()
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                    if let playlist {
+                    if playlist?.isFavoriteSongs == true {
+                        Button("取消收藏", role: .destructive) { library.setFavorite(track, false) }
+                    } else if let playlist {
                         Button("从歌单中移除", role: .destructive) { library.removeFromPlaylist(track, playlist: playlist) }
                     } else {
                         Button("从资料库中删除", role: .destructive) { onDelete([track]) }
@@ -147,16 +149,16 @@ struct CollectionPage: View {
                     Button("添加到歌单") { onAddToPlaylist([track]) }.tint(MusicTheme.accent)
                 }
                 .swipeActions(edge: .leading, allowsFullSwipe: false) {
-                    SongContextRow.starSwipeButton
+                    SongContextRow.starSwipeButton(track) { library.toggleFavorite(track) }
                 }
                 // List traits must be on the row boundary, outside EquatableView
                 // and swipe actions. Inner insets leave the system's vertical padding.
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
-                .moveDisabled(isFiltering)
+                .moveDisabled(isFiltering || playlist?.isFavoriteSongs == true)
             }
             .onMove { offsets, destination in
-                guard let playlist, !isFiltering else { return }
+                guard let playlist, !playlist.isFavoriteSongs, !isFiltering else { return }
                 library.moveTracks(in: playlist, displayed: sorted.map(\.id), from: offsets, to: destination)
             }
             if kind == .playlist && !visibleTracks.isEmpty {
@@ -183,10 +185,13 @@ struct CollectionPage: View {
         .listStyle(.plain)
         .scrollContentBackground(usesArtworkBackground ? .hidden : .visible)
         .accessibilityIdentifier(kind == .playlist ? "playlist-detail" : kind == .songs ? "songs-list" : "collection-list")
-        .modifier(PlaylistEditing(enabled: kind == .playlist, editing: editing))
+        .modifier(PlaylistEditing(enabled: editablePlaylist != nil, editing: editing))
     }
 
+    private var editablePlaylist: Playlist? { playlist?.isFavoriteSongs == true ? nil : playlist }
+
     private var emptyDescription: String {
+        if playlist?.isFavoriteSongs == true { return appText("点按星标即可收藏歌曲。") }
         if kind == .playlist { return appText("使用右上角菜单中的「添加歌曲」。") }
         if kind == .search { return appText("换一个关键词，或先把音乐加入资料库。") }
         return appText("从资料库添加音乐。")
@@ -222,7 +227,7 @@ struct CollectionPage: View {
                 Text(playlist.name)
                     .font(.title2.bold())
                     .multilineTextAlignment(.center)
-                Text(appText("本地歌单 · %@ 首歌曲", "\(sorted.count)"))
+                Text(playlist.isFavoriteSongs ? songCount(sorted.count) : appText("本地歌单 · %@ 首歌曲", "\(sorted.count)"))
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.secondary)
                     .padding(.top, 4)
@@ -383,13 +388,18 @@ struct CollectionPage: View {
 
     private var moreGroups: [MenuGroup] {
         if let playlist {
+            let add = MenuAction(id: "add", title: appText("添加歌曲"), symbol: "plus") { onAddSongs(playlist) }
+            let export = MenuAction(id: "export", title: appText("导出播放列表"), symbol: "square.and.arrow.up") { onExport(playlist, sorted) }
+            if playlist.isFavoriteSongs {
+                return [MenuGroup(id: "edit", entries: sorted.isEmpty ? [add] : [add, export])]
+            }
             return [
                 MenuGroup(id: "edit", entries: [
-                    MenuAction(id: "add", title: appText("添加歌曲"), symbol: "plus") { onAddSongs(playlist) },
+                    add,
                     MenuAction(id: "edit", title: appText("编辑"), symbol: "pencil") { query = ""; editing = true },
                     MenuAction(id: "rename", title: appText("重命名"), symbol: "pencil") { onRename(playlist) },
                     MenuAction(id: "cover", title: appText("修改封面"), symbol: "photo") { coverTarget = playlist },
-                    MenuAction(id: "export", title: appText("导出播放列表"), symbol: "square.and.arrow.up") { onExport(playlist, sorted) }
+                    export
                 ]),
                 MenuGroup(id: "delete", entries: [
                     MenuAction(id: "delete", title: appText("删除歌单"), symbol: "trash", role: .destructive) {
@@ -434,6 +444,7 @@ struct CollectionPage: View {
         SongHandlers(
             play: { player.load($0, context: visibleTracks) },
             favorite: { library.toggleFavorite($0) },
+            pin: { library.togglePin($0) },
             playlist: { onAddToPlaylist([$0]) },
             playNext: { player.enqueue([$0], next: true) },
             addToQueue: { player.enqueue([$0], next: false) },
@@ -441,8 +452,8 @@ struct CollectionPage: View {
             artist: { onOpen(.artist($0.primaryArtist)) },
             lyrics: onLyrics,
             delete: { onDelete([$0]) },
-            removeFromPlaylist: playlist.map { list in { track in library.removeFromPlaylist(track, playlist: list) } },
-            setCover: playlist.map { list in { track in library.setCover(track, for: list) } },
+            removeFromPlaylist: editablePlaylist.map { list in { track in library.removeFromPlaylist(track, playlist: list) } },
+            setCover: editablePlaylist.map { list in { track in library.setCover(track, for: list) } },
             identify: { matchingTrack = $0 },
             updateCover: { library.startCoverUpdate([$0]) }
         )

@@ -524,14 +524,14 @@ struct NowPlayingView: View {
                 .transition(.opacity)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if let current {
-                    Button {} label: {
-                        Image(systemName: "star")
+                    Button { library.toggleFavorite(current) } label: {
+                        Image(systemName: current.isFavorite ? "star.fill" : "star")
                             .font(.system(size: 23, weight: .regular))
                             .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(appText("设为收藏"))
+                    .accessibilityLabel(current.isFavorite ? appText("取消收藏") : appText("设为收藏"))
                     Menu {
                         Button("添加到歌单", systemImage: "text.badge.plus") { playlistTarget = current }
                         Button("前往专辑", systemImage: "music.note") {
@@ -831,6 +831,7 @@ struct NowPlayingView: View {
         SongHandlers(
             play: { player.load($0) },
             favorite: { library.toggleFavorite($0) },
+            pin: { library.togglePin($0) },
             playlist: { playlistTarget = $0 },
             playNext: { player.enqueue([$0], next: true) },
             addToQueue: { player.enqueue([$0], next: false) },

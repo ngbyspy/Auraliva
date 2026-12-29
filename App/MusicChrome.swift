@@ -1,4 +1,5 @@
 import SwiftUI
+import FrontAMCore
 
 /// Explicit color also keeps native glass tabs consistent when presented in dark mode.
 enum MusicTheme {
@@ -29,17 +30,17 @@ enum CollectionTransport: String, CaseIterable, Hashable {
 }
 
 struct SongMenuModel: Equatable {
-    var favorite: Bool
+    var isPinned: Bool
     var hasLyrics: Bool
     var inPlaylist = false
 
-    var pinTitle: String { favorite ? appText("取消置顶") : appText("置顶") }
-    var pinSymbol: String { favorite ? "pin.slash" : "pin" }
+    var pinTitle: String { isPinned ? appText("取消置顶") : appText("置顶") }
+    var pinSymbol: String { isPinned ? "pin.slash" : "pin" }
     var includesLyrics: Bool { hasLyrics }
     var includesPlaylistExtras: Bool { inPlaylist }
 
     static var baseTitles: [String] { [
-        appText("置顶"), appText("添加到歌单"), appText("下一首播放"), appText("稍后播放"),
+        appText("设为收藏"), appText("置顶"), appText("添加到歌单"), appText("下一首播放"), appText("稍后播放"),
         appText("前往专辑"), appText("前往艺术家"), appText("查看完整歌词"), appText("从资料库中删除")
     ] }
 }
@@ -60,7 +61,7 @@ struct MenuGroup: Identifiable {
 extension SongHandlers {
     static var ignore: SongHandlers {
         SongHandlers(
-            play: { _ in }, favorite: { _ in }, playlist: { _ in }, playNext: { _ in }, addToQueue: { _ in },
+            play: { _ in }, favorite: { _ in }, pin: { _ in }, playlist: { _ in }, playNext: { _ in }, addToQueue: { _ in },
             album: { _ in }, artist: { _ in }, lyrics: { _ in }, delete: { _ in }
         )
     }
@@ -69,7 +70,7 @@ extension SongHandlers {
 enum SongMenuCatalog {
     static func groups(for track: Track, handlers: SongHandlers) -> [MenuGroup] {
         let model = SongMenuModel(
-            favorite: track.favorite,
+            isPinned: track.isPinned,
             hasLyrics: track.hasLyrics,
             inPlaylist: handlers.removeFromPlaylist != nil || handlers.setCover != nil
         )
@@ -88,8 +89,10 @@ enum SongMenuCatalog {
             navigation.append(MenuAction(id: "lyrics", title: appText("查看完整歌词"), symbol: "quote.bubble") { handlers.lyrics(track) })
         }
         var groups = [
-            MenuGroup(id: "favorite", entries: [
-                MenuAction(id: "favorite", title: model.pinTitle, symbol: model.pinSymbol) { handlers.favorite(track) }
+            MenuGroup(id: "songActions", entries: [
+                MenuAction(id: "favorite", title: track.isFavorite ? appText("取消收藏") : appText("设为收藏"),
+                           symbol: track.isFavorite ? "star.slash.fill" : "star.fill") { handlers.favorite(track) },
+                MenuAction(id: "pin", title: model.pinTitle, symbol: model.pinSymbol) { handlers.pin(track) }
             ]),
             MenuGroup(id: "playlist", entries: [
                 MenuAction(id: "add-playlist", title: appText("添加到歌单"), symbol: "text.badge.plus") { handlers.playlist(track) }
@@ -117,12 +120,18 @@ enum SongMenuCatalog {
     }
 }
 
-struct SectionsMenu<Trigger: View>: View {
-    var sections: [MenuGroup]
-    @ViewBuilder var label: () -> Trigger
+private struct GroupedMenuContents: View {
+    let sections: [MenuGroup]
 
     var body: some View {
-        Menu {
+        if sections.first?.id == "songActions" {
+            LibraryMenuContents(sections: sections.map { group in
+                group.entries.map { item in
+                    LibraryMenuItem(identity: item.id, title: item.title, systemImage: item.symbol,
+                                    isDestructive: item.role == .destructive, perform: item.action)
+                }
+            })
+        } else {
             ForEach(sections) { group in
                 Section {
                     ForEach(group.entries) { entry in
@@ -132,9 +141,16 @@ struct SectionsMenu<Trigger: View>: View {
                     }
                 }
             }
-        } label: {
-            label()
         }
+    }
+}
+
+struct SectionsMenu<Trigger: View>: View {
+    var sections: [MenuGroup]
+    @ViewBuilder var label: () -> Trigger
+
+    var body: some View {
+        Menu { GroupedMenuContents(sections: sections) } label: { label() }
     }
 }
 
@@ -143,19 +159,7 @@ struct ActionsContext<Preview: View>: ViewModifier {
     var preview: Preview
 
     func body(content: Content) -> some View {
-        content.contextMenu {
-            ForEach(sections) { group in
-                Section {
-                    ForEach(group.entries) { entry in
-                        Button(role: entry.role, action: entry.action) {
-                            Label(entry.title, systemImage: entry.symbol)
-                        }
-                    }
-                }
-            }
-        } preview: {
-            preview
-        }
+        content.contextMenu { GroupedMenuContents(sections: sections) } preview: { preview }
     }
 }
 
@@ -177,6 +181,7 @@ struct ImportCommands {
 struct SongHandlers {
     var play: (Track) -> Void
     var favorite: (Track) -> Void
+    var pin: (Track) -> Void
     var playlist: (Track) -> Void
     var playNext: (Track) -> Void
     var addToQueue: (Track) -> Void
@@ -371,11 +376,15 @@ struct SongRow: View, Equatable {
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+        .overlay(alignment: .leading) {
+            FavoriteMark(isFavorite: track.isFavorite, color: emphasis)
+        }
         .opacity(track.available ? 1 : 0.5)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(current ? appText("%@，%@，正在播放", track.title, displayedArtist(track.artist))
                             : appText("%@，%@", track.title, displayedArtist(track.artist)))
-        .accessibilityValue(track.hasLyrics ? appText("有歌词") : "")
+        .accessibilityValue([track.isFavorite ? appText("已收藏") : nil, track.hasLyrics ? appText("有歌词") : nil]
+            .compactMap { $0 }.joined(separator: ", "))
     }
 
     static func separatorInset(showsIndex: Bool) -> CGFloat {
@@ -421,10 +430,10 @@ struct SongContextRow: View, Equatable {
     var contextID = 0
     var handlers: SongHandlers
 
-    // Keep the swipe action available, independent of the song menu's favorite action.
-    static var starSwipeButton: some View {
-        Button {} label: {
-            Label(appText("设为收藏"), systemImage: "star")
+    static func starSwipeButton(_ track: Track, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(track.isFavorite ? appText("取消收藏") : appText("设为收藏"),
+                  systemImage: track.isFavorite ? "star.slash" : "star")
                 .symbolVariant(.none)
         }
         .tint(MusicTheme.accent)
@@ -462,7 +471,8 @@ struct SongContextRow: View, Equatable {
         .alignmentGuide(.listRowSeparatorLeading) { dimensions in
             dimensions[.leading] + RowMetrics.leadingInset + SongRow.separatorInset(showsIndex: indexLabel != nil)
         }
-        .sensoryFeedback(.selection, trigger: track.favorite)
+        .sensoryFeedback(.selection, trigger: track.isPinned)
+        .sensoryFeedback(.selection, trigger: track.isFavorite)
     }
 
     private var sections: [MenuGroup] { SongMenuCatalog.groups(for: track, handlers: handlers) }
@@ -473,10 +483,15 @@ struct MediaPreview: View {
     var subtitle: String
     var artwork: Track?
     var root: URL
+    var isFavoriteSongs = false
 
     var body: some View {
         HStack(spacing: 12) {
-            ArtworkView(track: artwork, root: root, size: 72)
+            if isFavoriteSongs {
+                FrontAMCore.ArtworkView(artwork: .favorites).frame(width: 72, height: 72)
+            } else {
+                ArtworkView(track: artwork, root: root, size: 72)
+            }
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.headline).foregroundStyle(.primary).lineLimit(2)
                 HStack(spacing: 2) {

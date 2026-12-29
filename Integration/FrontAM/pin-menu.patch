@@ -1,35 +1,37 @@
 --- a/Sources/FrontAMPlayer/Shared/PlayerActions.swift
 +++ b/Sources/FrontAMPlayer/Shared/PlayerActions.swift
-@@ -226 +226 @@
--        primary.append(.init(id: "favorite", title: liked ? playerText("取消喜欢") : playerText("喜欢"), systemImage: "star.fill") { actions.toggleFavorite(track) })
-+        primary.append(.init(id: "favorite", title: liked ? playerText("取消置顶") : playerText("置顶"), systemImage: liked ? "pin.slash" : "pin") { actions.toggleFavorite(track) })
-@@ -273,6 +273,6 @@
-         } else {
-             Button { actions.toggleFavorite(track) } label: {
--                Label(liked ? playerText("取消喜欢") : playerText("喜欢"), systemImage: "star.fill")
-+                Label(liked ? playerText("取消置顶") : playerText("置顶"), systemImage: liked ? "pin.slash" : "pin")
-             }
--            .accessibilityLabel(liked ? playerText("取消喜欢") : playerText("喜欢"))
-+            .accessibilityLabel(liked ? playerText("取消置顶") : playerText("置顶"))
+@@ -105,2 +105,4 @@
+     private let favoriteAction: (String) -> Void
++    fileprivate let isPinned: (String) -> Bool
++    fileprivate let togglePin: (String) -> Void
+     private let favoriteCompletesSynchronously: ((String) -> Bool)?
+@@ -118,2 +120,3 @@
+     public init(isFavorite: @escaping (String) -> Bool, toggleFavorite: @escaping (String) -> Void,
++         isPinned: @escaping (String) -> Bool, togglePin: @escaping (String) -> Void,
+          addToPlaylist: @escaping (String) -> Void, openAlbum: @escaping (String) -> Void,
+@@ -132,2 +135,4 @@
+         favoriteLookup = isFavorite; favoriteAction = toggleFavorite; favoriteCompletesSynchronously = completesFavoriteSynchronously
++        self.isPinned = isPinned
++        self.togglePin = togglePin
+         playlistAction = addToPlaylist; albumAction = openAlbum; artistAction = openArtist
+@@ -246,3 +251,3 @@
+     private var configuration: SongMenuConfiguration {
+-        let liked = actions.isFavorite(track)
++        let pinned = actions.isPinned(track.id)
+         var primary: [SongRowAction] = []
+@@ -252,3 +257,3 @@
          }
---- a/Sources/FrontAMCore/LibraryToast.swift
-+++ b/Sources/FrontAMCore/LibraryToast.swift
-@@ -15,4 +15,2 @@
--        case .favorited: coreText("已喜爱")
--        case .unfavorited: coreText("已取消喜爱")
--        case .pinned: coreText("已置顶")
--        case .unpinned: coreText("已取消置顶")
-+        case .favorited, .pinned: coreText("已置顶")
-+        case .unfavorited, .unpinned: coreText("已取消置顶")
-@@ -30,4 +28,2 @@
--        case .favorited: "star.fill"
--        case .unfavorited: "star"
--        case .pinned: "pin.fill"
--        case .unpinned: "pin.slash"
-+        case .favorited, .pinned: "pin.fill"
-+        case .unfavorited, .unpinned: "pin.slash"
---- a/Sources/FrontAMCore/ArtworkView.swift
-+++ b/Sources/FrontAMCore/ArtworkView.swift
-@@ -126 +126 @@
--                        Image(systemName: "star.fill")
-+                        Image(systemName: "pin.fill")
+-        primary.append(.init(id: "favorite", title: liked ? playerText("取消喜欢") : playerText("喜欢"), systemImage: "star.fill") { actions.toggleFavorite(track) })
++        primary.append(.init(id: "pin", title: pinned ? playerText("取消置顶") : playerText("置顶"), systemImage: pinned ? "pin.slash" : "pin") { actions.togglePin(track.id) })
+         primary.append(.init(id: "playlist", title: playerText("加入"), systemImage: "text.badge.plus") { actions.addToPlaylist(track) })
+--- a/Sources/FrontAMPlayer/NowPlaying/NowPlayingQueuePage.swift
++++ b/Sources/FrontAMPlayer/NowPlaying/NowPlayingQueuePage.swift
+@@ -259,2 +259,3 @@
+ struct NowPlayingQueueRow: View {
++    @Environment(PlayerActions.self) private var actions
+     @Environment(NowPlayingGeometry.self) private var geometry: NowPlayingGeometry?
+@@ -313,1 +314,4 @@
+             .frame(width: 48, height: 48)
++            .overlay(alignment: .leading) {
++                if !isPreview { FavoriteMark(isFavorite: actions.isFavorite(song), color: .white) }
++            }

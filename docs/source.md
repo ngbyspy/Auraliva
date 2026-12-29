@@ -11,10 +11,11 @@
 
 [LosslessPlayer](https://github.com/iskerwin/LosslessPlayer/tree/1311b68054bb8cbc7401b87cabce7fb8113bcb39) 的原始版权声明和 MIT 正文保留在 [LICENSE](../LICENSE)。Auraliva 自有代码同样按 MIT 提供。版本和改动日期见 [CHANGELOG](../CHANGELOG.md)、[播放器修改记录](../Integration/FrontAM/README.md)及对应的提交历史。
 
-包含播放器的组合应用按 [GPLv3](licenses/GPL-3.0.txt) 分发，其中 MelismaKit（MelismaControls、MelismaFormats、MelismaModel）继续适用 [AGPLv3](licenses/AGPL-3.0.txt)（仅第 3 版）。两份许可的第 13 条允许这种组合。各 MIT 组件保留原有授权。早期记录中的“仅供个人使用”描述当时的构建用途，不增加许可限制。正式版和 Dev 版从 0.5.1 起均包含下列组件，即使在设置中关闭新版播放器也一样。
+包含播放器的组合应用按 [GPLv3](licenses/GPL-3.0.txt) 分发，其中 MelismaKit（MelismaControls、MelismaFormats、MelismaModel）继续适用 [AGPLv3](licenses/AGPL-3.0.txt)（仅第 3 版）。两份许可的第 13 条允许这种组合。各 MIT 组件保留原有授权。早期记录中的“仅供个人使用”描述当时的构建用途，不增加许可限制。正式版和 Dev 版从 0.5.1 起均包含播放器组件，即使在设置中关闭新版播放器也一样。
 
 | 组件及固定源码 | 许可与修改说明 |
 | --- | --- |
+| [NeoMusic v0.3.4 收藏排序](https://github.com/Fab1e2000/NeoMusic/blob/de40176c2b53466acec3772e63466e21ce662c11/NeoMusic/Core/Library/LocalLibrary.swift#L477-L487) | NeoMusic 贡献者，[GPLv3](licenses/GPL-3.0.txt)。2026-12-30，0.5.4 将 SongLibrary.orderedFavorites 的曲目类型适配为 Auraliva Track。收藏时间保存在本地资料库，首次复制同名歌单由 Auraliva 处理。 |
 | [FrontAM 0.4.10](https://github.com/Fab1e2000/FrontAM/tree/967500f61747bb9fd3527be5b793ec68f91830a2) | 原创部分按 [MIT](licenses/FrontAM-MIT.txt) 授权。源自 MeloX 的播放器代码保留 GPLv3，见[上游声明](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/THIRD_PARTY_NOTICES.md)和[来源清单](https://github.com/Fab1e2000/FrontAM/blob/967500f61747bb9fd3527be5b793ec68f91830a2/Sources/FrontAMPlayer/Resources/PlayerSourceManifest.json)。 |
 | [Apple Music Lossless 图形](https://support.apple.com/en-tm/guide/iphone/iph14e213417/ios) | Auraliva 的无损音质大图使用 Apple 的官方 Lossless 图形作为模板图片；播放页音质标签的小图标使用 CoreGlyphsPrivate 的私有 SF Symbol `apple.music.lossless`。版权归 Apple Inc. 所有，不适用 MIT；该图形不是公开 SF Symbol。 |
 | [Dolby 双 D 图形](https://support.apple.com/en-asia/guide/iphone/iphac459a29e/18.0) | Auraliva 的杜比音质标记使用官方 Dolby 双 D 图形作为模板图片。版权归 Dolby Laboratories 所有，不适用 MIT；该图形不是 SF Symbol。 |

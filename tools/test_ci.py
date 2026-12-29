@@ -173,7 +173,7 @@ class ProjectTests(unittest.TestCase):
         spec = (ROOT / 'project.frontam.yml').read_text(encoding='utf8')
         manifest = (ci.frontam.CONFIG / 'Package.swift').read_text(encoding='utf8')
         self.assertIn('$(inherited) -ObjC', spec)
-        for product in ('FrontAMPlayer', 'FrontAMPopup', 'FrontAMNavigation'):
+        for product in ('FrontAMCore', 'FrontAMPlayer', 'FrontAMPopup', 'FrontAMNavigation'):
             self.assertIn('product: ' + product, spec)
             self.assertIn(f'.library(name: "{product}"', manifest)
         for target in ('LNPopupController-ObjC', 'LNPopupController-SwiftPrivate', 'LNPopupController', 'LNPopupUI'):
@@ -198,18 +198,43 @@ class ProjectTests(unittest.TestCase):
             source = (ROOT / f'App/{path}.swift').read_text(encoding='utf8')
             self.assertNotRegex(source, 'PlayerMorph|FrontArtworkTarget|artworkInFlight|MiniCoverLayout')
 
-    def test_frontam_detaches_only_the_standalone_player_star(self):
-        name = 'player-star.patch'
-        self.assertEqual(ci.frontam.PATCHES.get(name), {'Sources/FrontAMPlayer/Shared/PlayerActions.swift'})
-        diff = (ci.frontam.CONFIG / name).read_text(encoding='utf8')
-        self.assertIn('if playerStyle {', diff)
-        self.assertIn('-            Button { actions.toggleFavorite(track) }', diff)
-        self.assertIn('-            ).preparingFeedback(actions.prepareFavoriteFeedback))', diff)
-        self.assertIn('+                Image(systemName: "star")', diff)
-        self.assertIn('+            Button {} label:', diff)
-        self.assertNotIn('.disabled(', diff)
-        self.assertNotIn('primary.append', diff)
-        self.assertNotRegex(diff, r'(?m)^\+.*(liked|actions\.)')
+    def test_frontam_keeps_player_star_and_exposes_independent_pin_actions(self):
+        self.assertNotIn('player-star.patch', ci.frontam.PATCHES)
+        self.assertEqual(ci.frontam.PATCHES['pin-menu.patch'], {
+            'Sources/FrontAMPlayer/Shared/PlayerActions.swift',
+            'Sources/FrontAMPlayer/NowPlaying/NowPlayingQueuePage.swift',
+        })
+        diff = (ci.frontam.CONFIG / 'pin-menu.patch').read_text(encoding='utf8')
+        self.assertIn('actions.isPinned(track.id)', diff)
+        self.assertIn('actions.togglePin(track.id)', diff)
+        self.assertIn('FavoriteMark(isFavorite: actions.isFavorite(song)', diff)
+        for name in ci.frontam.PATCHES:
+            patch_text = (ci.frontam.CONFIG / name).read_text(encoding='utf8')
+            self.assertNotIn('-            Button { actions.toggleFavorite(track) }', patch_text)
+            self.assertNotIn('-            ).preparingFeedback(actions.prepareFavoriteFeedback))', patch_text)
+        bridge = (ROOT / 'App/FrontPlayback.swift').read_text(encoding='utf8')
+        self.assertIn('favorites = Set(library.favoriteSongIDs)', bridge)
+        self.assertIn('source.favorites.contains(uuid)', bridge)
+        self.assertIn('source.pins.contains(uuid)', bridge)
+        self.assertIn('library.toggleFavorite(item)', bridge)
+        self.assertIn('library.togglePin(item)', bridge)
+
+    def test_frontam_song_controls_stage_only_the_original_mark_and_menu(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / 'Sources/FrontAMPages/Library'
+            target = root / 'Sources/FrontAMCore'
+            source.mkdir(parents=True)
+            target.mkdir(parents=True)
+            mark = 'public struct FavoriteMark: View { Image(systemName: "star.fill") }\n'
+            items = 'public struct LibraryMenuItem: Identifiable {}\npublic typealias LibraryMenuSections = [[LibraryMenuItem]]\n'
+            menu = 'public struct LibraryMenuContents: View { ControlGroup { } }\n'
+            (source / 'LibraryComponents.swift').write_text('skip\n' + mark + 'public struct TitleSection<T>', encoding='utf8')
+            (source / 'CollectionMenu.swift').write_text(
+                items + 'public func libraryQueueMenuItems(skip)\n' + menu + 'private func favoriteItem(skip)', encoding='utf8')
+            ci.frontam.stage_song_controls(root, root)
+            self.assertEqual((target / 'LibrarySongControls.swift').read_text(encoding='utf8'),
+                             'import SwiftUI\nimport UIKit\n\n' + mark + items + menu)
 
     def test_frontam_lossless_icon_patch(self):
         path = 'Sources/FrontAMPlayer/NowPlaying/NowPlayingAudioQuality.swift'

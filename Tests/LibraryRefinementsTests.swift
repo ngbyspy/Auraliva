@@ -151,6 +151,92 @@ final class LibraryIndexAndPersistenceTests: XCTestCase {
         try file.write(from: buffer)
     }
 
+    func testFavoriteSongsCopiesTheExistingPlaylistOnlyOnceAndKeepsPinsIndependent() throws {
+        let root = tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        func song(_ name: String) -> Track {
+            Track(id: UUID(), filename: "\(name).wav", title: name, artist: "A", album: "B",
+                  duration: 5, sampleRate: 44100, bitDepth: 16)
+        }
+        var a = song("A")
+        a.isPinned = true
+        let b = song("B"), c = song("C")
+        let original = Playlist(name: "  Favorite SONGS  ", trackIDs: [c.id, b.id], coverTrackID: b.id,
+                                customArtworkFilename: "original.jpg")
+        let other = Playlist(name: "Other", trackIDs: [a.id])
+        var old = LibrarySnapshot()
+        old.tracks = [a, b, c]
+        old.playlists = [other, original]
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(old)) as? [String: Any])
+        json.removeValue(forKey: "didSeedFavoriteSongs")
+        try JSONSerialization.data(withJSONObject: json).write(to: root.appendingPathComponent("library.json"))
+
+        let library = LibraryStore(root: root)
+        let system = try XCTUnwrap(library.displayedPlaylists.first)
+        XCTAssertTrue(system.isFavoriteSongs)
+        XCTAssertNotEqual(system.id, original.id)
+        XCTAssertEqual(system.trackIDs, [c.id, b.id])
+        XCTAssertEqual(library.displayedPlaylists, [system, other, original])
+        XCTAssertEqual(library.searchResults(matching: "Favorite Songs").playlists, [system, original])
+        XCTAssertEqual(library.pinnedTracks.map(\.id), [a.id])
+        XCTAssertEqual(library.snapshot.playlists, old.playlists)
+        XCTAssertTrue(library.snapshot.didSeedFavoriteSongs)
+        XCTAssertEqual(LibraryStore(root: root).favoriteSongIDs, [c.id, b.id])
+
+        library.toggleFavorite(a)
+        library.toggleFavorite(b)
+        library.toggleFavorite(b)
+        XCTAssertEqual(library.favoriteSongIDs, [b.id, a.id, c.id])
+        library.togglePin(a)
+        XCTAssertTrue(library.pinnedTracks.isEmpty)
+        XCTAssertEqual(library.favoriteSongIDs, [b.id, a.id, c.id])
+        library.add([c, c, b], to: system)
+        library.rename(system, to: "Renamed")
+        library.moveTracks(in: system, displayed: library.favoriteSongIDs, from: IndexSet(integer: 0), to: 3)
+        library.setCover(a, for: system)
+        library.removePlaylist(system)
+        let restored = LibraryStore(root: root)
+        XCTAssertEqual(restored.playlist(id: system.id)?.trackIDs, [b.id, a.id, c.id])
+        XCTAssertNil(restored.favoriteSongsPlaylist.coverTrackID)
+        XCTAssertEqual(restored.favoriteSongsPlaylist.name, system.name)
+        XCTAssertEqual(restored.snapshot.playlists, old.playlists)
+        for track in [a, b, c] { restored.removeFromPlaylist(track, playlist: system) }
+        let cleared = LibraryStore(root: root)
+        XCTAssertEqual(cleared.favoriteSongIDs, [])
+        XCTAssertEqual(cleared.displayedPlaylists.first?.id, system.id)
+        XCTAssertEqual(cleared.snapshot.playlists, old.playlists)
+        cleared.add([b, a, b], to: system)
+        cleared.add(a, to: original)
+        cleared.removeFromPlaylist(b, playlist: original)
+        XCTAssertEqual(cleared.favoriteSongIDs, [b.id, a.id])
+        XCTAssertEqual(cleared.playlist(id: original.id)?.trackIDs, [c.id, a.id])
+    }
+
+    func testNewLibraryDoesNotFollowLaterNamesakes() async throws {
+        let base = tempRoot()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let library = LibraryStore(root: base.appendingPathComponent("Index"))
+        XCTAssertEqual(library.displayedPlaylists, [library.favoriteSongsPlaylist])
+        XCTAssertTrue(library.favoriteSongIDs.isEmpty)
+        XCTAssertTrue(LibraryStore.isFavoriteSongsName("favoritesongs"))
+        XCTAssertTrue(LibraryStore.isFavoriteSongsName("喜爱歌曲"))
+        XCTAssertFalse(LibraryStore.isFavoriteSongsName("My Favorite Songs"))
+        let url = base.appendingPathComponent("song.wav")
+        try writeWAV(to: url)
+        await library.importFiles([url])
+        let song = try XCTUnwrap(library.tracks.first)
+        let regular = try XCTUnwrap(library.createPlaylist("favoritesongs"))
+        library.add(song, to: regular)
+        let reloaded = LibraryStore(root: library.root)
+        XCTAssertTrue(reloaded.favoriteSongIDs.isEmpty)
+        XCTAssertEqual(reloaded.playlist(id: regular.id)?.trackIDs, [song.id])
+        reloaded.toggleFavorite(song)
+        XCTAssertEqual(reloaded.favoriteSongIDs, [song.id])
+        reloaded.remove(song)
+        XCTAssertTrue(reloaded.favoriteSongIDs.isEmpty)
+    }
+
     func testIndexResolvesIDsInOrderAndSkipsUnknown() async throws {
         let base = tempRoot()
         defer { try? FileManager.default.removeItem(at: base) }
@@ -190,17 +276,17 @@ final class LibraryIndexAndPersistenceTests: XCTestCase {
         XCTAssertEqual(library.recentAlbums.map(\.id), library.albumGroups.map(\.id))
         XCTAssertEqual(library.artistNames, track.artistNames)
         XCTAssertEqual(library.tracks(forArtist: artist).map(\.id), [track.id])
-        XCTAssertTrue(library.favoriteTracks.isEmpty)
+        XCTAssertTrue(library.pinnedTracks.isEmpty)
         XCTAssertTrue(library.recentlyPlayed.isEmpty)
         // Both edits and incremental play history updates must reach cached views.
-        library.toggleFavorite(track)
-        XCTAssertEqual(library.favoriteTracks.map(\.id), [track.id])
+        library.togglePin(track)
+        XCTAssertEqual(library.pinnedTracks.map(\.id), [track.id])
         library.recordPlay(id: track.id)
         XCTAssertEqual(library.recentlyPlayed.map(\.id), [track.id])
         library.remove(track)
         XCTAssertTrue(library.albumGroups.isEmpty)
         XCTAssertTrue(library.artistNames.isEmpty)
-        XCTAssertTrue(library.favoriteTracks.isEmpty)
+        XCTAssertTrue(library.pinnedTracks.isEmpty)
         XCTAssertTrue(library.recentlyPlayed.isEmpty)
     }
 
@@ -210,13 +296,13 @@ final class LibraryIndexAndPersistenceTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         var a = Track(id: UUID(), filename: "a.wav", title: "First", artist: "Ada", album: "One",
                       duration: 10, sampleRate: 44100, bitDepth: 16)
-        a.favorite = true
+        a.isPinned = true
         a.artists = ["Ada", "Lin"]
         var b = a
         b.id = UUID()
         b.title = "Second"
         b.filename = "b.wav"
-        b.favorite = false
+        b.isPinned = false
         var original = LibrarySnapshot()
         original.tracks = [a, b]
         try JSONEncoder().encode(original).write(to: root.appendingPathComponent("library.json"))
@@ -227,7 +313,7 @@ final class LibraryIndexAndPersistenceTests: XCTestCase {
         XCTAssertEqual(library.catalogRevision, revision)
         XCTAssertEqual(library.recentlyPlayed.map(\.id), [a.id, b.id])
         XCTAssertEqual(library.track(a.id)?.playCount, 2)
-        XCTAssertEqual(library.favoriteTracks.first?.playCount, 2)
+        XCTAssertEqual(library.pinnedTracks.first?.playCount, 2)
         XCTAssertEqual(library.searchResults(matching: "First").songs.first?.playCount, 2)
         XCTAssertEqual(library.albumGroups.first?.tracks.map(\.playCount), [2, 1])
         XCTAssertEqual(library.recentAlbums.first?.tracks.map(\.playCount), [2, 1])
@@ -241,17 +327,17 @@ final class LibraryIndexAndPersistenceTests: XCTestCase {
 
         // A history write queued before a user edit must not overwrite that edit.
         for _ in 0..<8 { library.recordPlay(id: b.id) }
-        library.toggleFavorite(b)
+        library.togglePin(b)
         XCTAssertNotEqual(library.catalogRevision, revision)
         library.recordPlay(id: a.id)
         library.flushPlayHistory()
         let edited = LibraryStore(root: root)
         XCTAssertEqual(edited.tracks.map(\.playCount), [3, 9])
-        XCTAssertEqual(edited.favoriteTracks.map(\.id), [a.id, b.id])
+        XCTAssertEqual(edited.pinnedTracks.map(\.id), [a.id, b.id])
         let backup = try Data(contentsOf: root.appendingPathComponent("library.backup.json"))
         let previous = try JSONDecoder().decode(LibrarySnapshot.self, from: backup)
         XCTAssertEqual(previous.tracks.map(\.playCount), [2, 9])
-        XCTAssertTrue(previous.tracks[1].favorite)
+        XCTAssertTrue(previous.tracks[1].isPinned)
     }
 
     func testAlbumGroupLatestIsNewestAddedDate() {
