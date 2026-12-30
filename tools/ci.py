@@ -18,8 +18,10 @@ from pathlib import Path
 import plistlib
 import re
 import shutil
+import signal
 import subprocess
 import sys
+import threading
 import time
 import zipfile
 
@@ -44,9 +46,10 @@ PLAYER_NOTICES = {'FrontAM-LICENSE.txt', 'FrontAM-ThirdParty.txt', 'Auraliva-Fro
 DIAGNOSTICS = 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) AURALIVA_DIAGNOSTICS'
 SCREENSHOTS = ('library.png', 'songs.png', 'playlist.png', 'now-playing.png')
 SELECTOR = re.compile(r'Auraliva(?:UI)?Tests(?:/[A-Za-z_]\w*){0,2}')
-# Phase limits. A limit is a failure, never a pass.
-UNIT_MINUTES = 15
-UI_MINUTES = 20
+# Each standalone simulator batch pays for a cold build before XCTest starts.
+# CI #29 was still preparing to run HomeTests at 15m17s, after simulator boot.
+UNIT_MINUTES = 24
+UI_MINUTES = 24
 IPA_MINUTES = 20
 
 
@@ -60,23 +63,47 @@ def git(*args):
 
 def run(command, log=None, timeout=None, env=None):
     print('▶', ' '.join(command), flush=True)
-    handle = open(log, 'w') if log else None
-    try:
-        process = subprocess.Popen(command, cwd=ROOT, env=env, text=True,
-                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        started = time.monotonic()
-        for line in process.stdout:
-            sys.stdout.write(line)
-            if handle:
-                handle.write(line)
-            if timeout and time.monotonic() - started > timeout:
+    group = timeout is not None and os.name == 'posix'
+    with (open(log, 'w', buffering=1) if log else contextlib.nullcontext()) as handle, \
+            subprocess.Popen(command, cwd=ROOT, env=env, text=True, start_new_session=group,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as process:
+        expired = False
+
+        def stop():
+            # On macOS a compiler child may still hold the output pipe open.
+            if group:
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(process.pid, signal.SIGKILL)
+            else:
                 process.kill()
-                raise Failure(f'{command[0]} 超过 {timeout // 60} 分钟时限')
-        if process.wait(timeout=60):
-            raise Failure(f'{" ".join(command[:2])} 失败（退出码 {process.returncode}）')
-    finally:
-        if handle:
-            handle.close()
+
+        def expire():
+            nonlocal expired
+            expired = True
+            stop()
+
+        # Reading a line can block indefinitely. Keep the deadline independent
+        # of output, including the wait after a command closes stdout early.
+        timer = threading.Timer(timeout, expire) if timeout is not None else None
+        if timer:
+            timer.start()
+        try:
+            for line in process.stdout:
+                print(line, end='', flush=True)
+                if handle:
+                    handle.write(line)
+            status = process.wait() if timer else process.wait(timeout=60)
+        finally:
+            if timer:
+                timer.cancel()
+                timer.join()
+            if process.poll() is None:
+                stop()
+        if expired:
+            limit = f'{timeout / 60:g} 分钟' if timeout % 60 == 0 else f'{timeout:g} 秒'
+            raise Failure(f'{command[0]} 超过 {limit}时限')
+        if status:
+            raise Failure(f'{" ".join(command[:2])} 失败（退出码 {status}）')
 
 
 def write_json(path, value):
@@ -118,6 +145,8 @@ def make_plan(only=(), full=False):
             raise Failure(f'测试选择器格式应为 Target/Class[/method]：{bad}')
         unit = [s for s in only if not s.startswith('AuralivaUITests')]
         ui = [s for s in only if s.startswith('AuralivaUITests')]
+        if unit and ui:
+            raise Failure('请将单元测试和界面测试分批提交，每次只选一种')
         plan.update(full=False, reason='手动指定',
                     only_testing=[f'-only-testing:{s}' for s in unit], ui=bool(ui),
                     ui_testing=[f'-only-testing:{s}' for s in ui])
@@ -416,7 +445,7 @@ def main(argv):
         if args.command != 'check':
             require_cloud()
         args.func(args)
-    except (Failure, subprocess.CalledProcessError, OSError) as error:
+    except (Failure, subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as error:
         print(f'::error::{error}', file=sys.stderr)
         return 1
     return 0

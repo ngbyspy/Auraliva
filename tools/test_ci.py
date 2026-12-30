@@ -1,12 +1,15 @@
 """Python-only checks of the cloud flow; these do not build or run the iOS app."""
 
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import plistlib
 import struct
+import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -435,6 +438,78 @@ class ProjectTests(unittest.TestCase):
 
 
 class ExecutionTests(unittest.TestCase):
+    def test_timeout_stops_a_silent_process_before_it_can_finish(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(ci.sys, 'stdout', io.StringIO()):
+            marker = Path(folder) / 'finished'
+            command = [sys.executable, '-c',
+                       'import pathlib, sys, time; time.sleep(2); pathlib.Path(sys.argv[1]).touch()', str(marker)]
+            started = time.monotonic()
+            with self.assertRaisesRegex(ci.Failure, '超过'):
+                ci.run(command, timeout=0.3)
+            self.assertLess(time.monotonic() - started, 2)
+            self.assertFalse(marker.exists())
+
+    def test_timeout_drains_unterminated_output_and_preserves_the_log(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(ci.sys, 'stdout', io.StringIO()) as output:
+            log = Path(folder) / 'test.log'
+            command = [sys.executable, '-c',
+                       'import time; print("compiling", end="", flush=True); time.sleep(3); print("too late")']
+            with self.assertRaisesRegex(ci.Failure, '超过'):
+                ci.run(command, log=log, timeout=1)
+            self.assertEqual(log.read_text(), 'compiling')
+            self.assertTrue(output.getvalue().endswith('compiling'))
+
+    def test_macos_deadline_kills_only_the_new_group_even_after_output_closes(self):
+        with (patch.object(ci, 'os') as platform, patch.object(ci, 'signal') as signals,
+              patch.object(ci.subprocess, 'Popen') as spawn, patch.object(ci.threading, 'Timer') as timer,
+              patch.object(ci.sys, 'stdout', io.StringIO())):
+            platform.name = 'posix'
+            process = spawn.return_value.__enter__.return_value
+            process.stdout = []
+            # Simulate expiry during wait(), after EOF and without a real signal.
+            process.wait.side_effect = lambda: timer.call_args.args[1]()
+            with self.assertRaisesRegex(ci.Failure, 'xcodebuild 超过 24 分钟时限'):
+                ci.run(['xcodebuild', 'test'], timeout=1440)
+            self.assertTrue(spawn.call_args.kwargs['start_new_session'])
+            platform.killpg.assert_called_once_with(process.pid, signals.SIGKILL)
+            timer.return_value.join.assert_called_once()
+
+    def test_logged_commands_keep_exit_status_and_stderr(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(ci.sys, 'stdout', io.StringIO()):
+            log = Path(folder) / 'test.log'
+            ci.run([sys.executable, '-c', 'print("ok")'], log=log, timeout=5)
+            self.assertEqual(log.read_text(), 'ok\n')
+            with self.assertRaisesRegex(ci.Failure, '退出码 7'):
+                ci.run([sys.executable, '-c', 'import sys; print("failed", file=sys.stderr); sys.exit(7)'],
+                       log=log, timeout=5)
+            self.assertEqual(log.read_text(), 'failed\n')
+
+    def test_home_batch_allows_cold_build_and_requires_passing_summary(self):
+        with (patch.object(ci, 'prepare', return_value='sim'), patch.object(ci, 'run') as run,
+              patch.object(ci.subprocess, 'check_output') as output, patch.object(ci, 'git', return_value=REVISION),
+              tempfile.TemporaryDirectory() as folder, patch.object(ci, 'ROOT', Path(folder))):
+            plan = ci.make_plan(only=['AuralivaTests/HomeTests'])
+            output.return_value = '{"passedTests": 8, "failedTests": 0}'
+            proof = ci.execute(plan)
+            run.assert_called_once()
+            command = run.call_args.args[0]
+            self.assertEqual(command[:2], ['xcodebuild', 'test'])
+            self.assertEqual([arg for arg in command if arg.startswith('-only-testing:')],
+                             ['-only-testing:AuralivaTests/HomeTests'])
+            self.assertEqual(run.call_args.kwargs['timeout'], 24 * 60)
+            self.assertEqual((proof['unit_passed'], proof['ui_passed']), (8, 0))
+            output.assert_called_once_with(['xcrun', 'xcresulttool', 'get', 'test-results', 'summary',
+                                            '--path', str(ci.ROOT / 'TestResults.xcresult')], text=True)
+            for passed, failed in [(0, 0), (7, 1)]:
+                output.return_value = json.dumps(dict(passedTests=passed, failedTests=failed))
+                with self.assertRaises(ci.Failure):
+                    ci.execute(plan)
+            output.reset_mock()
+            run.side_effect = ci.Failure('timeout')
+            with self.assertRaisesRegex(ci.Failure, 'timeout'):
+                ci.execute(plan)
+            output.assert_not_called()
+
     def test_frontam_is_staged_for_every_build(self):
         with patch.object(ci.frontam, "prepare") as stage, \
                 patch.object(ci.subprocess, "check_output", return_value="Xcode 27.0"), \
@@ -566,9 +641,14 @@ class SelectorTests(unittest.TestCase):
         for bad in ('Other/Class', 'AuralivaTests/', 'AuralivaTests/a/b/c', '-only-testing:X', ''):
             self.assertFalse(ci.SELECTOR.fullmatch(bad), bad)
 
-    def test_manual_plan_splits_targets(self):
-        value = ci.make_plan(only=['AuralivaTests/PlaybackTests', 'AuralivaUITests/GlassScreenshots'])
+    def test_manual_batches_keep_targets_separate(self):
+        with self.assertRaisesRegex(ci.Failure, '分批'):
+            ci.make_plan(only=['AuralivaTests/PlaybackTests', 'AuralivaUITests/GlassScreenshots'])
+        value = ci.make_plan(only=['AuralivaTests/PlaybackTests'])
         self.assertEqual(value['only_testing'], ['-only-testing:AuralivaTests/PlaybackTests'])
+        self.assertFalse(value['ui'])
+        value = ci.make_plan(only=['AuralivaUITests/GlassScreenshots'])
+        self.assertEqual(value['only_testing'], [])
         self.assertEqual(value['ui_testing'], ['-only-testing:AuralivaUITests/GlassScreenshots'])
         self.assertTrue(value['ui'])
         with self.assertRaises(ci.Failure):
@@ -576,6 +656,14 @@ class SelectorTests(unittest.TestCase):
 
 
 class WorkflowTests(unittest.TestCase):
+    def test_simulator_batch_has_time_for_boot_and_bounded_cleanup(self):
+        workflow = (ROOT / '.github/workflows/ci.yml').read_text()
+        self.assertEqual(ci.UI_MINUTES, 24)
+        self.assertIn('    timeout-minutes: 36\n    steps:', workflow)
+        self.assertIn('Run selected tests (verify only)\n        timeout-minutes: 33', workflow)
+        self.assertIn('Keep logs, results and screenshots\n        timeout-minutes: 2', workflow)
+        self.assertIn('if: ${{ !cancelled() }}', workflow)
+
     def test_only_manual_read_only_tasks(self):
         folder = ROOT / '.github/workflows'
         self.assertEqual({p.name for p in folder.glob('*.y*ml')}, {'ci.yml', 'ipa.yml', 'minidisc.yml'})

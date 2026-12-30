@@ -57,6 +57,8 @@ def check(_):
 
 
 def test(args):
+    if len({s.partition('/')[0] for s in ' '.join(args.only).split()}) > 1:
+        raise Failure('请将单元测试和界面测试分批提交，每次只选一种')
     branch = require_pushed()
     if not args.full and not args.only:
         print('未指定测试范围：本次只做静态检查和 Python 工具测试，不运行模拟器测试。')

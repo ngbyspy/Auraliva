@@ -8,14 +8,14 @@ on:
         type: boolean
         default: false
       only:
-        description: '只跑指定测试：Target/Class[/method]，空格分隔；未勾选 full 时生效；例 AuralivaUITests/GlassScreenshots'
+        description: '单元和界面测试分批提交。每次只填一小批同一目标的 Target/Class[/method]，用空格分隔'
         default: ''
 permissions:
   contents: read
 jobs:
   test:
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 36
     steps:
       - uses: actions/checkout@v7
         with:
@@ -25,6 +25,7 @@ jobs:
       - name: Static checks and tool tests
         run: uv run --locked tools/ci.py check
       - name: Run selected tests (verify only)
+        timeout-minutes: 33
         env:
           FULL: ${{ inputs.full }}
           ONLY: ${{ inputs.only }}
@@ -46,7 +47,8 @@ jobs:
             } >> "${GITHUB_STEP_SUMMARY}"
           fi
       - name: Keep logs, results and screenshots
-        if: always()
+        timeout-minutes: 2
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: auraliva-test-${{ github.run_id }}
