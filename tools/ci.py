@@ -50,6 +50,9 @@ SELECTOR = re.compile(r'Auraliva(?:UI)?Tests(?:/[A-Za-z_]\w*){0,2}')
 # CI #29 was still preparing to run HomeTests at 15m17s, after simulator boot.
 UNIT_MINUTES = 24
 UI_MINUTES = 24
+# Preparation counts against the batch. Leave the last minute of the Actions
+# step for cancellation, xcresult finalization and reporting the exit status.
+BATCH_MINUTES = 28
 IPA_MINUTES = 20
 
 
@@ -61,13 +64,14 @@ def git(*args):
     return subprocess.check_output(['git', *args], cwd=ROOT, text=True).strip()
 
 
-def run(command, log=None, timeout=None, env=None):
+def run(command, log=None, timeout=None, env=None, *, interrupt_grace=0):
     print('▶', ' '.join(command), flush=True)
     group = timeout is not None and os.name == 'posix'
     with (open(log, 'w', buffering=1) if log else contextlib.nullcontext()) as handle, \
             subprocess.Popen(command, cwd=ROOT, env=env, text=True, start_new_session=group,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as process:
         expired = False
+        force_stop = None
 
         def stop():
             # On macOS a compiler child may still hold the output pipe open.
@@ -78,9 +82,18 @@ def run(command, log=None, timeout=None, env=None):
                 process.kill()
 
         def expire():
-            nonlocal expired
+            nonlocal expired, force_stop
             expired = True
-            stop()
+            if group and interrupt_grace:
+                # Let xcodebuild cancel its test session and flush the result bundle.
+                # Its helpers may keep the pipe open even if the parent exits.
+                force_stop = threading.Timer(interrupt_grace, stop)
+                force_stop.start()
+                process.send_signal(signal.SIGINT)
+                print(f'▶ {command[0]} 已达到 {timeout} 秒时限，已请求中断，'
+                      f'最多等待 {interrupt_grace} 秒写出结果', file=sys.stderr, flush=True)
+            else:
+                stop()
 
         # Reading a line can block indefinitely. Keep the deadline independent
         # of output, including the wait after a command closes stdout early.
@@ -97,6 +110,9 @@ def run(command, log=None, timeout=None, env=None):
             if timer:
                 timer.cancel()
                 timer.join()
+            if force_stop:
+                force_stop.cancel()
+                force_stop.join()
             if process.poll() is None:
                 stop()
         if expired:
@@ -147,17 +163,17 @@ def make_plan(only=(), full=False):
         ui = [s for s in only if s.startswith('AuralivaUITests')]
         if unit and ui:
             raise Failure('请将单元测试和界面测试分批提交，每次只选一种')
-        plan.update(full=False, reason='手动指定',
+        plan.update(full=False, reason='手动指定', scheme='Auraliva-UI' if ui else 'Auraliva-Unit',
                     only_testing=[f'-only-testing:{s}' for s in unit], ui=bool(ui),
                     ui_testing=[f'-only-testing:{s}' for s in ui])
         return plan
     if full:
         selection = select_tests.full_selection('用户明确要求全量')
-        plan.update(full=True, reason=selection['reason'],
+        plan.update(full=True, reason=selection['reason'], scheme='Auraliva',
                     only_testing=selection['only_testing'], ui=selection['screenshots'],
                     ui_testing=selection['ui_testing'])
         return plan
-    plan.update(full=False, reason='未指定测试范围；只做静态检查和 Python 工具测试',
+    plan.update(full=False, reason='未指定测试范围；只做静态检查和 Python 工具测试', scheme=None,
                 only_testing=[], ui=False, ui_testing=[])
     return plan
 
@@ -165,6 +181,7 @@ def make_plan(only=(), full=False):
 def describe(plan, title):
     lines = [f'## {title}', '',
              f'- 原因：{plan["reason"]}',
+             f'- Scheme：{plan["scheme"] or "无"}',
              f'- 单元测试：{" ".join(plan["only_testing"]) or "无"}',
              f'- 界面测试：{" ".join(plan["ui_testing"]) if plan["ui"] else "不跑"}', '']
     return '\n'.join(lines)
@@ -184,36 +201,42 @@ def prepare(simulator=True):
     run(['xcodegen', 'generate', '--spec', 'project.frontam.yml'])
     if not simulator:
         return None
-    data = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', 'devices', 'available', '--json']))
+    data = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', 'devices', 'available', '--json'],
+                                              timeout=60))
     devices = [d for runtime, items in data['devices'].items() if 'iOS-27' in runtime
                for d in items if 'iPhone' in d['name']]
     if not devices:
         raise Failure('没有可用的 iOS 27 iPhone 模拟器')
     udid = sorted(devices, key=lambda d: d['name'])[0]['udid']
-    subprocess.run(['xcrun', 'simctl', 'boot', udid], capture_output=True)
+    # -b boots the device if necessary, under the same deadline as the status check.
     run(['xcrun', 'simctl', 'bootstatus', udid, '-b'], timeout=8 * 60)
     return udid
 
 
 def passed_count(result):
     """Passed tests in an xcresult; any failure, skip-only or unreadable result is an error."""
+    print(f'▶ 读取 {result.name} 测试结果', flush=True)
     data = json.loads(subprocess.check_output(
-        ['xcrun', 'xcresulttool', 'get', 'test-results', 'summary', '--path', str(result)], text=True))
+        ['xcrun', 'xcresulttool', 'get', 'test-results', 'summary', '--path', str(result)], text=True, timeout=30))
     passed, failed = data.get('passedTests', 0), data.get('failedTests', 0)
     if failed or not passed:
         raise Failure(f'{result.name}：通过 {passed}，失败 {failed}')
     return passed
 
 
-def xcodebuild_test(udid, selectors, result, minutes, env=None):
+def xcodebuild_test(udid, selectors, result, minutes, *, scheme, deadline, env=None):
     if result.exists():
         shutil.rmtree(result)
-    run(['xcodebuild', 'test', '-project', 'Auraliva.xcodeproj', '-scheme', 'Auraliva',
+    seconds = min(minutes * 60, int(deadline - time.monotonic()))
+    if seconds <= 0:
+        raise Failure(f'本批 {BATCH_MINUTES} 分钟已用尽，未启动 {scheme} 测试')
+    print(f'▶ {scheme} 构建与测试剩余时限 {seconds} 秒', flush=True)
+    run(['xcodebuild', 'test', '-project', 'Auraliva.xcodeproj', '-scheme', scheme,
          '-destination', f'platform=iOS Simulator,id={udid}', *selectors,
          '-parallel-testing-enabled', 'NO', '-maximum-concurrent-test-simulator-destinations', '1',
          '-derivedDataPath', 'build/simulator', '-resultBundlePath', str(result),
          'CODE_SIGNING_ALLOWED=YES', 'CODE_SIGN_IDENTITY=-', DIAGNOSTICS],
-        log=ROOT / f'{result.stem}.log', timeout=minutes * 60, env=env)
+        log=ROOT / f'{result.stem}.log', timeout=seconds, env=env, interrupt_grace=15)
     return passed_count(result)
 
 
@@ -239,10 +262,12 @@ def execute(plan):
         return dict(schema=1, sha=plan['head'], tree=plan['tree'],
                     unit_passed=0, ui_passed=0, check_only=True,
                     run_id=os.environ.get('GITHUB_RUN_ID'))
+    deadline = time.monotonic() + BATCH_MINUTES * 60
     udid = prepare()
     unit = ui = 0
     if plan['only_testing']:
-        unit = xcodebuild_test(udid, plan['only_testing'], ROOT / 'TestResults.xcresult', UNIT_MINUTES)
+        unit = xcodebuild_test(udid, plan['only_testing'], ROOT / 'TestResults.xcresult', UNIT_MINUTES,
+                               scheme=plan['scheme'], deadline=deadline)
     if plan['ui']:
         shots = ROOT / 'build/screenshots'
         temporary = Path('/tmp/auraliva-screenshots')
@@ -250,6 +275,7 @@ def execute(plan):
         try:
             with app_log(udid, ROOT / 'AppLog.log'):
                 ui = xcodebuild_test(udid, plan['ui_testing'], ROOT / 'build/UIResults.xcresult', UI_MINUTES,
+                                     scheme=plan['scheme'], deadline=deadline,
                                      env=dict(os.environ, TEST_RUNNER_SCREENSHOT_DIR=str(shots)))
         finally:
             # Keep screenshots for diagnosis even when an interaction test fails.

@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import re
 import struct
 import sys
 import tempfile
@@ -436,6 +437,21 @@ class ProjectTests(unittest.TestCase):
             if '@testable import' in path.read_text():
                 self.assertIn('@testable import Auraliva', path.read_text(), path)
 
+    def test_frontam_inherits_single_target_build_and_test_actions(self):
+        front = (ROOT / 'project.frontam.yml').read_text()
+        self.assertIn('include:\n  - project.yml', front)
+        self.assertNotIn('\nschemes:', front)
+        spec = (ROOT / 'project.yml').read_text().split('\nschemes:\n', 1)[1]
+        schemes = dict(re.findall(r'^  ([\w-]+):\n((?:^    .*\n?)+)', spec, re.M))
+        for scheme, targets in [('Auraliva-Unit', ['AuralivaTests']), ('Auraliva-UI', ['AuralivaUITests']),
+                                ('Auraliva', ['AuralivaTests', 'AuralivaUITests'])]:
+            with self.subTest(scheme=scheme):
+                self.assertIn(scheme, schemes)
+                build, test = schemes[scheme].split('    test:\n')
+                self.assertEqual(re.findall(r'^        (\w+): ', build, re.M), ['Auraliva', *targets])
+                self.assertEqual(re.findall(r'^        - (\w+)$', test, re.M), targets)
+                self.assertIn('"-auralivaLanguage zh-Hans": true', test)
+
 
 class ExecutionTests(unittest.TestCase):
     def test_timeout_stops_a_silent_process_before_it_can_finish(self):
@@ -484,6 +500,28 @@ class ExecutionTests(unittest.TestCase):
                        log=log, timeout=5)
             self.assertEqual(log.read_text(), 'failed\n')
 
+    def test_xcodebuild_gets_a_chance_to_finalize_results_but_timeout_still_fails(self):
+        with (patch.object(ci, 'os') as platform, patch.object(ci, 'signal') as signals,
+              patch.object(ci.subprocess, 'Popen') as spawn, patch.object(ci.threading, 'Timer') as timer,
+              patch.object(ci.sys, 'stdout', io.StringIO()), patch.object(ci.sys, 'stderr', io.StringIO()) as log):
+            platform.name = 'posix'
+            process = spawn.return_value.__enter__.return_value
+            process.stdout = []
+
+            def wait():
+                timer.call_args.args[1]()
+                process.send_signal.assert_called_once_with(signals.SIGINT)
+                platform.killpg.assert_not_called()
+                self.assertEqual(timer.call_args.args[0], 15)
+                timer.call_args.args[1]()
+                return 0
+
+            process.wait.side_effect = wait
+            with self.assertRaisesRegex(ci.Failure, '超过'):
+                ci.run(['xcodebuild', 'test'], timeout=60, interrupt_grace=15)
+            platform.killpg.assert_called_once_with(process.pid, signals.SIGKILL)
+            self.assertIn('已达到 60 秒时限', log.getvalue())
+
     def test_home_batch_allows_cold_build_and_requires_passing_summary(self):
         with (patch.object(ci, 'prepare', return_value='sim'), patch.object(ci, 'run') as run,
               patch.object(ci.subprocess, 'check_output') as output, patch.object(ci, 'git', return_value=REVISION),
@@ -494,12 +532,14 @@ class ExecutionTests(unittest.TestCase):
             run.assert_called_once()
             command = run.call_args.args[0]
             self.assertEqual(command[:2], ['xcodebuild', 'test'])
+            self.assertEqual(command[command.index('-scheme') + 1], 'Auraliva-Unit')
+            self.assertEqual(run.call_args.kwargs['interrupt_grace'], 15)
             self.assertEqual([arg for arg in command if arg.startswith('-only-testing:')],
                              ['-only-testing:AuralivaTests/HomeTests'])
             self.assertEqual(run.call_args.kwargs['timeout'], 24 * 60)
             self.assertEqual((proof['unit_passed'], proof['ui_passed']), (8, 0))
             output.assert_called_once_with(['xcrun', 'xcresulttool', 'get', 'test-results', 'summary',
-                                            '--path', str(ci.ROOT / 'TestResults.xcresult')], text=True)
+                                            '--path', str(ci.ROOT / 'TestResults.xcresult')], text=True, timeout=30)
             for passed, failed in [(0, 0), (7, 1)]:
                 output.return_value = json.dumps(dict(passedTests=passed, failedTests=failed))
                 with self.assertRaises(ci.Failure):
@@ -510,6 +550,36 @@ class ExecutionTests(unittest.TestCase):
                 ci.execute(plan)
             output.assert_not_called()
 
+    def test_slow_preparation_cannot_use_the_upload_window(self):
+        with (patch.object(ci, 'prepare', return_value='sim'), patch.object(ci, 'run') as run,
+              patch.object(ci, 'passed_count', return_value=8), patch.object(ci, 'git', return_value=REVISION),
+              tempfile.TemporaryDirectory() as folder, patch.object(ci, 'ROOT', Path(folder)),
+              patch.object(ci.time, 'monotonic', side_effect=[0, 6 * 60, 0, 28 * 60])):
+            plan = ci.make_plan(only=['AuralivaTests/HomeTests'])
+            ci.execute(plan)
+            self.assertEqual(run.call_args.kwargs['timeout'], 22 * 60)
+            with self.assertRaises(ci.Failure):
+                ci.execute(plan)
+            run.assert_called_once()
+
+    def test_ui_batch_uses_ui_scheme_and_full_keeps_original_scheme(self):
+        with (patch.object(ci, 'prepare', return_value='sim'), patch.object(ci, 'run') as run,
+              patch.object(ci, 'app_log'), patch.object(ci, 'passed_count', return_value=1),
+              patch.object(ci, 'git', return_value=REVISION), tempfile.TemporaryDirectory() as folder,
+              patch.object(ci, 'ROOT', Path(folder)), patch.object(ci, 'SCREENSHOTS', ())):
+            selector = 'AuralivaUITests/HomeInteractionTests/testEmptyHomeHasImportAndNoPlayer'
+            ci.execute(ci.make_plan(only=[selector]))
+            run.assert_called_once()
+            command = run.call_args.args[0]
+            self.assertEqual(command[command.index('-scheme') + 1], 'Auraliva-UI')
+            self.assertIn('-only-testing:' + selector, command)
+            run.reset_mock()
+            ci.execute(ci.make_plan(full=True))
+            self.assertEqual(run.call_count, 2)
+            for invocation in run.call_args_list:
+                command = invocation.args[0]
+                self.assertEqual(command[command.index('-scheme') + 1], 'Auraliva')
+
     def test_frontam_is_staged_for_every_build(self):
         with patch.object(ci.frontam, "prepare") as stage, \
                 patch.object(ci.subprocess, "check_output", return_value="Xcode 27.0"), \
@@ -518,10 +588,21 @@ class ExecutionTests(unittest.TestCase):
             stage.assert_called_once_with(ci.ROOT)
             run.assert_called_once_with(["xcodegen", "generate", "--spec", "project.frontam.yml"])
 
+    def test_simulator_boot_and_readiness_share_one_bounded_command(self):
+        devices = {'devices': {'iOS-27-0': [{'name': 'iPhone 17', 'udid': 'test-phone'}]}}
+        with (patch.object(ci.frontam, 'prepare'), patch.object(ci.shutil, 'which', return_value='xcodegen'),
+              patch.object(ci.subprocess, 'check_output', side_effect=['Xcode 27.1', json.dumps(devices)]),
+              patch.object(ci.subprocess, 'run') as direct, patch.object(ci, 'run') as run,
+              patch.object(ci.sys, 'stdout', io.StringIO())):
+            self.assertEqual(ci.prepare(), 'test-phone')
+            direct.assert_not_called()
+            run.assert_called_with(['xcrun', 'simctl', 'bootstatus', 'test-phone', '-b'], timeout=480)
+
     def test_simulator_compiles_diagnostics_and_its_tests(self):
         with patch.object(ci, 'run') as run, patch.object(ci, 'passed_count', return_value=1):
             with tempfile.TemporaryDirectory() as directory:
-                ci.xcodebuild_test('simulator', [], Path(directory) / 'test.xcresult', 1)
+                ci.xcodebuild_test('simulator', [], Path(directory) / 'test.xcresult', 1,
+                                   scheme='Auraliva-Unit', deadline=time.monotonic() + 60)
             self.assertIn(ci.DIAGNOSTICS, run.call_args.args[0])
             self.assertIn('AURALIVA_DIAGNOSTICS', ci.DIAGNOSTICS)
 
@@ -659,10 +740,30 @@ class WorkflowTests(unittest.TestCase):
     def test_simulator_batch_has_time_for_boot_and_bounded_cleanup(self):
         workflow = (ROOT / '.github/workflows/ci.yml').read_text()
         self.assertEqual(ci.UI_MINUTES, 24)
-        self.assertIn('    timeout-minutes: 36\n    steps:', workflow)
-        self.assertIn('Run selected tests (verify only)\n        timeout-minutes: 33', workflow)
-        self.assertIn('Keep logs, results and screenshots\n        timeout-minutes: 2', workflow)
-        self.assertIn('if: ${{ !cancelled() }}', workflow)
+        job, verify, logs, results = map(int, re.findall(r'timeout-minutes: (\d+)', workflow))
+        self.assertGreaterEqual(verify - ci.BATCH_MINUTES, 1)
+        self.assertGreaterEqual(logs, 2)
+        self.assertGreaterEqual(results, 4)
+        self.assertGreaterEqual(job - verify - logs - results, 3)
+        self.assertLessEqual(job, 38)
+
+    def test_failure_logs_are_uploaded_independently_before_results(self):
+        workflow = (ROOT / '.github/workflows/ci.yml').read_text()
+        self.assertIn('set -euo pipefail', workflow)
+        self.assertEqual(workflow.count('2>&1 | tee Verification.log'), 2)
+        verify, logs, results = workflow.split('      - name: Upload ')
+        self.assertIn('id: verify', verify)
+        for step in (logs, results):
+            self.assertIn('always()', step)
+            self.assertIn('steps.verify.outcome', step)
+            self.assertIn('actions/upload-artifact@v7', step)
+        for path in ['.ship/', 'Verification.log', 'TestResults.log', 'UIResults.log']:
+            self.assertIn(path, logs)
+        self.assertIn('name: auraliva-test-', logs)
+        self.assertIn('name: auraliva-xcresult-', results)
+        for path in ['TestResults.xcresult', 'build/UIResults.xcresult', 'build/screenshots', 'AppLog.log']:
+            self.assertNotIn(path, logs)
+            self.assertIn(path, results)
 
     def test_only_manual_read_only_tasks(self):
         folder = ROOT / '.github/workflows'

@@ -15,7 +15,8 @@ permissions:
 jobs:
   test:
     runs-on: xcode-27
-    timeout-minutes: 36
+    # 29 for verification, 2 for logs, 4 for bundles, 3 for setup and cleanup.
+    timeout-minutes: 38
     steps:
       - uses: actions/checkout@v7
         with:
@@ -25,7 +26,8 @@ jobs:
       - name: Static checks and tool tests
         run: uv run --locked tools/ci.py check
       - name: Run selected tests (verify only)
-        timeout-minutes: 33
+        id: verify
+        timeout-minutes: 29
         env:
           FULL: ${{ inputs.full }}
           ONLY: ${{ inputs.only }}
@@ -33,10 +35,10 @@ jobs:
           set -euo pipefail
           if [ "${FULL}" = "true" ]; then
             echo "明确选择全量测试"
-            uv run --locked tools/ci.py test --full
+            uv run --locked tools/ci.py test --full 2>&1 | tee Verification.log
           elif [ -n "${ONLY}" ]; then
             read -r -a selectors <<< "${ONLY}"
-            uv run --locked tools/ci.py test --only "${selectors[@]}"
+            uv run --locked tools/ci.py test --only "${selectors[@]}" 2>&1 | tee Verification.log
           else
             echo "::notice::未指定有效测试范围：只完成静态检查和 Python 工具测试，未运行模拟器测试。"
             {
@@ -46,18 +48,32 @@ jobs:
               echo "- 如需全量测试，请重新手动运行并明确勾选 full；如需指定测试，请填写 only。"
             } >> "${GITHUB_STEP_SUMMARY}"
           fi
-      - name: Keep logs, results and screenshots
+      - name: Upload test logs and plan
         timeout-minutes: 2
-        if: ${{ !cancelled() }}
+        if: ${{ always() && steps.verify.outcome != 'skipped' && (inputs.full || inputs.only != '') }}
         uses: actions/upload-artifact@v7
         with:
           name: auraliva-test-${{ github.run_id }}
           include-hidden-files: true
           retention-days: 7
-          if-no-files-found: ignore
+          if-no-files-found: error
           path: |
             .ship/
-            *.log
+            Verification.log
+            TestResults.log
+            UIResults.log
+      - name: Upload xcresult and screenshots
+        timeout-minutes: 4
+        if: ${{ always() && steps.verify.outcome != 'skipped' && (inputs.full || inputs.only != '') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: auraliva-xcresult-${{ github.run_id }}
+          include-hidden-files: true
+          retention-days: 7
+          compression-level: 1
+          if-no-files-found: warn
+          path: |
+            AppLog.log
             TestResults.xcresult
             build/UIResults.xcresult
             build/screenshots
