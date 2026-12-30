@@ -20,6 +20,10 @@
 - tools/frontam.py 在云端准备固定版本，核对补丁文件范围，复制原版资源与许可。0.5.1 起正式版和 Dev 都使用包含 FrontAM 的工程；Dev 额外开启 AURALIVA_DIAGNOSTICS。
 - Auraliva 直接链接同一 MelismaKit 的 MelismaFormats 和 MelismaModel，用 LyricsParser 解析 Enhanced LRC（A2）等逐字歌词，把词时间映射给 FrontAM 已支持的 PlayerLyricWord；FrontAM 的歌词页、手势和滚动不变。普通行级 LRC 和纯文本仍走原有的行级解析。
 
+## 主页的播放器入口
+
+2026-12-30，Auraliva 在固定的 FrontAM 0.4.10 和随包 LNPopupController 上增加 `home-anchor.patch`，最后应用。FrontAMPlayerPopup 仍持有唯一的底栏与展开状态。主页根页让宿主关联本窗口的圆形封面，停用原栏的显示、命中与辅助功能。LNPopup 的打开和关闭动画分别把封面和内容外框换算到同一个圆，过渡图像来自所选歌曲。圆形落点不叠加只为底栏测得的纵向补偿。其他页继续使用原来的普通与贴底落点，原生封面内外层缩放、手势识别与弹簧参数保持原样。跨标签的封面移动、离线选歌、头像与颜色网格由 Auraliva 宿主提供。未引入其他第三方依赖或歌曲素材。
+
 ## Build 10 起搜索栏
 
 NeoMusic 0.3.4 的 LibraryDetailNavigation 使用 FrontAMNavigationStack 和 FrontAMNavigationChrome，锁定版本同为 FrontAM 0.4.10。开启「使用新版搜索栏」后，Auraliva 的 LibrarySearchBar 直接调用该版本的 librarySearchable。按 LibraryListPages、PlaylistsPage 和 PlaylistDetailView 的调用方式，歌曲页固定使用 stacked，艺术家、专辑和歌单索引只在常规宽度使用 stacked，详情页沿用系统位置。Auraliva 原本支持搜索的专辑详情、最近播放和置顶也保留入口。筛选范围、匹配、编辑和播放行为仍由本地页面负责。0.5.1 起正式版和 Dev 都默认开启，可在设置中关闭。

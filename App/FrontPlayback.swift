@@ -274,6 +274,14 @@ import UIKit
         return pending
     }
 
+    /// Home can open the popup in the same turn as the very first load.
+    /// Publish the requested track before LNPopup reads its presentation binding.
+    func presentFromHome(_ setPresented: () -> Void) {
+        source.refresh()
+        guard player.presentedTrack != nil else { return }
+        setPresented()
+    }
+
     init(library: LibraryStore, store: PlayerStore) {
         self.library = library
         self.store = store
@@ -439,10 +447,12 @@ struct FrontPlayerHost: ViewModifier {
     @State private var playlist: TrackBatch?
     @Environment(\.scenePhase) private var phase
     private let library: LibraryStore
+    private let home: HomeDock
     private let open: (LibraryRoute) -> Void
 
-    init(library: LibraryStore, store: PlayerStore, open: @escaping (LibraryRoute) -> Void) {
+    init(library: LibraryStore, store: PlayerStore, home: HomeDock, open: @escaping (LibraryRoute) -> Void) {
         self.library = library
+        self.home = home
         self.open = open
         _session = StateObject(wrappedValue: FrontPlayerSession(library: library, store: store))
     }
@@ -451,6 +461,8 @@ struct FrontPlayerHost: ViewModifier {
         content
             .modifier(FrontAMPlayerPopup(
                 isPresented: $isPresented,
+                homeVisible: home.atHome,
+                configureBar: home.attach,
                 artwork: session.services.artwork,
                 onClose: finishNavigation
             ) {
@@ -471,6 +483,13 @@ struct FrontPlayerHost: ViewModifier {
             })
             .environment(session.player)
             .environment(session.services.actions)
+            .environment(\.presentHomePlayer, { show in
+                if show { session.presentFromHome { isPresented = true } }
+                else { isPresented = false }
+            })
+            .onChange(of: isPresented) { _, shown in
+                if shown { home.finish(); home.expanded = true }
+            }
             #if AURALIVA_DIAGNOSTICS
             .onChange(of: isPresented) { _, presented in
                 AnimationDiagnostics.shared.frontPresentationChanged(isPresented: presented)
@@ -488,6 +507,7 @@ struct FrontPlayerHost: ViewModifier {
     }
 
     private func finishNavigation() {
+        home.expanded = false
         switch session.takeDestination() {
         case .page(let route): open(route)
         case .playlist(let batch): playlist = batch

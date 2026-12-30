@@ -1,0 +1,228 @@
+import UIKit
+import XCTest
+@testable import Auraliva
+
+final class HomeTests: XCTestCase {
+    private struct Seed: RandomNumberGenerator {
+        var state: UInt64 = 43
+        mutating func next() -> UInt64 {
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            return state
+        }
+    }
+
+    private func song(_ n: Int) -> Track {
+        Track(id: UUID(), filename: "\(n).wav", title: "Title \(n)", artist: "Artist \(n)",
+              album: "Album \(n)", duration: 20, sampleRate: 44100, bitDepth: 16)
+    }
+
+    func testEmptySmallAndLargeDecksKeepTheirPositions() {
+        for count in [0, 1, 3, 1000] {
+            var tracks = (0..<count).map(song)
+            if count > 1 { tracks[1].missing = true }
+            let lookup = Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, $0) })
+            var first = HomeDeck(), other = HomeDeck()
+            var rng = Seed(), second = Seed()
+            first.reconcile(tracks: tracks, revision: 0, current: tracks.first, lookup: { lookup[$0] }, using: &rng)
+            other.reconcile(tracks: tracks, revision: 0, current: tracks.first, lookup: { lookup[$0] }, using: &second)
+            let original = first.ids
+            XCTAssertEqual(original, other.ids)
+            XCTAssertEqual(original.count, min(tracks.filter(\.available).count, HomeLayout.capacity))
+            XCTAssertEqual(Set(original).count, original.count)
+            XCTAssertTrue(original.allSatisfy { lookup[$0]?.available == true })
+            let seed = rng.state
+            for id in original {
+                first.reconcile(tracks: tracks, revision: 0, current: lookup[id], lookup: { lookup[$0] }, using: &rng)
+                XCTAssertEqual(first.ids, original)
+                XCTAssertEqual(first.visible(limit: 2, current: id).filter { $0 == id }.count, 1)
+            }
+            XCTAssertEqual(seed, rng.state)
+        }
+    }
+
+    func testDrawProtectsRecordingAndReplacesOnlyRemovedSlot() {
+        var tracks = (0..<20).map(song)
+        tracks[0].isrc = "JPP302300157"
+        tracks[1].isrc = tracks[0].isrc
+        tracks[2].favoriteAddedAt = Date()
+        tracks[3].playCount = 12
+        tracks[3].lastPlayed = .distantPast
+        var deck = HomeDeck(), seed = Seed()
+        func update(_ revision: UInt64, _ playing: Track) {
+            deck.reconcile(tracks: tracks, revision: revision, current: playing,
+                           lookup: { id in tracks.first { $0.id == id } }, using: &seed)
+        }
+        update(1, tracks[0])
+        XCTAssertEqual(deck.ids.first, tracks[0].id)
+        XCTAssertFalse(deck.ids.contains(tracks[1].id))
+        XCTAssertTrue(deck.ids.contains(tracks[2].id))
+        XCTAssertTrue(deck.ids.contains(tracks[3].id))
+        let original = deck.ids
+        tracks.removeAll { $0.id == original[2] }
+        update(2, tracks[0])
+        XCTAssertNotEqual(deck.ids[2], original[2])
+        for i in original.indices where i != 2 { XCTAssertEqual(deck.ids[i], original[i]) }
+        update(2, tracks[1])
+        XCTAssertEqual(deck.ids.first, tracks[1].id)
+        XCTAssertFalse(deck.ids.contains(tracks[0].id))
+    }
+
+    func testCompactWindowKeepsCurrentSlotWhenAnOffscreenSongStarts() throws {
+        let tracks = (0..<8).map(song)
+        let lookup = Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, $0) })
+        var deck = HomeDeck(), rng = Seed()
+        func select(_ id: UUID) {
+            deck.reconcile(tracks: tracks, revision: 1, current: lookup[id], limit: 4,
+                           lookup: { lookup[$0] }, using: &rng)
+        }
+        select(tracks[0].id)
+        XCTAssertEqual(deck.ids.count, 6)
+        let original = deck.ids
+        let seed = rng.state
+        select(original[1])
+        select(original[5])
+        XCTAssertEqual(deck.ids[1], original[5])
+        XCTAssertEqual(deck.ids[5], original[1])
+        select(original[2])
+        XCTAssertEqual(deck.ids[1], original[5])
+        let external = try XCTUnwrap(tracks.first { !original.contains($0.id) })
+        select(external.id)
+        XCTAssertEqual(Array(deck.ids.prefix(4)), [original[0], original[5], external.id, original[3]])
+        XCTAssertEqual(rng.state, seed)
+    }
+
+    func testVisibleCopiesOfSameEmbeddedRecordingShareOneRecommendationOnly() {
+        var a = song(0)
+        a.hasEmbeddedSongIdentity = true
+        var b = a
+        b.id = UUID()
+        b.filename = "copy.wav"
+        var lower = b
+        lower.id = UUID()
+        lower.bitDepth = 8
+        let tracks = [a, b, lower]
+        let index = TrackVersionIndex(tracks: tracks)
+        let visible = index.visibleTracks(in: tracks)
+        XCTAssertEqual(visible.map(\.id), [a.id, b.id])
+        var deck = HomeDeck(), rng = Seed()
+        for current in [a, b] {
+            deck.reconcile(tracks: visible, revision: 1, current: current,
+                           recording: { index.groupID(containing: $0.id) ?? $0.id.uuidString },
+                           lookup: { id in visible.first { $0.id == id } }, using: &rng)
+            XCTAssertEqual(deck.ids, [current.id])
+        }
+    }
+
+    func testEnvelopeIncludesFullMotionInSplitScreenAndLandscape() throws {
+        for (width, height) in [(320, 450), (375, 620), (744, 320), (430, 840), (1024, 720), (1194, 780)] {
+            for nameHeight: CGFloat in [38, 68] {
+                let size = CGSize(width: CGFloat(width), height: CGFloat(height))
+                let layout = HomeLayout(size: size, nameHeight: nameHeight)
+                let first = try XCTUnwrap(layout.spots.first)
+                let second = try XCTUnwrap(layout.spots.dropFirst().first)
+                XCTAssertLessThanOrEqual(layout.spots.count, HomeLayout.capacity)
+                XCTAssertLessThan(first.center.x, layout.profile.midX)
+                XCTAssertGreaterThan(first.center.y, layout.profile.midY)
+                XCTAssertGreaterThan(second.center.x, layout.profile.midX)
+                XCTAssertLessThan(second.center.y, layout.profile.midY)
+                for (index, spot) in layout.spots.enumerated() {
+                    XCTAssertGreaterThanOrEqual(spot.side, 44)
+                    XCTAssertTrue(CGRect(origin: .zero, size: size).contains(spot.envelope))
+                    XCTAssertFalse(spot.envelope.intersects(layout.profile))
+                    for other in layout.spots.prefix(index) { XCTAssertFalse(spot.envelope.intersects(other.envelope)) }
+                    for time in 0..<100 { XCTAssertTrue(spot.envelope.contains(spot.point(at: Double(time)))) }
+                }
+            }
+        }
+    }
+
+    @MainActor func testDockTracksOnlyTheHomeRootAndDoesNotDuplicateTheMini() {
+        let nav = LibraryNavigation()
+        let bar = UIView(), mini = UIImageView(), circle = UIImageView()
+        var source: UIImageView?
+        nav.home.attach(bar, artwork: mini) { source = $0 }
+        nav.home.updateCircle(circle)
+        XCTAssertTrue(source === circle)
+        XCTAssertEqual(bar.alpha, 0)
+        XCTAssertTrue(bar.accessibilityElementsHidden)
+        XCTAssertFalse(bar.isUserInteractionEnabled)
+        nav.open(.artist("Artist"))
+        XCTAssertNil(source)
+        XCTAssertEqual(bar.alpha, 1)
+        XCTAssertTrue(bar.isUserInteractionEnabled)
+        nav.tab = .search
+        nav.tab = .home
+        XCTAssertFalse(nav.home.atHome)
+        nav.homePath.removeLast()
+        XCTAssertTrue(source === circle)
+        nav.tab = .library
+        nav.tab = .home
+        nav.home.finish()
+        XCTAssertTrue(source === circle)
+        XCTAssertEqual(bar.alpha, 0)
+        XCTAssertTrue(bar.transform.isIdentity)
+    }
+
+    @MainActor func testReversingTabSelectionCleansUpTheMovingArtwork() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        let root = UIViewController()
+        window.rootViewController = root
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let bar = UIView(frame: CGRect(x: 12, y: 720, width: 366, height: 58))
+        let mini = UIImageView(frame: CGRect(x: 12, y: 13, width: 32, height: 32))
+        let circle = UIImageView(frame: CGRect(x: 252, y: 105, width: 86, height: 86))
+        circle.image = UIImage(systemName: "music.note")
+        root.view.addSubview(bar)
+        bar.addSubview(mini)
+        root.view.addSubview(circle)
+        let dock = HomeDock()
+        var source: UIImageView?
+        dock.attach(bar, artwork: mini) { source = $0 }
+        dock.updateCircle(circle)
+        let children = window.subviews.count
+        for _ in 0..<3 {
+            dock.move(toHome: false)
+            XCTAssertNil(source)
+            if !UIAccessibility.isReduceMotionEnabled && UIView.areAnimationsEnabled {
+                XCTAssertTrue(dock.isTravelling)
+                XCTAssertEqual(window.subviews.count, children + 1)
+                XCTAssertTrue(circle.isHidden)
+                XCTAssertEqual(mini.alpha, 0)
+            }
+            dock.move(toHome: true)
+            dock.updateCircle(circle)
+            dock.finish()
+            XCTAssertTrue(source === circle)
+            XCTAssertEqual(window.subviews.count, children)
+            XCTAssertFalse(circle.isHidden)
+            XCTAssertEqual(mini.alpha, 1)
+            XCTAssertTrue(bar.transform.isIdentity)
+            XCTAssertEqual(bar.alpha, 0)
+            XCTAssertFalse(bar.isUserInteractionEnabled)
+        }
+        dock.move(toHome: false)
+        dock.finish()
+        XCTAssertTrue(bar.isUserInteractionEnabled)
+        XCTAssertEqual(bar.alpha, 1)
+        XCTAssertEqual(window.subviews.count, children)
+    }
+
+    func testLocalProfileRoundTripAndInvalidPhoto() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        XCTAssertEqual(try HomeProfile.read(from: url), HomeProfile())
+        let profile = HomeProfile(name: "  Home 🎧  ", avatar: Data([1, 2]))
+        try profile.write(to: url)
+        XCTAssertThrowsError(try HomeProfile.thumbnail(Data([1, 2])))
+        let restored = try HomeProfile.read(from: url)
+        XCTAssertEqual(restored.name, "Home 🎧")
+        XCTAssertEqual(restored.avatar, profile.avatar)
+        XCTAssertThrowsError(try HomeProfile(name: "Another").write(to: url.appendingPathComponent("child")))
+        XCTAssertEqual(try HomeProfile.read(from: url), restored)
+        try HomeProfile(name: "  ").write(to: url)
+        XCTAssertEqual(try HomeProfile.read(from: url).displayName, appText("听友"))
+    }
+}

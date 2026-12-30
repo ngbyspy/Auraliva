@@ -10,6 +10,28 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class FrontMotionTests(unittest.TestCase):
+    def test_home_endpoint_changes_both_frames_only_in_its_own_window(self):
+        name = 'home-anchor.patch'
+        patch = (frontam.CONFIG / name).read_text(encoding='utf8')
+        self.assertGreater(list(frontam.PATCHES).index(name), list(frontam.PATCHES).index('artwork-close.patch'))
+        files = {section.splitlines()[0] for section in patch.split('+++ b/')[1:]}
+        self.assertEqual(files, frontam.PATCHES[name])
+        self.assertIn('home.window == popupContentView.window', patch)
+        self.assertIn('!UIAccessibilityIsReduceMotionEnabled()', patch)
+        self.assertIn('image = self.homeSource.image;', patch)
+        self.assertIn('self.homeSource.alpha = 1;', patch)
+        self.assertNotIn('setTargetFrameUpdatingTransform:', patch)
+        self.assertNotIn('LNPopupController.mm', patch)
+        self.assertNotIn('UISpringTimingParameters', patch)
+        for direction in ('Open', 'Close'):
+            path = frontam.ANIMATORS + f'_LNPopupTransition{direction}Animator.m'
+            section = patch.split('+++ b/' + path + '\n')[1].split('--- a/')[0]
+            self.assertIn('if(self.homeSource) { return self.homeFrame; }', section)
+            self.assertIn('convertRect:self.homeFrame fromView:self.popupContentView.window', section)
+            self.assertIn('if(self.homeSource) { return self.homeCorners; }', section)
+            if direction == 'Close':
+                self.assertIn('if(self.homeSource) { return; }', section)
+
     def test_samples_for_core_animation(self):
         samples = frontam.close_samples()
         self.assertEqual(len(samples), 61)

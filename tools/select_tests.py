@@ -75,6 +75,11 @@ MAPPING = {
     # AlbumGroup and SearchResults live in LibraryView, used by LibraryStore.
     # The shell also hosts the native accessory mini (MiniAccessoryStabilityTests).
     "App/LibraryView.swift": (CATALOG | {"MiniAccessoryStabilityTests", "TrackVersionTests"}, True),
+    "App/HomeLayout.swift": ({"HomeTests", "TrackVersionTests"}, True),
+    "App/HomeView.swift": ({"HomeTests", "MiniAccessoryStabilityTests", "PlaybackQueueTests"}, True),
+    "App/HomeDock.swift": ({"HomeTests", "MiniAccessoryStabilityTests", "PlayerCardDragTests"}, True),
+    "App/HomeSongs.swift": ({"HomeTests", "BrowseAndArtworkPerformanceTests"}, True),
+    "App/HomeProfile.swift": ({"HomeTests"}, True),
     # Player spring, accessory mini slot and native detail navigation wiring.
     "App/PlayerCard.swift": ({"BrowseAndArtworkPerformanceTests", "PlayerCardRenderingTests",
                               "MiniAccessoryStabilityTests"}, True),

@@ -368,3 +368,14 @@
 "风格：取数中…" = "Looking Up Genre…";
 "高音质本地播放，声音经过 iOS 系统混音。文件格式和输出采样率都不表示逐位还原。" = "iOS mixes local audio. The file format and output sample rate alone don’t guarantee bit-perfect playback.";
 "，失效 %@ 首" = ", missing %@";
+"听友" = "Music Lover";
+"名字" = "Name";
+"编辑主页" = "Edit Home";
+"恢复默认头像" = "Reset Photo";
+"头像和名字仅保存在此设备上。" = "Your photo and name are stored only on this device.";
+"无法读取这张图片，请重新选择。" = "Unable to read this image. Choose another one.";
+"未能保存主页，原来的头像和名字已保留。" = "Couldn’t save Home. Your previous photo and name are unchanged.";
+"添加音乐" = "Add Music";
+"播放并展开播放器" = "Play and Open Now Playing";
+"正在播放" = "Playing";
+"已暂停" = "Paused";

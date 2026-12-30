@@ -71,6 +71,8 @@ final class PlayerStore: NSObject, ObservableObject {
     /// Only populated while the engine is fading out the previous file.
     /// current and playbackGeneration still describe the last successful load.
     @Published private(set) var pendingQueueSelection: (track: Track, autoplay: Bool)?
+    /// Visual handoff while the previous audio file is still fading out.
+    var presentedSong: Track? { pendingQueueSelection?.track ?? current }
 
     private struct PendingPreload {
         var anchor: Track
@@ -498,6 +500,17 @@ final class PlayerStore: NSObject, ObservableObject {
             currentAudio = current
             activeVariantID = nil
         }
+    }
+
+    /// A new choice uses the ordinary load policy, including today's queue
+    /// and shuffle rules. Tapping the current artwork is presentation-only.
+    @discardableResult
+    func selectFromHome(_ track: Track) -> Bool {
+        guard track.available else { return false }
+        if presentedSong?.id == track.id { return true }
+        load(track)
+        if isLoading { pendingQueueSelection = (track, true) }
+        return pendingQueueSelection?.track.id == track.id || current?.id == track.id
     }
 
     func selectQueueTrack(_ track: Track) {

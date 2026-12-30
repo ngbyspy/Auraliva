@@ -18,9 +18,15 @@ enum PlayerDismissPan {
 /// no accessory, so the inset mini marks itself with `PlayerZoomSource`.
 @MainActor final class PlayerZoomAnchor {
     weak var view: UIView?
+    weak var home: HomeDock?
 
     func source(in window: UIWindow?) -> UIView? {
+        if let home, home.atHome { return home.anchor }
         if let view { return view }
+        return Self.accessory(in: window)
+    }
+
+    static func accessory(in window: UIWindow?) -> UIView? {
         guard #available(iOS 26, *), let root = window?.rootViewController else { return nil }
         var stack = [root]
         while let controller = stack.popLast() {
@@ -59,6 +65,7 @@ struct PlayerPresentation<Player: View>: UIViewControllerRepresentable {
     var anchor: PlayerZoomAnchor
     /// Called when the presentation has finished appearing.
     var onSettled: () -> Void
+    var onClosed: () -> Void
     @ViewBuilder var player: () -> Player
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -87,6 +94,7 @@ struct PlayerPresentation<Player: View>: UIViewControllerRepresentable {
         coordinator.anchor = anchor
         coordinator.isPresented = $isPresented
         coordinator.onSettled = onSettled
+        coordinator.onClosed = onClosed
         coordinator.makePlayer = { AnyView(player().tint(MusicTheme.accent)) }
         coordinator.host?.rootView = coordinator.makePlayer()
         coordinator.sync()
@@ -98,6 +106,7 @@ struct PlayerPresentation<Player: View>: UIViewControllerRepresentable {
         var anchor: PlayerZoomAnchor?
         var isPresented: Binding<Bool> = .constant(false)
         var onSettled: () -> Void = {}
+        var onClosed: () -> Void = {}
         var makePlayer: () -> AnyView = { AnyView(EmptyView()) }
         fileprivate var host: PlayerHostingController?
         /// The current dismissal was asked for by the app, not a user pull.
@@ -153,6 +162,7 @@ struct PlayerPresentation<Player: View>: UIViewControllerRepresentable {
                 // The user pulled the player down.
                 isPresented.wrappedValue = false
             }
+            if host == nil { onClosed() }
         }
     }
 }

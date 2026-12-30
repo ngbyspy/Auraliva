@@ -14,7 +14,76 @@ import FrontAMPlayer
 /// mounted mini without replacing it.
 @MainActor
 final class MiniAccessoryStabilityTests: XCTestCase {
+    func testHomeSelectionKeepsPausedSongAndUsesOrdinaryQueuePolicy() throws {
+        let (root, library, tracks) = try fixture(swipeSeries: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let player = PlayerStore(library: library)
+        defer { player.pause(); library.flushPlayHistory() }
+        player.load(tracks[0], autoplay: false, at: 3, context: [tracks[0], tracks[2]])
+        let generation = player.playbackGeneration
+        let queue = player.queueIDs
+        let time = player.position
+        XCTAssertTrue(player.selectFromHome(tracks[0]))
+        XCTAssertFalse(player.playing)
+        XCTAssertEqual(player.position, time)
+        XCTAssertEqual(player.playbackGeneration, generation)
+        XCTAssertEqual(player.queueIDs, queue)
+        XCTAssertEqual(library.track(tracks[0].id)?.playCount, 0)
+        XCTAssertTrue(player.selectFromHome(tracks[2]))
+        waitUntil("queued Home song opens") { player.current?.id == tracks[2].id }
+        XCTAssertEqual(player.queueIDs, queue)
+        player.toggleShuffle()
+        XCTAssertTrue(player.shuffle)
+        XCTAssertTrue(player.selectFromHome(tracks[1]))
+        waitUntil("unqueued Home song opens") { player.current?.id == tracks[1].id }
+        XCTAssertFalse(player.shuffle)
+        XCTAssertEqual(player.queueIDs, library.tracks.map(\.id))
+    }
+
+    func testHomeFirstChoiceAndFailedFileLeaveOneRealSelection() throws {
+        let (root, library, tracks) = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = PlayerStore(library: library)
+        defer { store.pause(); library.flushPlayHistory() }
+        XCTAssertNil(store.current)
+        try FileManager.default.removeItem(at: library.url(for: tracks[1]))
+        XCTAssertFalse(store.selectFromHome(tracks[1]))
+        XCTAssertNil(store.pendingQueueSelection)
+        XCTAssertNil(store.current)
+        XCTAssertTrue(store.selectFromHome(tracks[0]))
+        waitUntil("first valid selection loads") { store.current?.id == tracks[0].id }
+        XCTAssertTrue(store.playing)
+    }
+
     #if canImport(FrontAMPlayer)
+    func testHomePublishesFirstSongAndLatestFadeSelectionBeforeOpening() throws {
+        let (root, library, tracks) = try fixture(swipeSeries: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = PlayerStore(library: library)
+        defer { store.pause(); library.flushPlayHistory() }
+        let session = FrontPlayerSession(library: library, store: store)
+        session.presentFromHome { XCTFail("No popup without a track") }
+        var presented = [String]()
+        func select(_ index: Int) {
+            XCTAssertTrue(store.selectFromHome(tracks[index]))
+            session.presentFromHome {
+                presented.append(session.player.presentedTrack?.id ?? "")
+                XCTAssertEqual(session.player.presentedTrack?.id, tracks[index].id.uuidString)
+                XCTAssertEqual(store.presentedSong?.id, tracks[index].id)
+            }
+        }
+        select(0)
+        waitUntil("audio advances") { store.playing && store.position > 0 }
+        let queue = store.queueIDs
+        select(1)
+        select(2)
+        XCTAssertEqual(presented, tracks.prefix(3).map { $0.id.uuidString })
+        waitUntil("last Home selection wins") { !store.isLoading && store.current?.id == tracks[2].id }
+        XCTAssertEqual(store.queueIDs, queue)
+        XCTAssertEqual(library.track(tracks[1].id)?.playCount, 0)
+        XCTAssertEqual(library.track(tracks[2].id)?.playCount, 1)
+    }
+
     func testFrontWindowKeepsOnePlayerAcrossPlaybackAndNavigation() throws {
         let (root, library, tracks) = try fixture()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -323,7 +392,7 @@ final class MiniAccessoryStabilityTests: XCTestCase {
         let earlier = PlayerStore(library: library)
         defer { earlier.pause() }
         earlier.load(tracks[2], autoplay: false, context: tracks)
-        let earlierWindow = try show(LibraryView(library: library, player: earlier))
+        let earlierWindow = try show(LibraryView(library: library, player: earlier, initialTab: .library))
         let originalKey = displacedKey
         waitUntil("earlier mini shows its track") { MiniAccessoryProbe.trackID(for: earlier) == tracks[2].id }
 
@@ -331,7 +400,7 @@ final class MiniAccessoryStabilityTests: XCTestCase {
         let player = PlayerStore(library: library)
         defer { player.pause() }
         player.load(tracks[0], autoplay: false, context: tracks)
-        let window = try show(LibraryView(library: library, player: player))
+        let window = try show(LibraryView(library: library, player: player, initialTab: .library))
         waitUntil("mini shows the first track") { MiniAccessoryProbe.trackID(for: player) == tracks[0].id }
         earlier.load(tracks[1], autoplay: false, context: tracks)
         waitUntil("earlier mini shows its next track") { MiniAccessoryProbe.trackID(for: earlier) == tracks[1].id }
@@ -363,7 +432,7 @@ final class MiniAccessoryStabilityTests: XCTestCase {
         player.load(tracks[0], autoplay: false, context: tracks)
         MiniAccessoryProbe.reset()
 
-        let window = try show(LibraryView(library: library, player: player))
+        let window = try show(LibraryView(library: library, player: player, initialTab: .library))
         defer { hide(window) }
         waitUntil("mini shows the first track") { MiniAccessoryProbe.trackID(for: player) == tracks[0].id }
         flushMainQueue()
@@ -513,11 +582,11 @@ private struct ParentHarness: View {
         let tick = probe.tick
         switch trigger {
         case .environment:
-            LibraryView(library: library, player: player).environment(\.parentTick, tick)
+            LibraryView(library: library, player: player, initialTab: .library).environment(\.parentTick, tick)
         case .scenePhase:
-            LibraryView(library: library, player: player).environment(\.scenePhase, tick % 2 == 1 ? .inactive : .active)
+            LibraryView(library: library, player: player, initialTab: .library).environment(\.scenePhase, tick % 2 == 1 ? .inactive : .active)
         case .storeUpdate, .reRender, .keyWindow:
-            LibraryView(library: library, player: player)
+            LibraryView(library: library, player: player, initialTab: .library)
         }
     }
 }
