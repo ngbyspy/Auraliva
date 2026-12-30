@@ -1,10 +1,12 @@
 --- a/Sources/FrontAMPlayer/NowPlaying/NowPlayingContent.swift
 +++ b/Sources/FrontAMPlayer/NowPlaying/NowPlayingContent.swift
-@@ -4,0 +5,26 @@
+@@ -4,0 +5,33 @@
 +
 +// Auraliva: the popup owns this per-window measurement. It never handles touches.
 +@MainActor public final class PlayerLyricsHeaderRegion {
++    public var top: CGFloat = 0
 +    public var bottom: CGFloat = 0
++    public var isQueue = false
 +    public var enabled = false
 +    public init() {}
 +}
@@ -16,58 +18,67 @@
 +private struct LyricsHeaderDismissRegion: ViewModifier {
 +    @Environment(\.playerLyricsHeaderRegion) private var region
 +    let enabled: Bool
++    let isQueue: Bool
 +
 +    func body(content: Content) -> some View {
 +        content
-+            .onGeometryChange(for: CGFloat.self) { geometry in
-+                // The global space is the popup hosting root to which LN attaches the pan.
-+                geometry.frame(in: .global).maxY
-+            } action: { bottom in region?.bottom = bottom }
++            .onGeometryChange(for: CGRect.self) { geometry in
++                geometry.frame(in: .global)
++            } action: { frame in
++                // History can scroll into the space above the queue's song header.
++                region?.top = frame.minY
++                region?.bottom = frame.maxY
++            }
++            .onChange(of: isQueue, initial: true) { _, queue in region?.isQueue = queue }
 +            .onChange(of: enabled, initial: true) { _, visible in region?.enabled = visible }
 +            .onDisappear { region?.enabled = false }
 +    }
 +}
-@@ -364 +390,3 @@
+@@ -49,0 +83,3 @@
++    private var prioritizesHeaderDismissal: Bool {
++        isActive && (page == .lyrics || (page == .queue && !queueHeaderOffset.isReordering && !queueHeaderOffset.hasLiftedRow))
++    }
+@@ -364 +400,3 @@
 -                    )
 +                    ),
 +                    lyricsArtworkFrame: trackSwipeController.columnArtworkFrame,
 +                    splitTitleFrame: trackSwipeController.splitTitleFrame
-@@ -378 +406,2 @@
+@@ -378 +416,2 @@
 -                )
 +                ),
 +                lyricsArtworkFrame: CGRect(x: minX, y: 28, width: 56, height: 56)
-@@ -393 +422,2 @@
+@@ -393 +432,2 @@
 -                )
 +                ),
 +                lyricsArtworkFrame: trackSwipeController.columnArtworkFrame
-@@ -412,0 +443,4 @@
+@@ -412,0 +453,4 @@
 +            ),
 +            lyricsArtworkFrame: CGRect(
 +                x: contentMinX, y: NowPlayingDismissalHandleLayout.height + NowPlayingSongHeader.sharedTopInset,
 +                width: NowPlayingSongHeader.referenceHeight, height: NowPlayingSongHeader.referenceHeight
-@@ -566,0 +601 @@
-+                            .modifier(LyricsHeaderDismissRegion(enabled: isActive && page == .lyrics && isPortraitSubpage))
-@@ -679,0 +715,4 @@
+@@ -566,0 +611 @@
++                            .modifier(LyricsHeaderDismissRegion(enabled: prioritizesHeaderDismissal && isPortraitSubpage, isQueue: page == .queue))
+@@ -679,0 +725,4 @@
 +                                .frame(maxWidth: .infinity)
 +                                .onGeometryChange(for: CGRect.self) {
 +                                    $0.frame(in: .named(NowPlayingContentCoordinateSpace.name))
 +                                } action: { trackSwipeController.columnArtworkFrame = $0 }
-@@ -689,0 +729,3 @@
+@@ -689,0 +739,3 @@
 +                            .onGeometryChange(for: CGRect.self) {
 +                                $0.frame(in: .named(NowPlayingContentCoordinateSpace.name))
 +                            } action: { trackSwipeController.columnArtworkFrame = $0 }
-@@ -706,0 +749,3 @@
+@@ -706,0 +759,3 @@
 +                            .onGeometryChange(for: CGRect.self) {
 +                                $0.frame(in: .named(NowPlayingContentCoordinateSpace.name))
 +                            } action: { trackSwipeController.splitTitleFrame = $0 }
-@@ -914,0 +960,3 @@
+@@ -914,0 +970,3 @@
 +                        .onGeometryChange(for: CGRect.self) {
 +                            $0.frame(in: .named(NowPlayingContentCoordinateSpace.name))
 +                        } action: { trackSwipeController.columnArtworkFrame = $0 }
-@@ -944,0 +993 @@
-+                            .modifier(LyricsHeaderDismissRegion(enabled: isActive && page == .lyrics && header.opacity > 0))
-@@ -1188,0 +1238 @@
-+        .modifier(LyricsHeaderDismissRegion(enabled: isActive && page == .lyrics && showsSharedSongHeader))
+@@ -944,0 +1003 @@
++                            .modifier(LyricsHeaderDismissRegion(enabled: prioritizesHeaderDismissal && header.opacity > 0, isQueue: page == .queue))
+@@ -1188,0 +1248 @@
++        .modifier(LyricsHeaderDismissRegion(enabled: prioritizesHeaderDismissal && showsSharedSongHeader, isQueue: page == .queue))
 --- a/Sources/FrontAMPopup/FrontAMPlayerPopup.swift
 +++ b/Sources/FrontAMPopup/FrontAMPlayerPopup.swift
 @@ -294,0 +295 @@
@@ -75,24 +86,30 @@
 @@ -713,0 +715,2 @@
 +    let lyricsHeader = PlayerLyricsHeaderRegion()
 +    private var beganInLyricsHeader = false
-@@ -725 +728,8 @@
+@@ -725 +728,14 @@
 -        shouldReceiveTouch(in: touch.view)
 +        let y = touch.location(in: gestureRecognizer.view).y
 +        if let popupContentView {
 +            beganInLyricsHeader = lyricsHeader.enabled && y >= 0 && y < lyricsHeader.bottom
++                && (!lyricsHeader.isQueue || y >= lyricsHeader.top)
 +                && touch.view?.isDescendant(of: popupContentView) == true
 +        } else {
 +            beganInLyricsHeader = false
 +        }
++        if beganInLyricsHeader && lyricsHeader.isQueue {
++            // Claim only the initial header touch. Do not also dismiss via the collection pan.
++            queuePanAllowedToDismiss = nil
++            return true
++        }
 +        return shouldReceiveTouch(in: touch.view)
-@@ -747,0 +758,6 @@
+@@ -747,0 +764,6 @@
 +        if beganInLyricsHeader {
 +            let space = pan.view?.window ?? pan.view
 +            let delta = pan.translation(in: space)
 +            let direction = delta == .zero ? pan.velocity(in: space) : delta
 +            return direction.y > 0 && direction.y >= abs(direction.x)
 +        }
-@@ -749,0 +766,11 @@
+@@ -749,0 +772,14 @@
 +    }
 +
 +    // Resolve a drag on the actual header before the SwiftUI button / context menu.
@@ -103,10 +120,20 @@
 +    ) -> Bool {
 +        guard beganInLyricsHeader, otherGestureRecognizer.name != PlayerInteraction.trackSwipeGestureName,
 +              let root = gestureRecognizer.view, let other = otherGestureRecognizer.view else { return false }
++        if otherGestureRecognizer.name == PlayerInteraction.queueScrollGestureName && !lyricsHeader.isQueue {
++            return false
++        }
 +        return other === root || other.isDescendant(of: root)
 --- a/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/GestureRecognizers/LNPopupInteractionPanGestureRecognizer.m
 +++ b/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/GestureRecognizers/LNPopupInteractionPanGestureRecognizer.m
-@@ -169,0 +170,8 @@
+@@ -142 +142,5 @@
+-			return NO;
++			// A header touch can belong to the collection. Let the popup delegate
++			// prioritize the existing vertical pan just for that touch.
++			return [otherGestureRecognizer.name isEqualToString:@"FullScreenPlayer.QueueScroll"] &&
++				[self.forwardedDelegate respondsToSelector:_cmd] &&
++				[self.forwardedDelegate gestureRecognizer:gestureRecognizer shouldBeRequiredToFailByGestureRecognizer:otherGestureRecognizer];
+@@ -169,0 +174,8 @@
 +	// Auraliva: respect an explicit priority from the lyrics header delegate.
 +	// Requiring the opposite failure as well would block the existing dismiss pan.
 +	if([self.forwardedDelegate respondsToSelector:@selector(gestureRecognizer:shouldBeRequiredToFailByGestureRecognizer:)] &&

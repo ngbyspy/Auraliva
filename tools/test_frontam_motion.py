@@ -153,6 +153,21 @@ class FrontMotionTests(unittest.TestCase):
         self.assertIn('width: NowPlayingSongHeader.referenceHeight', geometry)
         self.assertIn('splitTitleFrame: trackSwipeController.splitTitleFrame', geometry)
 
+    def test_queue_header_prioritizes_dismissal_only_inside_visible_song_row(self):
+        patch = (frontam.CONFIG / 'lyrics-header.patch').read_text(encoding='utf8')
+        added = '\n'.join(line[1:] for line in patch.splitlines() if line.startswith('+'))
+        self.assertIn('page == .lyrics || (page == .queue && !queueHeaderOffset.isReordering', added)
+        self.assertIn('!queueHeaderOffset.hasLiftedRow', added)
+        for visible in ('showsSharedSongHeader', 'isPortraitSubpage', 'header.opacity > 0'):
+            self.assertIn(f'prioritizesHeaderDismissal && {visible}, isQueue: page == .queue', added)
+        self.assertIn('region?.top = frame.minY', added)
+        self.assertIn('region?.bottom = frame.maxY', added)
+        self.assertIn('!lyricsHeader.isQueue || y >= lyricsHeader.top', added)
+        self.assertIn('if beganInLyricsHeader && lyricsHeader.isQueue', added)
+        self.assertRegex(added, r'queuePanAllowedToDismiss = nil\s+return true\s+\}\s+return shouldReceiveTouch')
+        self.assertIn('otherGestureRecognizer.name isEqualToString:@"FullScreenPlayer.QueueScroll"', added)
+        self.assertNotIn('isScrollEnabled = false', added)
+
     def test_motion_stays_on_original_portal_and_pan(self):
         for name in ('lyrics-header.patch', 'artwork-close.patch'):
             diff = (frontam.CONFIG / name).read_text(encoding='utf8')
