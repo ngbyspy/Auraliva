@@ -19,11 +19,28 @@ final class HomeInteractionTests: XCTestCase {
 
     func testEmptyHomeHasImportAndNoPlayer() {
         let app = launch(front: true, extra: ["-emptyHomeFixture"])
-        XCTAssertTrue(app.buttons["home.import"].wait(for: \.isHittable, toEqual: true, timeout: 8))
-        XCTAssertTrue(app.buttons["home.profile"].isHittable)
+        let add = app.buttons["home.import"]
+        let profile = app.buttons["home.profile"]
+        let empty = app.descendants(matching: .any)["mini.empty"].firstMatch
+        // Profile loading and the initial library layout complete independently.
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            add.exists && add.isHittable && profile.exists && profile.isHittable
+        }, object: nil)
+        wait(for: [ready], timeout: 8)
         XCTAssertFalse(app.buttons["home.current"].exists)
         XCTAssertFalse(app.buttons["home.song.0"].exists)
-        XCTAssertFalse(app.descendants(matching: .any)["mini.empty"].exists)
+        XCTAssertFalse(empty.exists)
+        app.openLibrary()
+        XCTAssertTrue(empty.waitForExistence(timeout: 5))
+        app.tapTab(app.tabBars.buttons["主页"])
+        checkFrontHandoff(to: add, from: empty, timeout: 6)
+    }
+
+    private func checkFrontHandoff(to target: XCUIElement, from source: XCUIElement, timeout: TimeInterval) {
+        let landed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            target.exists && target.isHittable && !source.exists
+        }, object: nil)
+        wait(for: [landed], timeout: timeout)
     }
 
     func testFrontFirstSongShortPullCancelsAndLongPullReturnsToUpperRight() {
@@ -101,11 +118,19 @@ final class HomeInteractionTests: XCTestCase {
 
         for tab in [app.tabBars.buttons["资料库"], app.librarySearchTab] {
             app.tapTab(tab)
-            XCTAssertTrue(mini.waitForExistence(timeout: 5))
+            if front {
+                checkFrontHandoff(to: mini, from: current, timeout: 5)
+            } else {
+                XCTAssertTrue(mini.waitForExistence(timeout: 5))
+            }
             XCTAssertEqual(nodes.matching(identifier: front ? "mini.playPause" : "mini-player").count, 1)
             XCTAssertFalse(current.exists)
             app.tapTab(app.tabBars.buttons["主页"])
-            XCTAssertTrue(current.wait(for: \.isHittable, toEqual: true, timeout: 6))
+            if front {
+                checkFrontHandoff(to: current, from: mini, timeout: 6)
+            } else {
+                XCTAssertTrue(current.wait(for: \.isHittable, toEqual: true, timeout: 6))
+            }
             XCTAssertEqual(current.label, title)
             XCTAssertEqual(current.value as? String, "正在播放")
             XCTAssertFalse(mini.exists)

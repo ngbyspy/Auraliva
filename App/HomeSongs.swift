@@ -4,6 +4,8 @@ import UIKit
 /// UIKit moves the actual controls. Their frames are also the hit targets and
 /// transition endpoints, including on the exact frame where a finger lands.
 struct HomeSongs: UIViewRepresentable {
+    typealias Selection = @MainActor (UUID, UIImageView) -> Void
+
     let layout: HomeLayout
     let size: CGSize
     let tracks: [Track]
@@ -15,7 +17,7 @@ struct HomeSongs: UIViewRepresentable {
     let accent: Color
     let moving: Bool
     let dock: HomeDock
-    let choose: (UUID, UIImageView) -> Void
+    let choose: Selection
 
     func makeUIView(context: Context) -> Field { Field() }
 
@@ -134,7 +136,7 @@ struct HomeSongs: UIViewRepresentable {
         private var songID: UUID?
         private var url: URL?
         private var tier: CGFloat = 0
-        private var action: ((UUID, UIImageView) -> Void)?
+        private var action: Selection?
         private var animatingBadge = false
         var inFlight = false {
             didSet {
@@ -179,7 +181,7 @@ struct HomeSongs: UIViewRepresentable {
         }
 
         func update(_ track: Track, root: URL, active: Bool, playing: Bool, accent: Color, moving: Bool, index: Int,
-                    side: CGFloat, choose: @escaping (UUID, UIImageView) -> Void) {
+                    side: CGFloat, choose: @escaping Selection) {
             action = choose
             if songID != track.id && isTracking { cancelTracking(with: nil) }
             bounds = CGRect(x: 0, y: 0, width: side, height: side)
@@ -223,7 +225,7 @@ struct HomeSongs: UIViewRepresentable {
             artwork.image = next.flatMap { cache.bestCachedImage(at: $0, maxPixel: pixel) }
                 ?? Self.placeholder(track)
             guard let next, cache.cachedImage(at: next, maxPixel: pixel) == nil else { return }
-            task = Task { [weak self] in
+            task = Task { @MainActor [weak self] in
                 guard let image = await cache.load(at: next, maxPixel: pixel), !Task.isCancelled,
                       self?.url == next else { return }
                 self?.artwork.image = image

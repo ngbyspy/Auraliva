@@ -8,10 +8,10 @@
 +++ b/Sources/FrontAMPopup/FrontAMPlayerPopup.swift
 @@ -11,0 +12,2 @@
 +    private let homeVisible: Bool
-+    private let configureBar: ((UIView, UIView, @escaping (UIImageView?) -> Void) -> Void)?
++    private let configureBar: (@MainActor (UIView, UIView, @escaping @MainActor (UIImageView?) -> Void) -> Void)?
 @@ -21,0 +24,2 @@
 +        homeVisible: Bool = false,
-+        configureBar: ((UIView, UIView, @escaping (UIImageView?) -> Void) -> Void)? = nil,
++        configureBar: (@MainActor (UIView, UIView, @escaping @MainActor (UIImageView?) -> Void) -> Void)? = nil,
 @@ -30,0 +35,2 @@
 +        self.homeVisible = homeVisible
 +        self.configureBar = configureBar
@@ -22,6 +22,18 @@
 +                configureBar?(bar, bar.imageView) { [weak bar] source in
 +                    bar?.auralivaHomeSource = source
 +                }
+@@ -131,5 +140,6 @@
+-                bar.isAccessibilityElement = empty
+-                bar.accessibilityElements = empty ? [] : nil
+-                bar.accessibilityIdentifier = empty ? "mini.empty" : nil
+-                bar.accessibilityLabel = empty ? popupText("未在播放，迷你播放器") : nil
+-                bar.accessibilityTraits = empty ? [.staticText, .notEnabled] : []
++                let announceEmpty = empty && !homeVisible
++                bar.isAccessibilityElement = announceEmpty
++                bar.accessibilityElements = empty ? [] : nil
++                bar.accessibilityIdentifier = announceEmpty ? "mini.empty" : nil
++                bar.accessibilityLabel = announceEmpty ? popupText("未在播放，迷你播放器") : nil
++                bar.accessibilityTraits = announceEmpty ? [.staticText, .notEnabled] : []
 --- a/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/TransitionAnimators/_LNPopupTransitionAnimator.h
 +++ b/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/TransitionAnimators/_LNPopupTransitionAnimator.h
 @@ -26,0 +27,3 @@
@@ -37,7 +49,7 @@
 +        if(home.window != nil && home.window == popupContentView.window && !CGRectIsEmpty(home.bounds))
 +        {
 +            CGRect frame = [home convertRect:home.bounds toView:home.window];
-+            if(CGRectIntersectsRect(frame, home.window.bounds) && !UIAccessibilityIsReduceMotionEnabled())
++            if(CGRectIntersectsRect(frame, home.window.bounds))
 +            {
 +                _homeSource = home;
 +                _homeFrame = frame;

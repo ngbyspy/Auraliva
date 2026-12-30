@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 extension EnvironmentValues {
-    @Entry var presentHomePlayer: (Bool) -> Void = { _ in }
+    @Entry var presentHomePlayer: @MainActor (Bool) -> Void = { _ in }
     @Entry var legacyHomeDock: HomeDock? = nil
 }
 
@@ -18,7 +18,7 @@ extension EnvironmentValues {
     @ObservationIgnored private weak var barImage: UIView?
     @ObservationIgnored private weak var circle: UIImageView?
     @ObservationIgnored private weak var window: UIWindow?
-    @ObservationIgnored private var setSource: ((UIImageView?) -> Void)?
+    @ObservationIgnored private var setSource: (@MainActor (UIImageView?) -> Void)?
     @ObservationIgnored private var flight: UIImageView?
     @ObservationIgnored private weak var departingCircle: UIImageView?
     @ObservationIgnored private var animator: UIViewPropertyAnimator?
@@ -51,7 +51,7 @@ extension EnvironmentValues {
         expanded = false
     }
 
-    func attach(_ view: UIView, artwork: UIView, source: @escaping (UIImageView?) -> Void) {
+    func attach(_ view: UIView, artwork: UIView, source: @escaping @MainActor (UIImageView?) -> Void) {
         front = true
         if bar !== view {
             finish()
@@ -150,6 +150,8 @@ extension EnvironmentValues {
         bar.alpha = visible ? 1 : 0
         bar.isUserInteractionEnabled = visible
         bar.accessibilityElementsHidden = !visible
+        // FrontAM restores the empty announcement off Home in its customizer.
+        if !visible { bar.isAccessibilityElement = false }
     }
 
     private func miniFrame() -> CGRect? {

@@ -448,9 +448,9 @@ struct FrontPlayerHost: ViewModifier {
     @Environment(\.scenePhase) private var phase
     private let library: LibraryStore
     private let home: HomeDock
-    private let open: (LibraryRoute) -> Void
+    private let open: @MainActor (LibraryRoute) -> Void
 
-    init(library: LibraryStore, store: PlayerStore, home: HomeDock, open: @escaping (LibraryRoute) -> Void) {
+    init(library: LibraryStore, store: PlayerStore, home: HomeDock, open: @escaping @MainActor (LibraryRoute) -> Void) {
         self.library = library
         self.home = home
         self.open = open

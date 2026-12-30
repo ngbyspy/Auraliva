@@ -139,11 +139,13 @@ final class HomeTests: XCTestCase {
     @MainActor func testDockTracksOnlyTheHomeRootAndDoesNotDuplicateTheMini() {
         let nav = LibraryNavigation()
         let bar = UIView(), mini = UIImageView(), circle = UIImageView()
+        bar.isAccessibilityElement = true
         var source: UIImageView?
         nav.home.attach(bar, artwork: mini) { source = $0 }
         nav.home.updateCircle(circle)
         XCTAssertTrue(source === circle)
         XCTAssertEqual(bar.alpha, 0)
+        XCTAssertFalse(bar.isAccessibilityElement)
         XCTAssertTrue(bar.accessibilityElementsHidden)
         XCTAssertFalse(bar.isUserInteractionEnabled)
         nav.open(.artist("Artist"))

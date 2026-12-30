@@ -17,7 +17,12 @@ class FrontMotionTests(unittest.TestCase):
         files = {section.splitlines()[0] for section in patch.split('+++ b/')[1:]}
         self.assertEqual(files, frontam.PATCHES[name])
         self.assertIn('home.window == popupContentView.window', patch)
-        self.assertIn('!UIAccessibilityIsReduceMotionEnabled()', patch)
+        # The native dismiss pan requests an animated close even if SwiftUI
+        # disabled its transitions. Its endpoint must still be the Home disc.
+        self.assertIn('if(CGRectIntersectsRect(frame, home.window.bounds))', patch)
+        self.assertNotIn('UIAccessibilityIsReduceMotionEnabled()', patch)
+        dock = (ROOT / 'App/HomeDock.swift').read_text(encoding='utf8')
+        self.assertIn('guard !UIAccessibility.isReduceMotionEnabled', dock)
         self.assertIn('image = self.homeSource.image;', patch)
         self.assertIn('self.homeSource.alpha = 1;', patch)
         self.assertNotIn('setTargetFrameUpdatingTransform:', patch)
@@ -31,6 +36,15 @@ class FrontMotionTests(unittest.TestCase):
             self.assertIn('if(self.homeSource) { return self.homeCorners; }', section)
             if direction == 'Close':
                 self.assertIn('if(self.homeSource) { return; }', section)
+
+    def test_home_does_not_expose_the_hidden_empty_popup_to_voiceover(self):
+        patch = (frontam.CONFIG / 'home-anchor.patch').read_text(encoding='utf8')
+        added = '\n'.join(line[1:].strip() for line in patch.splitlines() if line.startswith('+'))
+        self.assertIn('let announceEmpty = empty && !homeVisible', added)
+        self.assertIn('bar.isAccessibilityElement = announceEmpty', added)
+        self.assertIn('bar.accessibilityIdentifier = announceEmpty ? "mini.empty" : nil', added)
+        self.assertIn('bar.accessibilityLabel = announceEmpty ?', added)
+        self.assertIn('bar.accessibilityTraits = announceEmpty ?', added)
 
     def test_samples_for_core_animation(self):
         samples = frontam.close_samples()
