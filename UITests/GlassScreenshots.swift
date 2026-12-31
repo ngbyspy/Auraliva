@@ -130,6 +130,40 @@ final class GlassScreenshots: XCTestCase {
         XCTAssertTrue(app.buttons["Songs"].waitForExistence(timeout: 5))
     }
 
+    func testAppVolumeKeepsSliderInPlaceAndRemembersItsValue() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-screenshotMode", "-appVolumeEnabled", "NO", "-appVolumePercent", "100"]
+        app.launchInChinese()
+        app.openLibrary()
+        app.buttons["更多"].firstMatch.tap()
+        app.buttons["设置"].firstMatch.tap()
+        let toggle = app.switches["settings.appVolumeEnabled"].firstMatch
+        let slider = app.sliders["settings.appVolume"].firstMatch
+        XCTAssertTrue(slider.waitForExistence(timeout: 5))
+        XCTAssertFalse(slider.isEnabled)
+        let row = toggle.frame
+        let track = slider.frame
+        func flip(_ enabled: Bool) {
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+            XCTAssertEqual(slider.isEnabled, enabled)
+            XCTAssertEqual(toggle.frame.minY, row.minY, accuracy: 1)
+            XCTAssertEqual(slider.frame.minY, track.minY, accuracy: 1)
+            XCTAssertEqual(slider.frame.height, track.height, accuracy: 1)
+            XCTAssertEqual(slider.frame.width, track.width, accuracy: 1)
+        }
+        flip(true)
+        let full = try XCTUnwrap(slider.value as? String)
+        slider.adjust(toNormalizedSliderPosition: 0.35)
+        let quieter = try XCTUnwrap(slider.value as? String)
+        XCTAssertNotEqual(quieter, full)
+        flip(false)
+        flip(true)
+        XCTAssertEqual(slider.value as? String, quieter)
+        slider.adjust(toNormalizedSliderPosition: 1)
+        flip(false)
+    }
+
     func testSearchBarSwitchKeepsSettingsRowInPlace() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

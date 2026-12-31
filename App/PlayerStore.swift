@@ -29,7 +29,7 @@ final class PlayerStore: NSObject, ObservableObject {
     }
     @Published private(set) var output = ""
     /// End-to-end judgement of the current playback chain, refreshed
-    /// whenever the track, route or actual session rate may have changed.
+    /// whenever the track, route, app volume or actual session rate changes.
     @Published private(set) var pathAssessment: AudioPathAssessment?
     private var outputSampleRate: Double = 0
     private var outputRoute: AudioRouteKind = .other
@@ -66,7 +66,8 @@ final class PlayerStore: NSObject, ObservableObject {
     var contextIDs: [UUID] { ordering.context }
     @Published var errorMessage: String?
     private let library: LibraryStore
-    private let engine = EnginePlayer()
+    let appVolume: AppVolume
+    private let engine: EnginePlayer
     var isLoading: Bool { engine.isLoading }
     /// Only populated while the engine is fading out the previous file.
     /// current and playbackGeneration still describe the last successful load.
@@ -89,9 +90,17 @@ final class PlayerStore: NSObject, ObservableObject {
     private var remoteTargets: [(MPRemoteCommand, Any)] = []
     private var ticks = 0
 
-    init(library: LibraryStore) {
+    init(library: LibraryStore, volumeDefaults: UserDefaults = .standard,
+         audioEngine: AVAudioEngine = AVAudioEngine()) {
         self.library = library
+        let volume = AppVolume(defaults: volumeDefaults)
+        appVolume = volume
+        engine = EnginePlayer(engine: audioEngine, gain: volume.gain)
         super.init()
+        volume.onGainChange = { [weak self] gain in
+            self?.engine.setOutputGain(gain)
+            self?.updatePathAssessment()
+        }
         let saved = library.playback
         ordering.queue = playableIDs(saved.queueIDs)
         ordering.context = saved.contextOrder == saved.queueIDs ? ordering.queue : playableIDs(saved.contextOrder)
@@ -627,6 +636,10 @@ final class PlayerStore: NSObject, ObservableObject {
         outputRoute = outputs.first.map { AudioRouteKind.from($0.portType) } ?? .other
         let nextOutput = "\(names.isEmpty ? appText("系统输出") : names) · \(String(format: "%.1f", outputSampleRate / 1000)) kHz"
         if output != nextOutput { output = nextOutput }
+        updatePathAssessment()
+    }
+
+    private func updatePathAssessment() {
         guard let current = currentAudio ?? current else { return }
         let assessment = outputAssessment(for: current)
         if pathAssessment != assessment { pathAssessment = assessment }
@@ -635,15 +648,12 @@ final class PlayerStore: NSObject, ObservableObject {
     /// Measure alternate descriptions against the same route as the loaded
     /// source, without querying the audio session from SwiftUI layout.
     func outputAssessment(for track: Track) -> AudioPathAssessment {
-        // The engine's digital volume is pinned at 1.0 (see EnginePlayer);
-        // the system volume shown in the player is the output device gain,
-        // not a scaling of the samples inside the engine.
         return AudioPathAssessment.assess(
             isLosslessSource: track.isLosslessSource,
             sourceSampleRate: track.sampleRate,
             sessionSampleRate: outputSampleRate,
             route: outputRoute,
-            digitalVolume: 1.0)
+            digitalVolume: appVolume.gain)
     }
 
     private func updateNowPlaying() {

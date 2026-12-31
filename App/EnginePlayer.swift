@@ -3,14 +3,12 @@ import AVFoundation
 
 /// Auraliva playback engine: `AVAudioFile` streams into an `AVAudioPlayerNode`
 /// connected straight to the engine's main mixer — no EQ, no effects, no
-/// converter nodes in between — with unity gain during steady playback. Only
-/// transport boundaries use a short node-volume envelope; the mixer stays at 1.0.
+/// converter nodes in between. Transport fades use the player node. Optional
+/// app volume uses the main mixer, so a fade-in cannot undo a user's mute.
 ///
-/// The main mixer and the system output are still Apple's; whether the chain
-/// stays bit-perfect depends on the session sample rate and the route, which
-/// `AudioPathAssessment` judges from the live session. This type only
-/// guarantees its own part: decode once, at the file's own format, with no
-/// processing, streamed in segments instead of loading a whole file into RAM.
+/// `AudioPathAssessment` checks the mixer gain, sample rate and output route.
+/// The engine decodes once at the file's own format, streaming segments
+/// instead of loading a whole file into RAM.
 @MainActor
 final class EnginePlayer {
     /// Called on the main actor when the scheduled file plays to its end.
@@ -45,11 +43,15 @@ final class EnginePlayer {
     var isLoading: Bool { pendingOperation == .load }
     var isPlaying: Bool { wantsPlayback }
 
-    init(engine: AVAudioEngine = AVAudioEngine()) {
+    init(engine: AVAudioEngine = AVAudioEngine(), gain: Float = 1) {
         self.engine = engine
         engine.attach(node)
         node.volume = 1.0
-        engine.mainMixerNode.outputVolume = 1.0
+        setOutputGain(gain)
+    }
+
+    func setOutputGain(_ gain: Float) {
+        engine.mainMixerNode.outputVolume = gain
     }
 
     /// Opens `url` and schedules it from the start (or `time`), without

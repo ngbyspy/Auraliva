@@ -20,6 +20,7 @@ struct SettingsView: View {
                     }
                     .accessibilityIdentifier("settings.language")
                 }
+                AppVolumeSection()
                 Section {
                     Toggle("自动补全专辑与封面", isOn: $albumLookup)
                         .onChange(of: albumLookup) { _, on in if on { library.startAlbumLookup() } }
@@ -49,6 +50,39 @@ struct SettingsView: View {
         }
         .environment(\.locale, language.locale)
         .tint(MusicTheme.accent)
+    }
+}
+
+private struct AppVolumeSection: View {
+    @EnvironmentObject private var volume: AppVolume
+
+    var body: some View {
+        let percentage = Text(verbatim: "\(volume.percent)%")
+        Section {
+            Toggle("应用内音量", isOn: $volume.isEnabled)
+                .accessibilityIdentifier("settings.appVolumeEnabled")
+            HStack {
+                Slider(value: Binding(get: { Double(volume.percent) },
+                                      set: { volume.setPercent(Int($0.rounded())) }),
+                       in: 0...100, step: 1) {
+                    Text("应用内音量")
+                }
+                .labelsHidden()
+                .accessibilityValue(percentage)
+                .accessibilityIdentifier("settings.appVolume")
+                // Reserve the widest value so the track stays still during a drag.
+                Text(verbatim: "100%")
+                    .hidden()
+                    .overlay(alignment: .trailing) { percentage }
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+                    .accessibilityHidden(true)
+            }
+            .disabled(!volume.isEnabled)
+        } footer: {
+            Text("仅调整 Auraliva 的播放音量。播放页音量条和实体按键仍调节系统音量。关闭后恢复到 100%，声音可能变大。")
+        }
     }
 }
 

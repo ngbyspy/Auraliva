@@ -83,7 +83,7 @@ struct AudioPathAssessment: Equatable {
         }
         guard digitalVolume >= 0.999 else {
             return AudioPathAssessment(level: .digitalVolume, title: appText("无损源 · 数字音量已缩放"),
-                detail: appText("数字音量低于 100% 会缩放每一个采样；改用输出设备的硬件音量才能保持原始采样。"))
+                detail: appText("应用内音量低于 100%，音频采样已缩放。将应用内音量调至 100% 或关闭此功能即可取消缩放。"))
         }
         guard sessionSampleRate > 0, sourceSampleRate > 0 else {
             return AudioPathAssessment(level: .unknown, title: appText("输出待确认"),
