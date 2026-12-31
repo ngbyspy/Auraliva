@@ -1,3 +1,4 @@
+import QuartzCore
 import SwiftUI
 import UIKit
 
@@ -97,6 +98,14 @@ extension EnvironmentValues {
     @ObservationIgnored private var legacyArtwork: CGRect?
     @ObservationIgnored private var lastImage: UIImage?
 
+    #if AURALIVA_DIAGNOSTICS
+    @ObservationIgnored private var isolatedRoundTrip = false
+    @ObservationIgnored private var revealDeadline: CFTimeInterval?
+    private var isolatesBar: Bool { front && isolatedRoundTrip }
+    #else
+    private var isolatesBar: Bool { false }
+    #endif
+
     var anchor: UIImageView? { atHome ? circle : nil }
     var isTravelling: Bool { flight != nil || waitingForDestination }
     var hidesSelectedDisc: Bool { front && expanded }
@@ -130,6 +139,7 @@ extension EnvironmentValues {
         setSource = source
         source(anchor)
         if !isTravelling { showBar(!atHome) }
+        else if isolatesBar, flight != nil { showBar(false) }
         startIfReady()
     }
 
@@ -171,6 +181,13 @@ extension EnvironmentValues {
     func move(toHome next: Bool) {
         guard next != atHome else { return }
         if let host = bar?.window { connect(host) }
+        #if AURALIVA_DIAGNOSTICS
+        // Change groups only at the resting mini. A reversal and the next
+        // departure from Home must use the same visibility mechanism.
+        if front, next, !isTravelling, !expanded {
+            isolatedRoundTrip = AnimationDiagnostics.shared.isolateHomeBar
+        }
+        #endif
         if !front, let window, next { bar = PlayerZoomAnchor.accessory(in: window) }
         if let circle, let host = circle.window, !next {
             lastCircle = restingFrame(of: circle, in: host)
@@ -181,6 +198,15 @@ extension EnvironmentValues {
             // Once the real control has taken over, reverse from its actual
             // pixels even if the invisible image has advanced another frame.
             let returning = front && atHome && image.alpha == 0
+            #if AURALIVA_DIAGNOSTICS
+            if front, animator != nil {
+                if atHome && !returning {
+                    AnimationDiagnostics.shared.frontTabEvent(.beforeRing, isolated: isolatesBar)
+                } else if !atHome, let revealDeadline, CACurrentMediaTime() < revealDeadline {
+                    AnimationDiagnostics.shared.frontTabEvent(.beforeReveal, isolated: isolatesBar)
+                }
+            }
+            #endif
             let live = returning && departingCircle?.window === image.window ? departingCircle : nil
             let frame = live.map { $0.convert($0.bounds, to: image.superview) } ?? layer.frame
             let radius = live == nil ? layer.cornerRadius : frame.width / 2
@@ -189,7 +215,7 @@ extension EnvironmentValues {
                 // Keep only the cover's geometry. A sampled opacity on the
                 // bar cannot restore both the glass and its content.
                 UIView.performWithoutAnimation {
-                    bar?.transform = .identity
+                    if !isolatesBar { bar?.transform = .identity }
                     showBar(false)
                     if returning {
                         setInFlight(departingCircle, true)
@@ -235,7 +261,11 @@ extension EnvironmentValues {
 
     private func showBar(_ visible: Bool) {
         guard front, let bar else { return }
-        bar.alpha = visible ? 1 : 0
+        if isolatesBar {
+            UIView.performWithoutAnimation { bar.isHidden = !visible }
+        } else {
+            bar.alpha = visible ? 1 : 0
+        }
         bar.isUserInteractionEnabled = visible
         bar.accessibilityElementsHidden = !visible
         // FrontAM restores the empty announcement off Home in its customizer.
@@ -327,16 +357,21 @@ extension EnvironmentValues {
         if departingCircle !== circle { setInFlight(departingCircle, false) }
         departingCircle = circle
         setInFlight(departingCircle, true)
-        barImage?.alpha = 0
+        if !isolatesBar { barImage?.alpha = 0 }
         let motion = UIViewPropertyAnimator(duration: 0.5, dampingRatio: 1)
         animator = motion
         motion.addAnimations {
             image.frame = target
             image.layer.cornerRadius = entering ? target.width / 2 : target.width * 0.18
         }
-        // Reversing back to Home leaves the cancelled reveal hidden. When
-        // reversing back to the mini, open it immediately from its closed pose.
-        if front, let bar, !entering || !reversing {
+        let revealDelay: CGFloat = 0.35
+        if isolatesBar {
+            // Keep the real bar in place until the window image takes over.
+            // Only the image participates in the spring, in either direction.
+            showBar(false)
+        } else if front, let bar, !entering || !reversing {
+            // Reversing back to Home leaves the cancelled reveal hidden. When
+            // reversing back to the mini, open it immediately from its closed pose.
             let shrink = CGAffineTransform(translationX: mini.midX - bar.convert(bar.bounds, to: host).midX, y: 0)
                 .scaledBy(x: min(1, mini.width / max(1, bar.bounds.width)), y: 0.7)
             UIView.performWithoutAnimation {
@@ -348,7 +383,7 @@ extension EnvironmentValues {
             motion.addAnimations({
                 bar.transform = entering ? shrink : .identity
                 bar.alpha = entering ? 0 : 1
-            }, delayFactor: entering || reversing ? 0 : 0.35)
+            }, delayFactor: entering || reversing ? 0 : revealDelay)
         }
         motion.addCompletion { [weak self, weak motion] _ in
             guard let self, let motion, self.animator === motion else { return }
@@ -362,6 +397,13 @@ extension EnvironmentValues {
             #endif
             HomeLanding.track(motion, artwork: image, panel: nil, returningTo: self)
         }
+        #if AURALIVA_DIAGNOSTICS
+        if front {
+            AnimationDiagnostics.shared.frontTabEvent(.started, isolated: isolatesBar)
+            // Keep the control group's nominal reveal window in both groups.
+            revealDeadline = !entering && !reversing ? CACurrentMediaTime() + motion.duration * Double(revealDelay) : nil
+        }
+        #endif
         motion.startAnimation()
     }
 
@@ -409,6 +451,7 @@ extension EnvironmentValues {
         self.flight = nil
         setInFlight(departingCircle, false)
         departingCircle = nil
+        guard !isolatesBar else { return }
         barImage?.alpha = 1
         if front { bar?.transform = .identity }
     }

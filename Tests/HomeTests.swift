@@ -378,7 +378,7 @@ final class HomeTests: XCTestCase {
             dock.updateCircle(disc.artwork)
         }
 
-        func reverse(at fraction: CGFloat) throws -> UIImageView {
+        func reverse(at fraction: CGFloat, isolated: Bool = false) throws -> UIImageView {
             let image = try XCTUnwrap(window.subviews.last as? UIImageView)
             let old = try XCTUnwrap(dock.animator)
             var ended = false
@@ -394,8 +394,18 @@ final class HomeTests: XCTestCase {
             XCTAssertTrue(disc.inFlight)
             XCTAssertFalse(disc.isUserInteractionEnabled)
             XCTAssertFalse(disc.isAccessibilityElement)
-            XCTAssertEqual(mini.alpha, 0)
+            XCTAssertEqual(mini.alpha, isolated ? 1 : 0)
             return image
+        }
+
+        func checkIsolatedFlight() {
+            XCTAssertTrue(dock.isTravelling)
+            XCTAssertTrue(bar.isHidden)
+            XCTAssertTrue(bar.transform.isIdentity)
+            XCTAssertEqual(bar.alpha, 1)
+            XCTAssertEqual(mini.alpha, 1)
+            XCTAssertFalse(bar.isUserInteractionEnabled)
+            XCTAssertTrue(bar.accessibilityElementsHidden)
         }
 
         func complete() throws {
@@ -404,13 +414,14 @@ final class HomeTests: XCTestCase {
             motion.finishAnimation(at: .end)
         }
 
-        func check(home: Bool) {
+        func check(home: Bool, isolated: Bool = false) {
             XCTAssertEqual(dock.atHome, home)
             XCTAssertFalse(dock.isTravelling)
             XCTAssertNil(dock.animator)
             XCTAssertTrue(home ? source === disc.artwork : source == nil)
             XCTAssertTrue(bar.transform.isIdentity)
-            XCTAssertEqual(bar.alpha, home ? 0 : 1)
+            XCTAssertEqual(bar.isHidden, isolated && home)
+            XCTAssertEqual(bar.alpha, home && !isolated ? 0 : 1)
             XCTAssertEqual(bar.isUserInteractionEnabled, !home)
             XCTAssertEqual(bar.accessibilityElementsHidden, home)
             XCTAssertNotNil(glass.effect)
@@ -496,6 +507,78 @@ final class HomeTests: XCTestCase {
         XCTAssertEqual(replacement.alpha, 1)
         tab.check(home: false)
     }
+
+    #if AURALIVA_DIAGNOSTICS
+    @MainActor func testIsolatedMiniWaitsForFlightAndReversesBeforeRing() throws {
+        let tab = try TabFlight()
+        let monitor = AnimationDiagnostics.shared
+        let previous = monitor.isolateHomeBar
+        defer { monitor.isolateHomeBar = previous; tab.window.isHidden = true }
+        tab.dock.move(toHome: false)
+        try tab.complete()
+        monitor.isolateHomeBar = true
+        tab.dock.move(toHome: true)
+        XCTAssertFalse(tab.bar.isHidden) // no replacement image yet
+        XCTAssertFalse(tab.bar.isUserInteractionEnabled)
+        tab.dock.move(toHome: false)
+        tab.check(home: false, isolated: true)
+
+        tab.dock.move(toHome: true)
+        tab.dock.updateCircle(tab.disc.artwork)
+        tab.checkIsolatedFlight()
+        let image = try tab.reverse(at: 0.2, isolated: true)
+        tab.checkIsolatedFlight()
+        try tab.complete()
+        XCTAssertNil(image.superview)
+        tab.check(home: false, isolated: true)
+    }
+
+    @MainActor func testIsolatedReentryKeepsTheSameGroupUntilTheMiniReturns() throws {
+        let tab = try TabFlight()
+        let monitor = AnimationDiagnostics.shared
+        let previous = monitor.isolateHomeBar
+        defer { monitor.isolateHomeBar = previous; tab.window.isHidden = true }
+        tab.dock.move(toHome: false)
+        try tab.complete()
+        monitor.isolateHomeBar = true
+        tab.dock.move(toHome: true)
+        tab.dock.updateCircle(tab.disc.artwork)
+        let incoming = try XCTUnwrap(tab.window.subviews.last as? UIImageView)
+        let target = tab.disc.convert(tab.disc.bounds, to: tab.window)
+        tab.dock.followIncomingCover(incoming, frame: target.offsetBy(dx: 0, dy: 25))
+        XCTAssertEqual(incoming.alpha, 0)
+        XCTAssertFalse(tab.disc.inFlight)
+        XCTAssertTrue(tab.disc.isUserInteractionEnabled)
+        XCTAssertTrue(tab.disc.isAccessibilityElement)
+        tab.checkIsolatedFlight()
+        try tab.complete()
+        tab.check(home: true, isolated: true)
+
+        tab.dock.move(toHome: false)
+        tab.checkIsolatedFlight()
+        monitor.isolateHomeBar = false
+        let image = try tab.reverse(at: 0.2, isolated: true)
+        XCTAssertNil(tab.dock.animator)
+        tab.bar.isHidden = false // simulate a native presentation before reconfiguration
+        tab.dock.attach(tab.bar, artwork: tab.mini) { [weak tab] in tab?.source = $0 }
+        tab.checkIsolatedFlight()
+        tab.dock.updateCircle(tab.disc.artwork)
+        tab.checkIsolatedFlight()
+        try tab.complete()
+        XCTAssertNil(image.superview)
+        tab.check(home: true, isolated: true)
+        tab.dock.move(toHome: false)
+        tab.checkIsolatedFlight()
+        try tab.complete()
+        tab.check(home: false, isolated: true)
+
+        tab.dock.move(toHome: true)
+        tab.dock.updateCircle(tab.disc.artwork)
+        XCTAssertEqual(tab.mini.alpha, 0)
+        try tab.complete()
+        tab.check(home: true)
+    }
+    #endif
 
     func testLocalProfileRoundTripAndInvalidPhoto() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

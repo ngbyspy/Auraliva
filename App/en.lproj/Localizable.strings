@@ -81,6 +81,9 @@
 "前往艺术家" = "Go to Artist";
 "加入" = "Add to Playlist";
 "动画诊断 · Dev" = "Animation Diagnostics · Dev";
+"仅移动封面（B 组）" = "Move Only the Artwork (B)";
+"关闭时沿用 A 组的迷你栏动画。下次进入主页生效，重启后恢复 A 组。" = "Turn off to use the original mini player animation (A). Applies on your next visit to Home. Relaunching resets it to A.";
+"切页 %@ · 封面飞行 %@ 次 · 外圈前折返 %@ 次 · 175 ms 内折返主页 %@ 次" = "Tabs %@ · Artwork flights %@ · Reversals before ring %@ · Returns to Home within 175 ms %@";
 "勾选后一起查。每首歌仍按原来的间隔依次查询，不会同时发出多条请求。离线时停在当前这一首，没查的下次再选。" = "Select songs to look up one at a time. If you go offline, lookup stops. Select the remaining songs again when connected.";
 "勾选补全（%@ 首）" = "Look Up Selected Songs (%@)";
 "单个歌单" = "Playlist";
@@ -149,7 +152,7 @@
 "已选 %@ 首" = "%@ selected";
 "年份" = "Year";
 "开始 30 秒采样" = "Record for 30 Seconds";
-"开始后关闭此页，重复展开和收起播放器，再回这里查看结果。长间隔按显示回调估算。结果仅保留在内存中。" = "Close this sheet, open and close the player several times, then return here. Long intervals are estimated from display callbacks. Results stay in memory.";
+"开始后关闭此页，切换主页和资料库，或重复展开和收起播放器，再回这里查看结果。长间隔按显示回调估算。结果仅保留在内存中。" = "Close this sheet and switch between Home and Library or open and close the player several times. Return here to see the results. Long intervals are estimated from display callbacks. Results stay in memory.";
 "开始识别" = "Identify";
 "当前没有播放歌曲" = "Not Playing";
 "循环" = "Repeat";
