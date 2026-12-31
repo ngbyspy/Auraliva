@@ -15,6 +15,7 @@
 "1 首歌曲" = "1 song";
 "Bit-Perfect（条件成立）" = "Bit-Perfect Playback Possible";
 "FrontAM 状态切换  展开 %@ 次 · 收起 %@ 次" = "FrontAM  Opened %@ times · Closed %@ times";
+"FrontAM 回主页 %@ 次 · 提前交接 %@ 次 · 中心命中 %@ 次 · 提前收尾 %@ 次" = "FrontAM returns to Home %@ · Early handoffs %@ · Center hits %@ · Early finishes %@";
 "上一首" = "Previous Track";
 "上次扫描 %@" = "Last scanned %@";
 "下一首" = "Next Track";

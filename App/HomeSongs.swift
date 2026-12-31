@@ -123,9 +123,18 @@ struct HomeSongs: UIViewRepresentable {
             for (spot, disc) in zip(spots, discs) {
                 disc.center = spot.point(at: time)
             }
+            placeCaption()
+        }
+
+        fileprivate func placeCaption() {
             caption.isHidden = captionOffset == nil || selected?.alpha == 0 || selected?.inFlight == true
             if let selected, let captionOffset {
-                caption.center = CGPoint(x: selected.center.x, y: selected.center.y + captionOffset)
+                if selected.transform.isIdentity {
+                    caption.center = CGPoint(x: selected.center.x, y: selected.center.y + captionOffset)
+                } else {
+                    let point = CGPoint(x: selected.bounds.midX, y: selected.bounds.midY + captionOffset)
+                    caption.center = selected.convert(point, to: self)
+                }
             }
         }
     }
@@ -167,6 +176,13 @@ struct HomeSongs: UIViewRepresentable {
 
         required init?(coder: NSCoder) { nil }
         deinit { task?.cancel() }
+
+        func followCover(in rect: CGRect) {
+            guard !bounds.isEmpty else { return }
+            transform = CGAffineTransform(translationX: rect.midX - center.x, y: rect.midY - center.y)
+                .scaledBy(x: rect.width / bounds.width, y: rect.height / bounds.height)
+            (superview as? Field)?.placeCaption()
+        }
 
         @objc private func tapped() {
             if let songID { action?(songID, artwork) }

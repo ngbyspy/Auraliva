@@ -118,7 +118,7 @@ class SelectionTests(unittest.TestCase):
             self.assertFalse(result["screenshots"])
 
     def test_diagnostic_changes_include_measurements_and_ui(self):
-        for file in ('App/AnimationDiagnostics.swift', 'App/PlayerCardTransition.swift'):
+        for file in ('App/AnimationDiagnostics.swift', 'App/PlayerCardTransition.swift', 'App/HomeDock.swift'):
             result = select_tests([file])
             self.assertIn('-only-testing:AuralivaTests/AnimationDiagnosticsTests', result['only_testing'])
             self.assertTrue(result['screenshots'])

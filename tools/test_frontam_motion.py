@@ -58,13 +58,33 @@ class FrontMotionTests(unittest.TestCase):
         host = (ROOT / 'App/FrontPlayback.swift').read_text(encoding='utf8')
         self.assertIn('observeHomeClose: HomeLanding.observe', host)
         dock = (ROOT / 'App/HomeDock.swift').read_text(encoding='utf8')
-        self.assertIn('if front && entering { HomeLanding.observe(motion, artwork: image, panel: nil) }', dock)
+        incoming = dock.split('if front && entering {')[1].split('motion.startAnimation()')[0]
+        self.assertIn('HomeLanding.track(motion, artwork: image, panel: nil, returningTo: self)', incoming)
+        self.assertIn('track(animator, artwork: artwork, panel: panel, returningTo: nil)', dock)
         landing = dock.split('class HomeLanding: NSObject {')[1].split('class HomeDock')[0]
         for view in ('artwork', 'panel'):
             self.assertIn(f'{view}.layer.presentation()?.frame', landing)
         self.assertIn('!animator.isReversed', landing)
         self.assertRegex(landing, r'animator.stopAnimation\(false\)\s+animator.finishAnimation\(at: \.end\)')
         self.assertNotRegex(landing, r'asyncAfter|sleep|expanded\s*=|isUserInteractionEnabled\s*=')
+
+    def test_front_tab_return_exposes_the_actual_control_during_the_spring(self):
+        dock = (ROOT / 'App/HomeDock.swift').read_text(encoding='utf8')
+        songs = (ROOT / 'App/HomeSongs.swift').read_text(encoding='utf8')
+        self.assertIn('if sawTravel, !landed, let frame {', dock)
+        self.assertIn('returningTo?.followIncomingCover(artwork, frame: frame)', dock)
+        handoff = dock.partition('func followIncomingCover(')[2].partition('private func startIfReady')[0]
+        self.assertIn('guard front, atHome, !expanded, flight === image', handoff)
+        self.assertIn('artwork === circle, artwork.window === host', handoff)
+        self.assertIn('UIView.performWithoutAnimation', handoff)
+        self.assertLess(handoff.index('image.alpha = 0'), handoff.index('setInFlight(artwork, false)'))
+        self.assertIn('disc.followCover(in: rect)', handoff)
+        self.assertIn('host.hitTest(', handoff)
+        self.assertNotRegex(handoff, r'finish\(\)|asyncAfter|addSubview|addGestureRecognizer')
+        self.assertIn('image.isUserInteractionEnabled = false', dock)
+        self.assertIn('if front { disc.transform = .identity }', dock)
+        self.assertIn('transform = CGAffineTransform(translationX: rect.midX - center.x', songs)
+        self.assertIn('caption.center = selected.convert(point, to: self)', songs)
 
     def test_home_does_not_expose_the_hidden_empty_popup_to_voiceover(self):
         patch = (frontam.CONFIG / 'home-anchor.patch').read_text(encoding='utf8')

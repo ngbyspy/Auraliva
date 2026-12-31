@@ -78,7 +78,8 @@ MAPPING = {
     "App/LibraryView.swift": (CATALOG | {"MiniAccessoryStabilityTests", "TrackVersionTests", "AppVolumeTests"}, True),
     "App/HomeLayout.swift": ({"HomeTests", "TrackVersionTests"}, True),
     "App/HomeView.swift": ({"HomeTests", "MiniAccessoryStabilityTests", "PlaybackQueueTests"}, True),
-    "App/HomeDock.swift": ({"HomeTests", "MiniAccessoryStabilityTests", "PlayerCardDragTests"}, True),
+    "App/HomeDock.swift": ({"HomeTests", "MiniAccessoryStabilityTests", "PlayerCardDragTests",
+                            "AnimationDiagnosticsTests"}, True),
     "App/HomeSongs.swift": ({"HomeTests", "BrowseAndArtworkPerformanceTests"}, True),
     "App/HomeProfile.swift": ({"HomeTests"}, True),
     # Player spring, accessory mini slot and native detail navigation wiring.

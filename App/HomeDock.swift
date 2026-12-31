@@ -12,13 +12,19 @@ extension EnvironmentValues {
     private weak var animator: UIViewPropertyAnimator?
     private weak var artwork: UIView?
     private weak var panel: UIView?
+    private weak var returningTo: HomeDock?
     private var sawTravel = false
 
     static func observe(_ animator: UIViewPropertyAnimator, artwork: UIView, panel: UIView?) {
+        track(animator, artwork: artwork, panel: panel, returningTo: nil)
+    }
+
+    static func track(_ animator: UIViewPropertyAnimator, artwork: UIView, panel: UIView?, returningTo: HomeDock?) {
         let landing = HomeLanding()
         landing.animator = animator
         landing.artwork = artwork
         landing.panel = panel
+        landing.returningTo = returningTo
         let link = CADisplayLink(target: landing, selector: #selector(HomeLanding.tick(_:)))
         animator.addCompletion { [weak link] _ in link?.invalidate() }
         link.add(to: .main, forMode: .common)
@@ -52,8 +58,15 @@ extension EnvironmentValues {
         } else {
             panelAtTarget = true
         }
-        guard shouldFinish(artwork: artwork.layer.presentation()?.frame, target: artwork.layer.frame,
-                           panelAtTarget: panelAtTarget) else { return }
+        let frame = artwork.layer.presentation()?.frame
+        let landed = shouldFinish(artwork: frame, target: artwork.layer.frame, panelAtTarget: panelAtTarget)
+        if sawTravel, !landed, let frame {
+            returningTo?.followIncomingCover(artwork, frame: frame)
+        }
+        guard landed else { return }
+        #if AURALIVA_DIAGNOSTICS
+        if returningTo != nil { AnimationDiagnostics.shared.frontHomeEvent(.earlyFinish) }
+        #endif
         link.invalidate()
         animator.stopAnimation(false)
         animator.finishAnimation(at: .end)
@@ -127,7 +140,7 @@ extension EnvironmentValues {
         setSource?(anchor)
         if let view, let host = view.window, !view.bounds.isEmpty {
             connect(host)
-            let frame = view.convert(view.bounds, to: host)
+            let frame = restingFrame(of: view, in: host)
             if animator != nil && (frame.size != lastCircle.size ||
                 abs(frame.midX - lastCircle.midX) > 1 || abs(frame.midY - lastCircle.midY) > 1) { finish() }
             needsHomeLayout = false
@@ -159,16 +172,25 @@ extension EnvironmentValues {
         if let host = bar?.window { connect(host) }
         if !front, let window, next { bar = PlayerZoomAnchor.accessory(in: window) }
         if let circle, let host = circle.window, !next {
-            lastCircle = circle.convert(circle.bounds, to: host)
+            lastCircle = restingFrame(of: circle, in: host)
             lastImage = circle.image
         }
         let interruptedAlpha = bar?.layer.presentation()?.opacity
         // A second tab selection starts at the actual in-flight pixels.
         if let image = flight, let layer = image.layer.presentation() {
-            let frame = layer.frame
-            let radius = layer.cornerRadius
+            // Once the real control has taken over, reverse from its actual
+            // pixels even if the invisible image has advanced another frame.
+            let returning = front && atHome && image.alpha == 0
+            let live = returning && departingCircle?.window === image.window ? departingCircle : nil
+            let frame = live.map { $0.convert($0.bounds, to: image.superview) } ?? layer.frame
+            let radius = live == nil ? layer.cornerRadius : frame.width / 2
             animator?.stopAnimation(true)
             animator = nil
+            if returning {
+                setInFlight(departingCircle, true)
+                if let cover = live?.image { image.image = cover }
+                image.alpha = 1
+            }
             if front { bar?.transform = .identity }
             image.frame = frame
             image.layer.cornerRadius = radius
@@ -216,6 +238,52 @@ extension EnvironmentValues {
         }
         guard let legacyArtwork else { return nil }
         return bar.convert(legacyArtwork, to: host)
+    }
+
+    private func restingFrame(of artwork: UIImageView, in host: UIWindow) -> CGRect {
+        // A UIKit refresh during arrival must not mistake the moving control
+        // for a change in Home's layout. Its untransformed center stays put.
+        if front, let disc = artwork.superview as? HomeSongs.Disc, !disc.transform.isIdentity,
+           let field = disc.superview {
+            let rect = CGRect(x: disc.center.x - disc.bounds.midX, y: disc.center.y - disc.bounds.midY,
+                              width: disc.bounds.width, height: disc.bounds.height)
+            return field.convert(rect, to: host)
+        }
+        return artwork.convert(artwork.bounds, to: host)
+    }
+
+    static func canHandOff(_ frame: CGRect, to target: CGRect) -> Bool {
+        // Both centers must be tappable inside the moving disc. On a short
+        // trip, wait for the mini artwork to grow to nearly bubble size too.
+        guard !frame.isEmpty, !target.isEmpty else { return false }
+        let distance = hypot(frame.midX - target.midX, frame.midY - target.midY)
+        return distance <= min(frame.width, target.width) / 2 && frame.width >= target.width * 0.8
+    }
+
+    /// The window image crosses the tab boundary. The real button carries
+    /// the last part of the spring, including its border, badge and hit target.
+    func followIncomingCover(_ image: UIView, frame: CGRect) {
+        guard front, atHome, !expanded, flight === image, !frame.isEmpty,
+              let host = window, image.window === host,
+              let artwork = departingCircle, artwork === circle, artwork.window === host,
+              let disc = artwork.superview as? HomeSongs.Disc, let field = disc.superview else { return }
+        let handoff = disc.inFlight
+        if handoff && !Self.canHandOff(frame, to: lastCircle) { return }
+        let rect = field.convert(frame, from: host)
+        UIView.performWithoutAnimation {
+            if handoff {
+                // Keep the image animating as a geometry source only.
+                image.alpha = 0
+                setInFlight(artwork, false)
+            }
+            disc.followCover(in: rect)
+        }
+        #if AURALIVA_DIAGNOSTICS
+        if handoff && AnimationDiagnostics.shared.recording {
+            let hit = host.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
+            AnimationDiagnostics.shared.frontHomeEvent(.handoff(hit: hit === disc))
+        }
+        #endif
     }
 
     private func startIfReady() {
@@ -273,13 +341,22 @@ extension EnvironmentValues {
             self.animator = nil
             self.finish()
         }
-        if front && entering { HomeLanding.observe(motion, artwork: image, panel: nil) }
+        if front && entering {
+            motion.isUserInteractionEnabled = true
+            #if AURALIVA_DIAGNOSTICS
+            AnimationDiagnostics.shared.frontHomeEvent(.started)
+            #endif
+            HomeLanding.track(motion, artwork: image, panel: nil, returningTo: self)
+        }
         motion.startAnimation()
     }
 
     private func setInFlight(_ view: UIImageView?, _ flying: Bool) {
         view?.isHidden = flying
-        (view?.superview as? HomeSongs.Disc)?.inFlight = flying
+        if let disc = view?.superview as? HomeSongs.Disc {
+            if front { disc.transform = .identity }
+            disc.inFlight = flying
+        }
     }
 
     func finish() {
@@ -292,7 +369,12 @@ extension EnvironmentValues {
         if flight != nil {
             flight?.removeFromSuperview()
             flight = nil
-            setInFlight(departingCircle, false)
+            if front && atHome {
+                // Also restore immediately on cancellation or a skipped sample.
+                UIView.performWithoutAnimation { setInFlight(departingCircle, false) }
+            } else {
+                setInFlight(departingCircle, false)
+            }
             departingCircle = nil
             barImage?.alpha = 1
             if front { bar?.transform = .identity }

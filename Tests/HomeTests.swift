@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 import XCTest
 @testable import Auraliva
@@ -219,6 +220,84 @@ final class HomeTests: XCTestCase {
         XCTAssertTrue(source === circle)
         XCTAssertEqual(bar.alpha, 0)
         XCTAssertTrue(bar.transform.isIdentity)
+    }
+
+    @MainActor func testFrontTabReturnAcceptsRoundedArtworkBeforeTheLastTwoPoints() {
+        // Three Dev 36 returns. Measured offsets from the final center and
+        // radii, seven video frames before the ring appeared in each take.
+        let samples: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
+            (-11, 23, 33, 39.9), (-13, 26, 33.8, 38.8), (-13, 25, 33.8, 39.1)
+        ]
+        for (x, y, r, end) in samples {
+            let target = CGRect(x: -end, y: -end, width: 2 * end, height: 2 * end)
+            let round = CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)
+            XCTAssertTrue(HomeDock.canHandOff(round, to: target))
+            XCTAssertFalse(HomeLanding.isAtTarget(round, target: target))
+            XCTAssertFalse(HomeDock.canHandOff(round.offsetBy(dx: 0, dy: end), to: target))
+            XCTAssertFalse(HomeDock.canHandOff(target.insetBy(dx: end / 2, dy: end / 2), to: target))
+        }
+    }
+
+    @MainActor func testFrontTabReturnHandsTheMovingCoverToTheButtonBeforeCompletion() throws {
+        try XCTSkipIf(UIAccessibility.isReduceMotionEnabled || !UIView.areAnimationsEnabled,
+                      "Tab flights are disabled")
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        let root = UIViewController()
+        window.rootViewController = root
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let bar = UIView(frame: CGRect(x: 12, y: 720, width: 366, height: 58))
+        let mini = UIImageView(frame: CGRect(x: 12, y: 13, width: 32, height: 32))
+        root.view.addSubview(bar)
+        bar.addSubview(mini)
+        let disc = HomeSongs.Disc(frame: CGRect(x: 240, y: 105, width: 90, height: 90))
+        let track = song(1)
+        var selected: UUID?
+        disc.update(track, root: FileManager.default.temporaryDirectory, active: true, playing: false,
+                    accent: .indigo, moving: false, index: 1, side: 90) { id, _ in selected = id }
+        root.view.addSubview(disc)
+        let resting = disc.convert(disc.bounds, to: window)
+        let dock = HomeDock()
+        dock.attach(bar, artwork: mini) { _ in }
+        dock.updateCircle(disc.artwork)
+        dock.move(toHome: false)
+        dock.finish()
+        dock.move(toHome: true)
+        dock.updateCircle(disc.artwork)
+        defer { dock.finish() }
+        let image = try XCTUnwrap(window.subviews.last as? UIImageView)
+        XCTAssertTrue(disc.inFlight)
+        XCTAssertTrue(disc.artwork.isHidden)
+        dock.followIncomingCover(image, frame: resting.offsetBy(dx: 0, dy: 100))
+        XCTAssertTrue(disc.inFlight)
+
+        let approaching = resting.insetBy(dx: 3, dy: 3).offsetBy(dx: 0, dy: 30)
+        XCTAssertFalse(HomeLanding.isAtTarget(approaching, target: resting))
+        dock.followIncomingCover(image, frame: approaching)
+        XCTAssertTrue(dock.isTravelling)
+        XCTAssertEqual(image.alpha, 0)
+        XCTAssertFalse(disc.inFlight)
+        XCTAssertFalse(disc.artwork.isHidden)
+        XCTAssertGreaterThan(disc.layer.shadowOpacity, 0)
+        XCTAssertGreaterThan(disc.artwork.layer.borderWidth, 0)
+        XCTAssertFalse(bar.isUserInteractionEnabled)
+        dock.updateCircle(disc.artwork)
+        XCTAssertTrue(dock.isTravelling)
+        let touch = CGPoint(x: approaching.midX, y: approaching.maxY - 12)
+        XCTAssertFalse(resting.contains(touch))
+        let button = try XCTUnwrap(window.hitTest(touch, with: nil) as? HomeSongs.Disc)
+        XCTAssertTrue(button === disc)
+        button.sendActions(for: .touchUpInside)
+        XCTAssertEqual(selected, track.id)
+        dock.move(toHome: false)
+        dock.finish()
+        XCTAssertTrue(disc.transform.isIdentity)
+        XCTAssertFalse(disc.inFlight)
+        XCTAssertFalse(disc.artwork.isHidden)
+        XCTAssertTrue(bar.isUserInteractionEnabled)
+        XCTAssertNil(image.superview)
     }
 
     @MainActor func testReversingTabSelectionCleansUpTheMovingArtwork() throws {
