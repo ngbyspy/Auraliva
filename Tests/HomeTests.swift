@@ -347,6 +347,156 @@ final class HomeTests: XCTestCase {
         XCTAssertEqual(window.subviews.count, children)
     }
 
+    /// A real effect view with separate content, like FrontAM's bar. Drive
+    /// the animator directly so reversal doesn't depend on tap or CI timing.
+    @MainActor private final class TabFlight {
+        let dock = HomeDock()
+        let window: UIWindow
+        let bar = UIView(frame: CGRect(x: 12, y: 720, width: 366, height: 58))
+        let glass = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
+        let mini = UIImageView(frame: CGRect(x: 12, y: 13, width: 32, height: 32))
+        let disc = HomeSongs.Disc(frame: CGRect(x: 240, y: 105, width: 90, height: 90))
+        weak var source: UIImageView?
+
+        init() throws {
+            try XCTSkipIf(UIAccessibility.isReduceMotionEnabled || !UIView.areAnimationsEnabled,
+                          "Tab flights are disabled")
+            let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+            window = UIWindow(windowScene: scene)
+            window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+            let root = UIViewController()
+            window.rootViewController = root
+            window.isHidden = false
+            root.view.addSubview(bar)
+            glass.frame = bar.bounds
+            bar.addSubview(glass)
+            glass.contentView.addSubview(mini)
+            root.view.addSubview(disc)
+            disc.artwork.frame = disc.bounds
+            disc.artwork.image = UIImage(systemName: "music.note")
+            dock.attach(bar, artwork: mini) { [weak self] in self?.source = $0 }
+            dock.updateCircle(disc.artwork)
+        }
+
+        func reverse(at fraction: CGFloat) throws -> UIImageView {
+            let image = try XCTUnwrap(window.subviews.last as? UIImageView)
+            let old = try XCTUnwrap(dock.animator)
+            var ended = false
+            old.addCompletion { ended = $0 == .end }
+            old.pauseAnimation()
+            old.fractionComplete = fraction
+            CATransaction.flush()
+            XCTAssertNotNil(image.layer.presentation())
+            dock.move(toHome: !dock.atHome)
+            XCTAssertTrue(ended)
+            XCTAssertTrue(dock.isTravelling)
+            XCTAssertTrue(image.superview === window)
+            XCTAssertTrue(disc.inFlight)
+            XCTAssertFalse(disc.isUserInteractionEnabled)
+            XCTAssertFalse(disc.isAccessibilityElement)
+            XCTAssertEqual(mini.alpha, 0)
+            return image
+        }
+
+        func complete() throws {
+            let motion = try XCTUnwrap(dock.animator)
+            motion.stopAnimation(false)
+            motion.finishAnimation(at: .end)
+        }
+
+        func check(home: Bool) {
+            XCTAssertEqual(dock.atHome, home)
+            XCTAssertFalse(dock.isTravelling)
+            XCTAssertNil(dock.animator)
+            XCTAssertTrue(home ? source === disc.artwork : source == nil)
+            XCTAssertTrue(bar.transform.isIdentity)
+            XCTAssertEqual(bar.alpha, home ? 0 : 1)
+            XCTAssertEqual(bar.isUserInteractionEnabled, !home)
+            XCTAssertEqual(bar.accessibilityElementsHidden, home)
+            XCTAssertNotNil(glass.effect)
+            XCTAssertEqual(glass.alpha, 1)
+            XCTAssertEqual(glass.contentView.alpha, 1)
+            XCTAssertEqual(mini.alpha, 1)
+            XCTAssertTrue(disc.transform.isIdentity)
+            XCTAssertFalse(disc.inFlight)
+            XCTAssertFalse(disc.artwork.isHidden)
+            XCTAssertTrue(disc.isUserInteractionEnabled)
+            XCTAssertTrue(disc.isAccessibilityElement)
+        }
+    }
+
+    @MainActor func testReturnToMiniBeforeHomeRingRestoresTheGlass() throws {
+        let tab = try TabFlight()
+        defer { tab.window.isHidden = true }
+        tab.dock.move(toHome: false)
+        try tab.complete()
+        tab.check(home: false)
+        tab.dock.move(toHome: true)
+        tab.dock.updateCircle(tab.disc.artwork)
+        let image = try tab.reverse(at: 0.2)
+        try tab.complete()
+        XCTAssertNil(image.superview)
+        tab.check(home: false)
+    }
+
+    @MainActor func testReenterHomeDuringDelayedRevealThenLeaveWithFullContent() throws {
+        let tab = try TabFlight()
+        defer { tab.window.isHidden = true }
+        tab.dock.move(toHome: false)
+        let image = try tab.reverse(at: 0.2) // before the 0.35 reveal
+        XCTAssertNil(tab.dock.animator) // waiting for the new Home layout
+        XCTAssertEqual(tab.bar.alpha, 0)
+        XCTAssertTrue(tab.bar.transform.isIdentity)
+        tab.dock.updateCircle(tab.disc.artwork)
+        XCTAssertTrue(tab.bar.transform.isIdentity)
+        try tab.complete()
+        XCTAssertNil(image.superview)
+        tab.check(home: true)
+        tab.dock.move(toHome: false)
+        try tab.complete()
+        tab.check(home: false)
+    }
+
+    @MainActor func testCancelPendingLayoutAndInterruptedReturnBeforeReentering() throws {
+        let tab = try TabFlight()
+        defer { tab.window.isHidden = true }
+        tab.dock.move(toHome: false)
+        try tab.complete()
+        tab.dock.move(toHome: true)
+        tab.dock.move(toHome: false) // Home never supplied a layout
+        tab.check(home: false)
+        tab.dock.move(toHome: true)
+        tab.dock.updateCircle(tab.disc.artwork)
+        let image = try tab.reverse(at: 0.25)
+        tab.dock.finish() // e.g. scene became inactive during the return
+        XCTAssertNil(image.superview)
+        tab.check(home: false)
+        tab.dock.move(toHome: true)
+        tab.dock.updateCircle(tab.disc.artwork)
+        try tab.complete()
+        tab.check(home: true)
+    }
+
+    @MainActor func testReattachMiniWhileReversedFlightWaitsForHomeLayout() throws {
+        let tab = try TabFlight()
+        defer { tab.window.isHidden = true }
+        tab.dock.move(toHome: false)
+        let image = try tab.reverse(at: 0.2)
+        let replacement = UIImageView(frame: tab.mini.frame)
+        tab.mini.removeFromSuperview()
+        tab.glass.contentView.addSubview(replacement)
+        tab.dock.attach(tab.bar, artwork: replacement) { [weak tab] in tab?.source = $0 }
+        XCTAssertNil(image.superview)
+        tab.check(home: true)
+        tab.dock.updateCircle(tab.disc.artwork)
+        XCTAssertFalse(tab.dock.isTravelling)
+        tab.dock.move(toHome: false)
+        XCTAssertEqual(replacement.alpha, 0)
+        try tab.complete()
+        XCTAssertEqual(replacement.alpha, 1)
+        tab.check(home: false)
+    }
+
     func testLocalProfileRoundTripAndInvalidPhoto() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: url) }

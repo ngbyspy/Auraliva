@@ -82,9 +82,38 @@ class FrontMotionTests(unittest.TestCase):
         self.assertIn('host.hitTest(', handoff)
         self.assertNotRegex(handoff, r'finish\(\)|asyncAfter|addSubview|addGestureRecognizer')
         self.assertIn('image.isUserInteractionEnabled = false', dock)
-        self.assertIn('if front { disc.transform = .identity }', dock)
+        self.assertRegex(dock, r'if front \{\s+disc\.transform = \.identity\s+'
+                               r'disc\.isUserInteractionEnabled = !flying\s+disc\.isAccessibilityElement = !flying')
         self.assertIn('transform = CGAffineTransform(translationX: rect.midX - center.x', songs)
         self.assertIn('caption.center = selected.convert(point, to: self)', songs)
+
+    def test_front_return_before_the_ring_settles_the_interrupted_glass(self):
+        dock = (ROOT / 'App/HomeDock.swift').read_text(encoding='utf8')
+        move = dock.split('func move(toHome next:')[1].split('private func showBar')[0]
+        # The visible artwork can be sampled. The bar's layer opacity cannot
+        # describe both the glass and the controls inside its effect view.
+        self.assertNotIn('bar?.layer.presentation()?.opacity', move)
+        self.assertIn('image.layer.presentation()', move)
+        self.assertIn('settleMotion()', move)
+        self.assertIn('else if front && isTravelling', move)
+        settle = dock.split('private func settleMotion()')[1].split('func finish()')[0]
+        self.assertLess(settle.index('animator = nil'), settle.index('motion.stopAnimation(false)'))
+        self.assertLess(settle.index('motion.stopAnimation(false)'), settle.index('motion.finishAnimation(at: .end)'))
+        self.assertIn('self.animator === motion', dock)
+        self.assertIn('settleMotion()', dock.split('func finish()')[1])
+
+    def test_front_reentry_does_not_replay_the_delayed_bar_reveal(self):
+        dock = (ROOT / 'App/HomeDock.swift').read_text(encoding='utf8')
+        start = dock.split('private func startIfReady()')[1].split('motion.addCompletion')[0]
+        # When the reveal is cancelled before its delay expires, only the
+        # image should move back. The next departure starts from hidden.
+        self.assertNotRegex(start, r'if !reversing \{\s+bar\.transform')
+        self.assertIn('showBar(false)', dock.split('func move(toHome next:')[1].split('private func showBar')[0])
+        self.assertIn('if front, let bar, !entering || !reversing', start)
+        self.assertIn('bar.alpha = entering ? 1 : 0', start)
+        self.assertIn('bar.alpha = entering ? 0 : 1', start)
+        self.assertIn('delayFactor: entering || reversing ? 0 : 0.35', start)
+        self.assertNotRegex(start, r'asyncAfter|removeAllAnimations|sleep')
 
     def test_home_does_not_expose_the_hidden_empty_popup_to_voiceover(self):
         patch = (frontam.CONFIG / 'home-anchor.patch').read_text(encoding='utf8')

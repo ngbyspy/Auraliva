@@ -48,7 +48,7 @@ extension EnvironmentValues {
     }
 
     @objc private func tick(_ link: CADisplayLink) {
-        // A reversed tab switch can stop its old animator without completions.
+        // Only a live, forward spring may hand off its artwork.
         guard let animator, animator.state == .active, animator.isRunning, !animator.isReversed,
               let artwork, artwork.window != nil else { link.invalidate(); return }
         let panelAtTarget: Bool
@@ -88,7 +88,7 @@ extension EnvironmentValues {
     @ObservationIgnored private var setSource: (@MainActor (UIImageView?) -> Void)?
     @ObservationIgnored private var flight: UIImageView?
     @ObservationIgnored private weak var departingCircle: UIImageView?
-    @ObservationIgnored private var animator: UIViewPropertyAnimator?
+    @ObservationIgnored private(set) var animator: UIViewPropertyAnimator?
     @ObservationIgnored private var waitingForDestination = false
     @ObservationIgnored private var needsHomeLayout = false
     @ObservationIgnored private var front = false
@@ -120,8 +120,9 @@ extension EnvironmentValues {
 
     func attach(_ view: UIView, artwork: UIView, source: @escaping @MainActor (UIImageView?) -> Void) {
         front = true
-        if bar !== view {
+        if bar !== view || barImage !== artwork {
             finish()
+            setSource?(nil)
             bar = view
         }
         barImage = artwork
@@ -175,7 +176,6 @@ extension EnvironmentValues {
             lastCircle = restingFrame(of: circle, in: host)
             lastImage = circle.image
         }
-        let interruptedAlpha = bar?.layer.presentation()?.opacity
         // A second tab selection starts at the actual in-flight pixels.
         if let image = flight, let layer = image.layer.presentation() {
             // Once the real control has taken over, reverse from its actual
@@ -184,17 +184,29 @@ extension EnvironmentValues {
             let live = returning && departingCircle?.window === image.window ? departingCircle : nil
             let frame = live.map { $0.convert($0.bounds, to: image.superview) } ?? layer.frame
             let radius = live == nil ? layer.cornerRadius : frame.width / 2
-            animator?.stopAnimation(true)
-            animator = nil
-            if returning {
-                setInFlight(departingCircle, true)
-                if let cover = live?.image { image.image = cover }
-                image.alpha = 1
+            settleMotion()
+            if front {
+                // Keep only the cover's geometry. A sampled opacity on the
+                // bar cannot restore both the glass and its content.
+                UIView.performWithoutAnimation {
+                    bar?.transform = .identity
+                    showBar(false)
+                    if returning {
+                        setInFlight(departingCircle, true)
+                        if let cover = live?.image { image.image = cover }
+                        image.alpha = 1
+                    }
+                }
             }
-            if front { bar?.transform = .identity }
             image.frame = frame
             image.layer.cornerRadius = radius
-            if let interruptedAlpha, front { bar?.alpha = CGFloat(interruptedAlpha) }
+        } else if front && isTravelling {
+            // Still waiting for Home layout, or no frame has been displayed.
+            // Don't launch a return trip from a destination we never reached.
+            atHome = next
+            setSource?(anchor)
+            finish()
+            return
         } else {
             finish()
         }
@@ -322,10 +334,12 @@ extension EnvironmentValues {
             image.frame = target
             image.layer.cornerRadius = entering ? target.width / 2 : target.width * 0.18
         }
-        if front, let bar {
+        // Reversing back to Home leaves the cancelled reveal hidden. When
+        // reversing back to the mini, open it immediately from its closed pose.
+        if front, let bar, !entering || !reversing {
             let shrink = CGAffineTransform(translationX: mini.midX - bar.convert(bar.bounds, to: host).midX, y: 0)
                 .scaledBy(x: min(1, mini.width / max(1, bar.bounds.width)), y: 0.7)
-            if !reversing {
+            UIView.performWithoutAnimation {
                 bar.transform = entering ? .identity : shrink
                 bar.alpha = entering ? 1 : 0
             }
@@ -337,7 +351,7 @@ extension EnvironmentValues {
             }, delayFactor: entering || reversing ? 0 : 0.35)
         }
         motion.addCompletion { [weak self, weak motion] _ in
-            guard let self, self.animator === motion else { return }
+            guard let self, let motion, self.animator === motion else { return }
             self.animator = nil
             self.finish()
         }
@@ -354,9 +368,23 @@ extension EnvironmentValues {
     private func setInFlight(_ view: UIImageView?, _ flying: Bool) {
         view?.isHidden = flying
         if let disc = view?.superview as? HomeSongs.Disc {
-            if front { disc.transform = .identity }
+            if front {
+                disc.transform = .identity
+                disc.isUserInteractionEnabled = !flying
+                disc.isAccessibilityElement = !flying
+            }
             disc.inFlight = flying
         }
+    }
+
+    private func settleMotion() {
+        guard let motion = animator else { return }
+        // Detach first: finishing runs completions synchronously. The old
+        // completion must not remove a cover we're about to send back.
+        animator = nil
+        guard front else { motion.stopAnimation(true); return }
+        if motion.state == .active { motion.stopAnimation(false) }
+        if motion.state == .stopped { motion.finishAnimation(at: .end) }
     }
 
     func finish() {
@@ -364,21 +392,24 @@ extension EnvironmentValues {
         needsHomeLayout = false
         legacyCoverInFlight = false
         departingMini = nil
-        animator?.stopAnimation(true)
-        animator = nil
-        if flight != nil {
-            flight?.removeFromSuperview()
-            flight = nil
-            if front && atHome {
-                // Also restore immediately on cancellation or a skipped sample.
-                UIView.performWithoutAnimation { setInFlight(departingCircle, false) }
-            } else {
-                setInFlight(departingCircle, false)
+        settleMotion()
+        if front {
+            UIView.performWithoutAnimation {
+                restoreArtwork()
+                showBar(!atHome)
             }
-            departingCircle = nil
-            barImage?.alpha = 1
-            if front { bar?.transform = .identity }
+        } else {
+            restoreArtwork()
         }
-        showBar(!atHome)
+    }
+
+    private func restoreArtwork() {
+        guard let flight else { return }
+        flight.removeFromSuperview()
+        self.flight = nil
+        setInFlight(departingCircle, false)
+        departingCircle = nil
+        barImage?.alpha = 1
+        if front { bar?.transform = .identity }
     }
 }
