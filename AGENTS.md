@@ -13,6 +13,7 @@
 - GitHub Actions 只产出未签名 IPA，用户使用 Sideloadly 自行签名安装。无需云端签名证书、Apple ID 或 AltStore 安装源。上游的开发版、预览、安装源和发布规则仅供参考。
 - 项目仓库为 `ngbyspy/Auraliva`，开发分支为 `develop`。`tools/ship.py` 只向该仓库发起任务。保留 `upstream` 以拉取原版，切勿向上游推送代码或发起任务。测试与打包仅手动触发。
 - 提交 IPA 构建后只报告提交情况，不监控、不轮询、不抓日志、不下载产物，等待用户反馈。
+- 2026-12-31 用户明确确认：旧版迷你播放器不再开发，也不再实际使用；用户始终使用新版 FrontAM。后续播放器开发、修复和验收 MUST 只针对新版 FrontAM；旧版路径代码 MAY 保留用于兼容，MUST NOT 为其新增功能或让它阻塞新版验收。
 
 ## Auraliva 开发与测试
 
