@@ -82,6 +82,7 @@ struct LibraryView: View {
             }
             .sheet(isPresented: $showSettings) {
                 SettingsView(library: library)
+                    .environmentObject(player.appVolume)
                     .presentationDragIndicator(.visible)
             }
             .sheet(isPresented: $showSources) {

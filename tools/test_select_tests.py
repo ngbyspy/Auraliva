@@ -24,6 +24,19 @@ class SelectionTests(unittest.TestCase):
                 self.assertIn("-only-testing:AuralivaTests/HomeTests", result["only_testing"])
                 self.assertEqual(result["ui_testing"], ["-only-testing:AuralivaUITests"])
 
+    def test_app_volume_selects_mixer_and_settings_coverage(self):
+        for path in ("App/AppVolume.swift", "App/SettingsView.swift", "App/LibraryView.swift",
+                     "App/PlayerStore.swift", "App/EnginePlayer.swift", "App/AudioPath.swift"):
+            with self.subTest(path=path):
+                result = select_tests([path])
+                self.assertFalse(result["full"])
+                self.assertFalse(result["recommend_full"])
+                self.assertIn("-only-testing:AuralivaTests/AppVolumeTests", result["only_testing"])
+                self.assertEqual(result["screenshots"], path in (
+                    "App/AppVolume.swift", "App/SettingsView.swift", "App/LibraryView.swift"))
+        self.assertEqual(select_tests(["Tests/AppVolumeTests.swift"])["only_testing"],
+                         ["-only-testing:AuralivaTests/AppVolumeTests"])
+
     def test_front_lyrics_mapping(self):
         result = select_tests(["App/FrontLyrics.swift"])
         self.assertFalse(result["full"])
