@@ -6,6 +6,60 @@ extension EnvironmentValues {
     @Entry var legacyHomeDock: HomeDock? = nil
 }
 
+/// End the invisible tail of a Home-bound spring through UIKit's normal
+/// completion path. The cover and the panel may travel different distances.
+@MainActor final class HomeLanding: NSObject {
+    private weak var animator: UIViewPropertyAnimator?
+    private weak var artwork: UIView?
+    private weak var panel: UIView?
+    private var sawTravel = false
+
+    static func observe(_ animator: UIViewPropertyAnimator, artwork: UIView, panel: UIView?) {
+        let landing = HomeLanding()
+        landing.animator = animator
+        landing.artwork = artwork
+        landing.panel = panel
+        let link = CADisplayLink(target: landing, selector: #selector(HomeLanding.tick(_:)))
+        animator.addCompletion { [weak link] _ in link?.invalidate() }
+        link.add(to: .main, forMode: .common)
+    }
+
+    static func isAtTarget(_ frame: CGRect, target: CGRect) -> Bool {
+        guard !frame.isEmpty, !target.isEmpty else { return false }
+        return max(abs(frame.minX - target.minX), abs(frame.maxX - target.maxX),
+                   abs(frame.minY - target.minY), abs(frame.maxY - target.maxY)) <= 2
+    }
+
+    func shouldFinish(artwork frame: CGRect?, target: CGRect, panelAtTarget: Bool) -> Bool {
+        // An initial sample may still describe the model layer. Require an
+        // observed approach before accepting a near-target frame.
+        guard let frame, !frame.isEmpty, !target.isEmpty else { return false }
+        if !Self.isAtTarget(frame, target: target) {
+            sawTravel = true
+            return false
+        }
+        return sawTravel && panelAtTarget
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        // A reversed tab switch can stop its old animator without completions.
+        guard let animator, animator.state == .active, animator.isRunning, !animator.isReversed,
+              let artwork, artwork.window != nil else { link.invalidate(); return }
+        let panelAtTarget: Bool
+        if let panel {
+            guard let frame = panel.layer.presentation()?.frame else { return }
+            panelAtTarget = Self.isAtTarget(frame, target: panel.layer.frame)
+        } else {
+            panelAtTarget = true
+        }
+        guard shouldFinish(artwork: artwork.layer.presentation()?.frame, target: artwork.layer.frame,
+                           panelAtTarget: panelAtTarget) else { return }
+        link.invalidate()
+        animator.stopAnimation(false)
+        animator.finishAnimation(at: .end)
+    }
+}
+
 /// One dock per window. The popup stays mounted while Home supplies its closed endpoint.
 /// Motion between tabs uses only a temporary image, never another player or hit-test layer.
 @MainActor @Observable final class HomeDock {
@@ -219,6 +273,7 @@ extension EnvironmentValues {
             self.animator = nil
             self.finish()
         }
+        if front && entering { HomeLanding.observe(motion, artwork: image, panel: nil) }
         motion.startAnimation()
     }
 

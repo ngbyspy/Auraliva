@@ -37,6 +37,35 @@ class FrontMotionTests(unittest.TestCase):
             if direction == 'Close':
                 self.assertIn('if(self.homeSource) { return; }', section)
 
+    def test_home_close_masks_the_whole_portal_outside_the_paused_scale(self):
+        patch = (frontam.CONFIG / 'home-anchor.patch').read_text(encoding='utf8')
+        close = patch.split('+++ b/' + frontam.ANIMATORS + '_LNPopupTransitionCloseAnimator.m\n')[1].split('--- a/')[0]
+        # An inner image radius is scaled with the paused artwork. The portal
+        # contains both that artwork and LNPopupImageView's continuous corners.
+        self.assertIn('self.transitionView.layer.cornerCurve = kCACornerCurveCircular;', close)
+        self.assertIn('self.transitionView.clipsToBounds = YES;', close)
+        self.assertIn('CGFloat radius = CGRectGetWidth(self.homeFrame) * 0.5;', close)
+        self.assertIn('self.transitionView.layer.cornerRadius = radius;', close)
+        generic = patch.split('+++ b/' + frontam.ANIMATORS + '_LNPopupTransitionGenericCloseAnimator.m\n')[1]
+        self.assertIn('if(self.homeSource) { return; }', generic)
+        self.assertNotIn('dispatch_after', close)
+
+    def test_both_front_home_arrivals_finish_through_the_native_completion(self):
+        patch = (frontam.CONFIG / 'home-anchor.patch').read_text(encoding='utf8')
+        self.assertIn('if(self.homeSource && self.transitionView && self.popupBar.auralivaHomeClose)', patch)
+        self.assertIn('auralivaHomeClose(animator, self.transitionView, self.contentTransitionWrapperView)', patch)
+        self.assertIn('observeHomeClose?(animator, artwork, panel)', patch)
+        host = (ROOT / 'App/FrontPlayback.swift').read_text(encoding='utf8')
+        self.assertIn('observeHomeClose: HomeLanding.observe', host)
+        dock = (ROOT / 'App/HomeDock.swift').read_text(encoding='utf8')
+        self.assertIn('if front && entering { HomeLanding.observe(motion, artwork: image, panel: nil) }', dock)
+        landing = dock.split('class HomeLanding: NSObject {')[1].split('class HomeDock')[0]
+        for view in ('artwork', 'panel'):
+            self.assertIn(f'{view}.layer.presentation()?.frame', landing)
+        self.assertIn('!animator.isReversed', landing)
+        self.assertRegex(landing, r'animator.stopAnimation\(false\)\s+animator.finishAnimation\(at: \.end\)')
+        self.assertNotRegex(landing, r'asyncAfter|sleep|expanded\s*=|isUserInteractionEnabled\s*=')
+
     def test_home_does_not_expose_the_hidden_empty_popup_to_voiceover(self):
         patch = (frontam.CONFIG / 'home-anchor.patch').read_text(encoding='utf8')
         added = '\n'.join(line[1:].strip() for line in patch.splitlines() if line.startswith('+'))

@@ -132,6 +132,8 @@
 "已展开" = "Expanded";
 "已开启" = "On";
 "应用内音量" = "App Volume";
+"气泡运动幅度" = "Bubble Movement";
+"设为 0% 可让歌曲气泡静止。空间不足时，气泡会自动缩小移动范围。" = "Set to 0% to keep song bubbles still. Bubbles move less when space is limited.";
 "已按文件夹整理 %@ 个歌单，共 %@ 首歌曲" = "Created %@ playlists from folders with %@ songs in total.";
 "已收藏" = "Favorited";
 "已更新" = "Updated";

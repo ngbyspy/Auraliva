@@ -17,9 +17,10 @@ FULL = ["-only-testing:AuralivaTests"]
 
 class SelectionTests(unittest.TestCase):
     def test_home_files_are_mapped_without_forcing_the_full_suite(self):
-        for component in ("Layout", "View", "Dock", "Songs", "Profile"):
+        for component in ("HomeLayout", "HomeView", "HomeDock", "HomeSongs", "HomeProfile",
+                          "SettingsView", "FrontPlayback"):
             with self.subTest(component=component):
-                result = select_tests([f"App/Home{component}.swift"])
+                result = select_tests([f"App/{component}.swift"])
                 self.assertFalse(result["full"])
                 self.assertIn("-only-testing:AuralivaTests/HomeTests", result["only_testing"])
                 self.assertEqual(result["ui_testing"], ["-only-testing:AuralivaUITests"])

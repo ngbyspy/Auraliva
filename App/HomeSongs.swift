@@ -46,14 +46,14 @@ struct HomeSongs: UIViewRepresentable {
             dock = value.dock
             if let window { value.dock.connect(window) }
             spots = value.layout.spots
-            motion = value.moving
+            motion = value.moving && spots.contains { $0.drift > 0 }
             if caption.superview == nil {
                 caption.isAccessibilityElement = false
                 caption.textAlignment = .center
-                caption.font = .preferredFont(forTextStyle: .subheadline).withSize(15)
                 caption.textColor = .label
                 addSubview(caption)
             }
+            caption.font = .preferredFont(forTextStyle: .subheadline, compatibleWith: traitCollection)
             captionOffset = nil
             while discs.count > value.tracks.count { discs.removeLast().removeFromSuperview() }
             selected = nil
@@ -66,11 +66,12 @@ struct HomeSongs: UIViewRepresentable {
                 let active = track.id == value.current
                 let disc = discs[index]
                 disc.update(track, root: value.root, active: active, playing: value.playing, accent: value.accent,
-                            moving: motion, index: index, side: spots[index].side, choose: value.choose)
+                            moving: value.moving, index: index, side: spots[index].side, choose: value.choose)
                 disc.alpha = active && value.expanded && value.dock.hidesSelectedDisc ? 0 : 1
                 if active {
                     selected = disc
-                    if let box = value.layout.caption(at: index, in: value.size) {
+                    if let box = value.layout.caption(at: index, in: value.size,
+                                                      height: max(22, ceil(caption.font.lineHeight))) {
                         caption.frame = box
                         captionOffset = box.midY - spots[index].center.y
                         caption.text = track.title

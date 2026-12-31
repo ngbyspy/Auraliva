@@ -13,6 +13,29 @@ final class HomeInteractionTests: XCTestCase {
         checkHomeRoundTrip(front: true)
     }
 
+    func testHomeBubbleSliderKeepsItsFrameAndAppVolume() throws {
+        let app = launch(front: true)
+        app.openLibrary()
+        app.buttons["更多"].firstMatch.tap()
+        app.buttons["设置"].firstMatch.tap()
+        let slider = app.sliders["settings.homeBubbleMotion"].firstMatch
+        let volume = app.sliders["settings.appVolume"].firstMatch
+        XCTAssertTrue(slider.waitForExistence(timeout: 5))
+        if !slider.isHittable { app.swipeUp() }
+        XCTAssertTrue(slider.isHittable)
+        let track = slider.frame
+        let volumeValue = try XCTUnwrap(volume.value as? String)
+        slider.adjust(toNormalizedSliderPosition: 0)
+        let still = try XCTUnwrap(slider.value as? String)
+        slider.adjust(toNormalizedSliderPosition: 1)
+        XCTAssertNotEqual(slider.value as? String, still)
+        XCTAssertEqual(slider.frame.minY, track.minY, accuracy: 1)
+        XCTAssertEqual(slider.frame.height, track.height, accuracy: 1)
+        XCTAssertEqual(slider.frame.width, track.width, accuracy: 1)
+        XCTAssertEqual(volume.value as? String, volumeValue)
+        slider.adjust(toNormalizedSliderPosition: 0.5)
+    }
+
     func testOriginalHomeRoundTripFromBothSidesAndBothTabs() {
         checkHomeRoundTrip(front: false)
     }

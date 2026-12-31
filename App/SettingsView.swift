@@ -21,6 +21,7 @@ struct SettingsView: View {
                     .accessibilityIdentifier("settings.language")
                 }
                 AppVolumeSection()
+                HomeBubbleSection()
                 Section {
                     Toggle("自动补全专辑与封面", isOn: $albumLookup)
                         .onChange(of: albumLookup) { _, on in if on { library.startAlbumLookup() } }
@@ -50,6 +51,39 @@ struct SettingsView: View {
         }
         .environment(\.locale, language.locale)
         .tint(MusicTheme.accent)
+    }
+}
+
+private struct HomeBubbleSection: View {
+    @AppStorage(HomeBubbleMotion.key) private var stored = HomeBubbleMotion.defaultPercent
+
+    var body: some View {
+        let percent = HomeBubbleMotion.percent(stored)
+        let readout = Text(Double(percent) / 100, format: .percent.precision(.fractionLength(0)))
+        Section {
+            VStack(alignment: .leading) {
+                LabeledContent("气泡运动幅度") {
+                    Text(Double(HomeBubbleMotion.maximum) / 100, format: .percent)
+                        .hidden()
+                        .overlay(alignment: .trailing) { readout }
+                        .monospacedDigit()
+                        .fixedSize()
+                }
+                .accessibilityHidden(true)
+                Slider(value: Binding(get: { Double(HomeBubbleMotion.percent(stored)) },
+                                      set: { stored = HomeBubbleMotion.percent(Int($0.rounded())) }),
+                       in: 0...Double(HomeBubbleMotion.maximum), step: 10) {
+                    Text("气泡运动幅度")
+                }
+                .labelsHidden()
+                .accessibilityValue(readout)
+                .accessibilityIdentifier("settings.homeBubbleMotion")
+            }
+        } header: {
+            Text("主页")
+        } footer: {
+            Text("设为 0% 可让歌曲气泡静止。空间不足时，气泡会自动缩小移动范围。")
+        }
     }
 }
 

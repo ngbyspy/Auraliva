@@ -50,7 +50,7 @@ CATALOG = LIBRARY | {
 MAPPING = {
     "App/FrontPlayback.swift": ({"MiniAccessoryStabilityTests", "PlayerCardDragTests",
                                  "LyricPlaybackTests", "PlaybackQueueTests",
-                                 "FrontLyricsTests", "TrackVersionTests"}, True),
+                                 "FrontLyricsTests", "TrackVersionTests", "HomeTests"}, True),
     "App/FrontLyrics.swift": ({"FrontLyricsTests"}, False),
     "App/AnimationDiagnostics.swift": ({"AnimationDiagnosticsTests", "PlayerCardRenderingTests"}, True),
     "App/AppVolume.swift": ({"AppVolumeTests", "AudioPathTests"}, True),
@@ -107,7 +107,7 @@ MAPPING = {
     "App/AppLanguage.swift": (LIBRARY | PLAYBACK | {"AppLanguageTests", "MusicBrainzTests", "SearchResultsTests"}, True),
     "App/LibrarySearchBar.swift": ({"LibrarySearchBarTests", "SearchResultsTests", "PlaylistSearchCacheTests"}, True),
     "App/SettingsView.swift": ({"AppLanguageTests", "AnimationDiagnosticsTests", "MusicBrainzTests",
-                                "LibrarySearchBarTests", "AppVolumeTests"}, True),
+                                "LibrarySearchBarTests", "AppVolumeTests", "HomeTests"}, True),
     "App/SourcesView.swift": ({"FolderScanTests", "FolderPlaylistTests", "MusicBrainzTests"}, True),
     "App/SearchTabReselect.swift": ({"SearchResultsTests"}, True),
     "App/ScreenshotFixture.swift": (LIBRARY | PLAYBACK, True),

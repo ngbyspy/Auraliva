@@ -90,6 +90,14 @@ struct HomeDeck {
     }
 }
 
+enum HomeBubbleMotion {
+    static let key = "homeBubbleMotionPercent"
+    static let defaultPercent = 150
+    static let maximum = 300
+
+    static func percent(_ value: Int) -> Int { min(maximum, max(0, value)) }
+}
+
 struct HomeLayout: Equatable {
     static let capacity = 6
     struct Spot: Equatable {
@@ -108,26 +116,52 @@ struct HomeLayout: Equatable {
             let radius = side / 2 + drift + 6
             return CGRect(x: center.x - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius)
         }
+
+        func adjusted(to requested: CGFloat, in bounds: CGRect, avoiding profile: CGRect, neighbors: [Spot]) -> Spot {
+            // A square can grow until its last separating axis closes. Split
+            // each shared gap equally so both neighbors can move at once.
+            let box = envelope
+            func gap(to other: CGRect) -> CGFloat {
+                max(other.minX - box.maxX, box.minX - other.maxX,
+                    other.minY - box.maxY, box.minY - other.maxY)
+            }
+            var room = min(box.minX - bounds.minX, bounds.maxX - box.maxX,
+                           box.minY - bounds.minY, bounds.maxY - box.maxY, gap(to: profile))
+            for other in neighbors where other.center != center {
+                room = min(room, gap(to: other.envelope) / 2)
+            }
+            let allowed = max(0, drift + room - 0.5)
+            return Spot(center: center, side: side, drift: min(requested, allowed), phase: phase)
+        }
     }
 
     let profile: CGRect
     let avatar: CGFloat
     let spots: [Spot]
 
-    func caption(at index: Int, in size: CGSize) -> CGRect? {
+    func caption(at index: Int, in size: CGSize, height: CGFloat = 22) -> CGRect? {
         guard spots.indices.contains(index) else { return nil }
         let spot = spots[index]
-        let width = min(158, spot.side + 52)
-        let frame = CGRect(x: spot.center.x - width / 2, y: spot.center.y + spot.side / 2 + 8,
-                           width: width, height: 22)
-        let expanded = frame.insetBy(dx: -spot.drift, dy: -spot.drift)
-        guard CGRect(origin: .zero, size: size).contains(expanded), !expanded.intersects(profile),
-              !spots.indices.contains(where: { $0 != index && spots[$0].envelope.intersects(expanded) })
-        else { return nil }
-        return frame
+        let x = spot.center.x
+        let offset = spot.side / 2 + 8
+        let obstacles = [profile] + spots.indices.filter { $0 != index }.map { spots[$0].envelope }
+        // Fit the full swept label, preferring below the disc. A narrow
+        // caption can still fit beside the profile when a wide one cannot.
+        for y in [spot.center.y + offset, spot.center.y - offset - height] {
+            let top = y - spot.drift, bottom = y + height + spot.drift
+            guard top >= 0, bottom <= size.height else { continue }
+            var room = min(x, size.width - x)
+            for box in obstacles where box.maxY >= top && box.minY <= bottom {
+                room = min(room, max(box.minX - x, x - box.maxX))
+            }
+            let width = min(158, spot.side + 52, 2 * (room - spot.drift - 1))
+            guard width >= min(64, spot.side) else { continue }
+            return CGRect(x: x - width / 2, y: y, width: width, height: height)
+        }
+        return nil
     }
 
-    init(size: CGSize, nameHeight: CGFloat) {
+    init(size: CGSize, nameHeight: CGFloat, motionPercent: Int = HomeBubbleMotion.defaultPercent) {
         let w = max(1, size.width), h = max(1, size.height)
         let compact = w < 520 || h < 390
         let limit = min(w, h)
@@ -171,6 +205,9 @@ struct HomeLayout: Equatable {
                 break
             }
         }
-        spots = placed
+        // Lay out at the original amplitude first. Moving the slider must
+        // never resize, reshuffle or evict a song, even in a narrow window.
+        let requested = drift * CGFloat(HomeBubbleMotion.percent(motionPercent)) / 100
+        spots = placed.map { $0.adjusted(to: requested, in: available, avoiding: reserve, neighbors: placed) }
     }
 }

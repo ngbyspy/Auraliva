@@ -10,6 +10,7 @@ struct HomeView: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.presentHomePlayer) private var present
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(HomeBubbleMotion.key) private var motionPercent = HomeBubbleMotion.defaultPercent
     @ScaledMetric(relativeTo: .title) private var nameSize: CGFloat = 31
     @State private var voiceOver = UIAccessibility.isVoiceOverRunning
     @State private var profile = HomeProfile()
@@ -40,7 +41,8 @@ struct HomeView: View {
         GeometryReader { proxy in
             let size = proxy.size
             let font = min(nameSize, size.height < 350 ? 30 : 48)
-            let layout = HomeLayout(size: size, nameHeight: ceil(font * 1.4))
+            let layout = HomeLayout(size: size, nameHeight: ceil(font * 1.4),
+                                    motionPercent: reduceMotion || voiceOver ? 0 : motionPercent)
             let current = song
             let ids = dock.deck.visible(limit: layout.spots.count, current: current?.id)
             let tracks = ids.compactMap { library.track($0) }.filter(\.available)

@@ -136,6 +136,62 @@ final class HomeTests: XCTestCase {
         }
     }
 
+    func testMotionRangePreservesSlotsAndReservesTheMovingTitle() throws {
+        XCTAssertEqual(HomeBubbleMotion.percent(-1), 0)
+        XCTAssertEqual(HomeBubbleMotion.percent(400), 300)
+        for (width, height) in [(320, 265), (320, 450), (390, 690), (744, 320), (520, 640), (600, 540), (1024, 720)] {
+            let size = CGSize(width: CGFloat(width), height: CGFloat(height))
+            let bounds = CGRect(origin: .zero, size: size).insetBy(dx: 6, dy: 6)
+            let original = HomeLayout(size: size, nameHeight: 68, motionPercent: 100)
+            let baseline = min(13, max(3, min(size.width, size.height) * 0.015))
+            XCTAssertGreaterThanOrEqual(original.spots.count, 2)
+            for percent in [0, 50, 100, 150, 300] {
+                let layout = HomeLayout(size: size, nameHeight: 68, motionPercent: percent)
+                XCTAssertEqual(layout.spots.map(\.center), original.spots.map(\.center))
+                XCTAssertEqual(layout.spots.map(\.side), original.spots.map(\.side))
+                for (index, spot) in layout.spots.enumerated() {
+                    if percent == 0 { XCTAssertEqual(spot.point(at: 8), spot.center) }
+                    if width == 1024 {
+                        XCTAssertEqual(spot.drift, baseline * CGFloat(percent) / 100, accuracy: 0.001)
+                    }
+                    XCTAssertTrue(bounds.contains(spot.envelope))
+                    XCTAssertFalse(layout.profile.insetBy(dx: -0.49, dy: -0.49).intersects(spot.envelope))
+                    let others = layout.spots.filter { $0.center != spot.center }
+                    XCTAssertFalse(others.contains { $0.envelope.intersects(spot.envelope) })
+                    for height: CGFloat in [22, 54] {
+                        guard let caption = layout.caption(at: index, in: size, height: height) else { continue }
+                        XCTAssertEqual(abs(caption.midY - spot.center.y), (spot.side + height) / 2 + 8,
+                                       accuracy: 0.001)
+                        let travel = caption.insetBy(dx: -spot.drift, dy: -spot.drift)
+                        XCTAssertTrue(CGRect(origin: .zero, size: size).contains(travel))
+                        XCTAssertFalse(travel.intersects(layout.profile))
+                        XCTAssertFalse(others.contains { $0.envelope.intersects(travel) })
+                    }
+                }
+                if width == 1024 {
+                    let title = try XCTUnwrap(layout.caption(at: 0, in: size))
+                    XCTAssertGreaterThan(title.minY, layout.spots[0].center.y)
+                }
+            }
+        }
+    }
+
+    @MainActor func testHomeLandingRequiresActualTravelAndBothVisibleFrames() {
+        let landing = HomeLanding()
+        let bubble = CGRect(x: 252, y: 105, width: 86, height: 86)
+        func sample(_ cover: CGRect?, panel: Bool = true) -> Bool {
+            landing.shouldFinish(artwork: cover, target: bubble, panelAtTarget: panel)
+        }
+        XCTAssertFalse(sample(nil))
+        XCTAssertFalse(sample(.zero))
+        XCTAssertFalse(sample(bubble))
+        XCTAssertFalse(sample(bubble.offsetBy(dx: 0, dy: 100)))
+        XCTAssertFalse(sample(bubble.insetBy(dx: -4, dy: -4)))
+        XCTAssertFalse(sample(bubble, panel: false))
+        XCTAssertFalse(sample(bubble.offsetBy(dx: 3, dy: 0)))
+        XCTAssertTrue(sample(bubble.offsetBy(dx: 1, dy: -1)))
+    }
+
     @MainActor func testDockTracksOnlyTheHomeRootAndDoesNotDuplicateTheMini() {
         let nav = LibraryNavigation()
         let bar = UIView(), mini = UIImageView(), circle = UIImageView()

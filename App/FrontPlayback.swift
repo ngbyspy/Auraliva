@@ -463,6 +463,7 @@ struct FrontPlayerHost: ViewModifier {
                 isPresented: $isPresented,
                 homeVisible: home.atHome,
                 configureBar: home.attach,
+                observeHomeClose: HomeLanding.observe,
                 artwork: session.services.artwork,
                 onClose: finishNavigation
             ) {

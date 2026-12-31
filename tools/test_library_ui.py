@@ -68,6 +68,20 @@ class LibraryUITests(unittest.TestCase):
         self.assertEqual(self.strings('en')['主页'], 'Home')
         self.assertEqual(self.strings('zh-Hans')['主页'], '主页')
 
+    def test_home_motion_is_localized_and_independent_of_volume(self):
+        settings = read('App/SettingsView.swift')
+        home = read('App/HomeView.swift')
+        for source in (settings, home):
+            self.assertIn('@AppStorage(HomeBubbleMotion.key)', source)
+        self.assertIn('motionPercent: reduceMotion || voiceOver ? 0 : motionPercent', home)
+        section = settings.split('private struct HomeBubbleSection')[1].split('private struct AppVolumeSection')[0]
+        self.assertIn('.accessibilityValue(readout)', section)
+        self.assertNotIn('appVolume', section)
+        for key in ('气泡运动幅度', '设为 0% 可让歌曲气泡静止。空间不足时，气泡会自动缩小移动范围。'):
+            self.assertIn(key, section)
+            self.assertEqual(self.strings('zh-Hans')[key], key)
+            self.assertNotEqual(self.strings('en')[key], key)
+
     def test_pin_labels_and_symbols_are_separate_from_the_three_stars(self):
         library = read('App/LibraryView.swift')
         self.assertIn('Tab("置顶项", systemImage: "pin.fill", value: AppTab.favorites)', library)
