@@ -94,6 +94,7 @@
 "取消授权并移除资料库条目" = "Revoke Access and Remove from Library";
 "取消收藏" = "Undo Favorite";
 "取消置顶" = "Unpin";
+"仅调整 Auraliva 的播放音量。播放页音量条和实体按键仍调节系统音量。关闭后恢复到 100%，声音可能变大。" = "Adjusts only Auraliva’s playback volume. The player slider and hardware buttons still control system volume. Turning this off restores app volume to 100% and may make playback louder.";
 "只从资料库和歌单里去掉。不会删除磁盘上的文件。" = "Only library and playlist entries will be removed. Files on disk are kept.";
 "只从资料库和歌单里去掉，不会删除原文件。文件回到原路径后，重新扫描会再加入。" = "Removes songs from your library and playlists. Original files are kept. Rescan after restoring files to their original paths to add them again.";
 "只清除授权和资料库索引，不会删除原文件。" = "Only folder access and library entries will be removed. Original files are kept.";
@@ -130,6 +131,7 @@
 "已将%lld首歌曲添加到%lld个播放列表" = "Added %lld to %lld playlists";
 "已展开" = "Expanded";
 "已开启" = "On";
+"应用内音量" = "App Volume";
 "已按文件夹整理 %@ 个歌单，共 %@ 首歌曲" = "Created %@ playlists from folders with %@ songs in total.";
 "已收藏" = "Favorited";
 "已更新" = "Updated";
@@ -177,7 +179,7 @@
 "播放路径" = "Audio Path";
 "播放进度" = "Playback Position";
 "收起播放器" = "Minimize Player";
-"数字音量低于 100% 会缩放每一个采样；改用输出设备的硬件音量才能保持原始采样。" = "Digital volume below 100% scales each sample. Use the output device’s hardware volume to preserve the original samples.";
+"应用内音量低于 100%，音频采样已缩放。将应用内音量调至 100% 或关闭此功能即可取消缩放。" = "App Volume is below 100%, so Auraliva is scaling the audio samples. Set App Volume to 100% or turn it off to stop scaling.";
 "文件" = "File";
 "文件夹授权失败：%@" = "Couldn’t access the folder: %@";
 "文件已失效 · 请重新扫描" = "File Missing · Rescan Folder";

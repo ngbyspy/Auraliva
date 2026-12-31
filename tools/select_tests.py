@@ -33,7 +33,7 @@ PLAYBACK = {"PlaybackQueueTests", "AudioPathTests", "GaplessPlaybackTests",
 # These integration classes instantiate PlayerStore -> EnginePlayer, not just
 # LibraryStore (testToggleStartsFirstAvailableTrack / upcoming queue mutations).
 PLAYER_INTEGRATION = {"FolderScanTests", "FolderPlaylistTests", "LyricPlaybackTests",
-                      "InterruptionResumeTests"}
+                      "InterruptionResumeTests", "AppVolumeTests"}
 LIBRARY = {
     "LibraryTests", "FolderScanTests", "LibraryCatalogTests",
     "PlaylistManagementTests", "FolderPlaylistTests",
@@ -53,6 +53,7 @@ MAPPING = {
                                  "FrontLyricsTests", "TrackVersionTests"}, True),
     "App/FrontLyrics.swift": ({"FrontLyricsTests"}, False),
     "App/AnimationDiagnostics.swift": ({"AnimationDiagnosticsTests", "PlayerCardRenderingTests"}, True),
+    "App/AppVolume.swift": ({"AppVolumeTests", "AudioPathTests"}, True),
     "App/EnginePlayer.swift": (PLAYBACK | PLAYER_INTEGRATION, False),
     "App/TransportFader.swift": (PLAYBACK | PLAYER_INTEGRATION, False),
     "App/TransportEnvelopeDriver.swift": (PLAYBACK | PLAYER_INTEGRATION, False),
@@ -74,7 +75,7 @@ MAPPING = {
                                    "TrackVersionTests"}, False),
     # AlbumGroup and SearchResults live in LibraryView, used by LibraryStore.
     # The shell also hosts the native accessory mini (MiniAccessoryStabilityTests).
-    "App/LibraryView.swift": (CATALOG | {"MiniAccessoryStabilityTests", "TrackVersionTests"}, True),
+    "App/LibraryView.swift": (CATALOG | {"MiniAccessoryStabilityTests", "TrackVersionTests", "AppVolumeTests"}, True),
     # Player spring, accessory mini slot and native detail navigation wiring.
     "App/PlayerCard.swift": ({"BrowseAndArtworkPerformanceTests", "PlayerCardRenderingTests",
                               "MiniAccessoryStabilityTests"}, True),
@@ -100,7 +101,8 @@ MAPPING = {
     "App/PlaylistArtworkEditor.swift": ({"PlaylistManagementTests", "FolderPlaylistTests"}, True),
     "App/AppLanguage.swift": (LIBRARY | PLAYBACK | {"AppLanguageTests", "MusicBrainzTests", "SearchResultsTests"}, True),
     "App/LibrarySearchBar.swift": ({"LibrarySearchBarTests", "SearchResultsTests", "PlaylistSearchCacheTests"}, True),
-    "App/SettingsView.swift": ({"AppLanguageTests", "AnimationDiagnosticsTests", "MusicBrainzTests", "LibrarySearchBarTests"}, True),
+    "App/SettingsView.swift": ({"AppLanguageTests", "AnimationDiagnosticsTests", "MusicBrainzTests",
+                                "LibrarySearchBarTests", "AppVolumeTests"}, True),
     "App/SourcesView.swift": ({"FolderScanTests", "FolderPlaylistTests", "MusicBrainzTests"}, True),
     "App/SearchTabReselect.swift": ({"SearchResultsTests"}, True),
     "App/ScreenshotFixture.swift": (LIBRARY | PLAYBACK, True),
