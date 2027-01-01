@@ -23,9 +23,13 @@
 | [LNPopupUI 和 LNPopupController](https://github.com/Fab1e2000/FrontAM/tree/967500f61747bb9fd3527be5b793ec68f91830a2/Vendor) | 采用 FrontAM 随附版本，见[两份 MIT 原文](licenses/LN-dependencies.md)和[本地改动](../Integration/FrontAM/README.md)。 |
 | [LNSwiftUIUtils 1.1.5](https://github.com/LeoNatan/LNSwiftUIUtils/tree/181a95b992f84d99a14c562c86e8ebef3cbcdca9) 和 [LNSystemMarqueeLabel 0.1.2](https://github.com/LeoNatan/LNSystemMarqueeLabel/tree/a87c80c36e8cc84f05a691da33c838a8e93015f6) | [MIT 声明](licenses/LN-dependencies.md) |
 
-0.5.5 开发中，主页的构图、选歌和本机资料由 Auraliva 实现。[主页转场补丁](../Integration/FrontAM/home-anchor.patch)给 FrontAM 0.4.10 的弹出播放器和随包 LNPopupController 增加当前窗口内的圆形封面位置。主页与其他标签共用原有播放页、手势和队列。头像、封面与曲目取自本机，未增加第三方素材或依赖。
+0.5.5 起，主页的构图、选歌和本机资料由 Auraliva 实现。[主页转场补丁](../Integration/FrontAM/home-anchor.patch)给 FrontAM 0.4.10 的弹出播放器和随包 LNPopupController 增加当前窗口内的圆形封面位置。主页与其他标签共用原有播放页、手势和队列。头像、封面与曲目取自本机，未增加第三方素材或依赖。
 
 ## 历史 IPA
+
+### 正式版 0.5.5
+
+[正式版源码](https://github.com/ngbyspy/Auraliva/tree/auraliva-v0.5.5)使用 Git 标签 `auraliva-v0.5.5`。应用代码、工程配置、资源、依赖和测试与 [Dev Build 38 的源码](https://github.com/ngbyspy/Auraliva/tree/10cee62c69a02ff2d034e08e82c5238523d14922) 相同。正式版通过 `standard` 渠道使用 `com.spy.auraliva` 和正式图标，关闭开发版动画诊断。
 
 ### 正式版 0.5.4
 
