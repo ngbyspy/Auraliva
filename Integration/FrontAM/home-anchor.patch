@@ -1,0 +1,152 @@
+--- a/Vendor/LNPopupController/LNPopupController/include/LNPopupController/LNPopupBar.h
++++ b/Vendor/LNPopupController/LNPopupController/include/LNPopupController/LNPopupBar.h
+@@ -147,0 +148,4 @@
++/// Optional window-local artwork endpoint for Auraliva's Home tab.
++@property (nonatomic, weak, nullable) UIImageView* auralivaHomeSource;
++@property (nonatomic, copy, nullable) void (^auralivaHomeClose)(UIViewPropertyAnimator*, UIView*, UIView* _Nullable);
++
+--- a/Sources/FrontAMPopup/FrontAMPlayerPopup.swift
++++ b/Sources/FrontAMPopup/FrontAMPlayerPopup.swift
+@@ -11,0 +12,3 @@
++    private let homeVisible: Bool
++    private let observeHomeClose: (@MainActor (UIViewPropertyAnimator, UIView, UIView?) -> Void)?
++    private let configureBar: (@MainActor (UIView, UIView, @escaping @MainActor (UIImageView?) -> Void) -> Void)?
+@@ -21,0 +25,3 @@
++        homeVisible: Bool = false,
++        configureBar: (@MainActor (UIView, UIView, @escaping @MainActor (UIImageView?) -> Void) -> Void)? = nil,
++        observeHomeClose: (@MainActor (UIViewPropertyAnimator, UIView, UIView?) -> Void)? = nil,
+@@ -30,0 +37,3 @@
++        self.homeVisible = homeVisible
++        self.configureBar = configureBar
++        self.observeHomeClose = observeHomeClose
+@@ -63 +72 @@
+-    private var isBarActive: Bool { displayedTrack != nil && !isPresented && scenePhase == .active }
++    private var isBarActive: Bool { !homeVisible && displayedTrack != nil && !isPresented && scenePhase == .active }
+@@ -123,0 +133,6 @@
++                configureBar?(bar, bar.imageView) { [weak bar] source in
++                    bar?.auralivaHomeSource = source
++                }
++                bar.auralivaHomeClose = { [observeHomeClose] animator, artwork, panel in
++                    observeHomeClose?(animator, artwork, panel)
++                }
+@@ -131,5 +146,6 @@
+-                bar.isAccessibilityElement = empty
+-                bar.accessibilityElements = empty ? [] : nil
+-                bar.accessibilityIdentifier = empty ? "mini.empty" : nil
+-                bar.accessibilityLabel = empty ? popupText("未在播放，迷你播放器") : nil
+-                bar.accessibilityTraits = empty ? [.staticText, .notEnabled] : []
++                let announceEmpty = empty && !homeVisible
++                bar.isAccessibilityElement = announceEmpty
++                bar.accessibilityElements = empty ? [] : nil
++                bar.accessibilityIdentifier = announceEmpty ? "mini.empty" : nil
++                bar.accessibilityLabel = announceEmpty ? popupText("未在播放，迷你播放器") : nil
++                bar.accessibilityTraits = announceEmpty ? [.staticText, .notEnabled] : []
+--- a/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/TransitionAnimators/_LNPopupTransitionAnimator.h
++++ b/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/TransitionAnimators/_LNPopupTransitionAnimator.h
+@@ -26,0 +27,3 @@
++@property (nonatomic, strong, readonly, nullable) UIImageView* homeSource;
++@property (nonatomic, readonly) CGRect homeFrame;
++@property (nonatomic, readonly) LNPopupViewCorners homeCorners;
+--- a/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/TransitionAnimators/_LNPopupTransitionAnimator.mm
++++ b/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/TransitionAnimators/_LNPopupTransitionAnimator.mm
+@@ -29 +29,15 @@
+-		if(popupBar.customBarViewController != nil || popupBar.imageView.isHidden)
++        // Freeze both endpoints for this transition. A later selection may change the bar.
++        UIImageView* home = popupBar.auralivaHomeSource;
++        if(home.window != nil && home.window == popupContentView.window && !CGRectIsEmpty(home.bounds))
++        {
++            CGRect frame = [home convertRect:home.bounds toView:home.window];
++            if(CGRectIntersectsRect(frame, home.window.bounds))
++            {
++                _homeSource = home;
++                _homeFrame = frame;
++                CGFloat radius = CGRectGetWidth(frame) * 0.5;
++                CGSize corner = CGSizeMake(radius, radius);
++                _homeCorners = LNPopupViewCorners{corner, corner, corner, corner};
++            }
++        }
++        if(!_homeSource && (popupBar.customBarViewController != nil || popupBar.imageView.isHidden))
+@@ -57,0 +72 @@
++                _popupBarTransitionView.hidden = _homeSource != nil;
+@@ -118 +133,6 @@
+-			if(self.popupBar.swiftuiImageController != nil)
++            if(self.homeSource != nil)
++            {
++                image = self.homeSource.image;
++                self.homeSource.alpha = 0;
++            }
++            else if(self.popupBar.swiftuiImageController != nil)
+@@ -138 +158,2 @@
+-			_crossfadeView.contentMode = self.popupBar.imageView.contentMode;
++			_crossfadeView.contentMode = self.homeSource ? self.homeSource.contentMode : self.popupBar.imageView.contentMode;
++            if(self.homeSource) { _crossfadeView.clipsToBounds = YES; }
+@@ -356,0 +378 @@
++        self.homeSource.alpha = 1;
+--- a/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/TransitionAnimators/_LNPopupTransitionOpenAnimator.m
++++ b/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/TransitionAnimators/_LNPopupTransitionOpenAnimator.m
+@@ -15,0 +16 @@
++    if(self.homeSource) { return self.homeFrame; }
+@@ -25,0 +27 @@
++    if(self.homeSource) { return 1; }
+@@ -45,0 +48 @@
++    if(self.homeSource) { return [self.popupContentView.superview convertRect:self.homeFrame fromView:self.popupContentView.window]; }
+@@ -55,0 +59 @@
++    if(self.homeSource) { return self.homeCorners; }
+@@ -82,0 +87 @@
++    if(self.homeSource) { return CGRectGetWidth(self.targetFrame) * 0.5; }
+@@ -87,0 +93 @@
++    if(self.homeSource) { return nil; }
+@@ -103,0 +110 @@
++    if(self.homeSource) { self.crossfadeView.cornerRadius = CGRectGetWidth(self.homeFrame) * 0.5; }
+--- a/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/TransitionAnimators/_LNPopupTransitionCloseAnimator.m
++++ b/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/TransitionAnimators/_LNPopupTransitionCloseAnimator.m
+@@ -41,0 +42 @@
++    if(self.homeSource) { return self.homeFrame; }
+@@ -51,0 +53 @@
++    if(self.homeSource) { return 1; }
+@@ -56,0 +59 @@
++    if(self.homeSource) { return CGRectGetWidth(self.sourceFrame) * 0.5; }
+@@ -61,0 +65 @@
++    if(self.homeSource) { return nil; }
+@@ -88,0 +93 @@
++    if(self.homeSource) { return [self.popupContentView.superview convertRect:self.homeFrame fromView:self.popupContentView.window]; }
+@@ -98,0 +104 @@
++    if(self.homeSource) { return self.homeCorners; }
+@@ -111,0 +118,9 @@
++- (void)animateWithAnimator:(UIViewPropertyAnimator *)animator otherAnimations:(void (^)(void))otherAnimations
++{
++    [super animateWithAnimator:animator otherAnimations:otherAnimations];
++    if(self.homeSource && self.transitionView && self.popupBar.auralivaHomeClose)
++    {
++        self.popupBar.auralivaHomeClose(animator, self.transitionView, self.contentTransitionWrapperView);
++    }
++}
++
+@@ -114,0 +130,6 @@
++    if(self.homeSource)
++    {
++        // Clip the portal and crossfade together, outside the paused artwork scale.
++        self.transitionView.layer.cornerCurve = kCACornerCurveCircular;
++        self.transitionView.clipsToBounds = YES;
++    }
+@@ -125,0 +147 @@
++    if(self.homeSource) { return; } // The measured vertical residual belongs to the bottom bar only.
+@@ -187,0 +210,6 @@
++    if(self.homeSource)
++    {
++        CGFloat radius = CGRectGetWidth(self.homeFrame) * 0.5;
++        self.crossfadeView.cornerRadius = radius;
++        self.transitionView.layer.cornerRadius = radius;
++    }
+--- a/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/TransitionAnimators/_LNPopupTransitionPreferredCloseAnimator.mm
++++ b/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/TransitionAnimators/_LNPopupTransitionPreferredCloseAnimator.mm
+@@ -51 +51 @@
+-	self.crossfadeView.cornerRadius = self.popupBar.imageView.cornerRadius;
++	self.crossfadeView.cornerRadius = self.homeSource ? CGRectGetWidth(self.homeFrame) * 0.5 : self.popupBar.imageView.cornerRadius;
+--- a/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/TransitionAnimators/_LNPopupTransitionGenericCloseAnimator.m
++++ b/Vendor/LNPopupController/LNPopupController/LNPopupController/Private/TransitionAnimators/_LNPopupTransitionGenericCloseAnimator.m
+@@ -18,0 +19 @@
++    if(self.homeSource) { return; } // The outer clip already follows the Home spring.
+@@ -31 +32 @@
+-	_targetShadow = self.popupBar.imageView.shadow.copy;
++	_targetShadow = self.homeSource ? nil : self.popupBar.imageView.shadow.copy;

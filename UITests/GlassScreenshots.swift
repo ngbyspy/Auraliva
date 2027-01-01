@@ -394,6 +394,7 @@ final class GlassScreenshots: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode", "-lyricsScreenshotLibrary"]
         app.launchInChinese()
+        app.openLibrary()
         try tapMini(in: app)
         let player = app.descendants(matching: .any)["now-playing"]
         XCTAssertTrue(player.waitForExistence(timeout: 8))
@@ -423,6 +424,7 @@ final class GlassScreenshots: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode"]
         app.launchInChinese()
+        app.openLibrary()
         try swipeMiniOpen(in: app)
         app.buttons["收起播放器"].tap()
         // Exercise the same gesture again after ownership returns to the host.
@@ -455,6 +457,7 @@ final class GlassScreenshots: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode"]
         app.launchInChinese()
+        app.openLibrary()
         let mini = try readyMini(in: app)
         let player = app.descendants(matching: .any)["now-playing"]
         XCTAssertTrue(mini.staticTexts["Apologize"].exists)
@@ -474,6 +477,7 @@ final class GlassScreenshots: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode"]
         app.launchInChinese()
+        app.openLibrary()
         try tapMini(in: app)
         let player = app.descendants(matching: .any)["now-playing"]
         XCTAssertTrue(player.waitForExistence(timeout: 8))
@@ -566,6 +570,7 @@ final class GlassScreenshots: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode"]
         app.launchInChinese()
+        app.openLibrary()
         try tapMini(in: app)
         XCTAssertTrue(app.descendants(matching: .any)["now-playing"].waitForExistence(timeout: 8))
         let progress = app.descendants(matching: .any)["playback-progress"]
@@ -635,6 +640,7 @@ final class GlassScreenshots: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode"]
         app.launchInChinese()
+        app.openLibrary()
         let mini = app.descendants(matching: .any)["mini-player"]
         XCTAssertTrue(mini.waitForExistence(timeout: 20))
         // Cover coordinates target the actual image, not just the page margin.
@@ -685,6 +691,7 @@ final class GlassScreenshots: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode"]
         app.launchInChinese()
+        app.openLibrary()
         try tapMini(in: app)
         let player = app.descendants(matching: .any)["now-playing"]
         XCTAssertTrue(player.waitForExistence(timeout: 8))
@@ -707,6 +714,7 @@ final class GlassScreenshots: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode"]
         app.launchInChinese()
+        app.openLibrary()
         let lastClose = app.descendants(matching: .any)["player-last-close"]
         for (place, start) in [("artwork", CGVector(dx: 0.5, dy: 0.3)), ("grabber", nil)] {
             try tapMini(in: app)
@@ -731,6 +739,7 @@ final class GlassScreenshots: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode"]
         app.launchInChinese()
+        app.openLibrary()
         try tapMini(in: app)
         let player = app.descendants(matching: .any)["now-playing"]
         let settled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "已展开"),
@@ -754,6 +763,7 @@ final class GlassScreenshots: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode"]
         app.launchInChinese()
+        app.openLibrary()
         for (place, start) in [("artwork", CGVector(dx: 0.5, dy: 0.3)), ("grabber", nil)] {
             try tapMini(in: app)
             let handle = app.buttons["收起播放器"]
@@ -780,6 +790,7 @@ final class GlassScreenshots: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode"]
         app.launchInChinese()
+        app.openLibrary()
         try tapMini(in: app)
         let player = app.descendants(matching: .any)["now-playing"]
         XCTAssertTrue(player.waitForExistence(timeout: 8))
@@ -796,6 +807,7 @@ final class GlassScreenshots: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode"]
         app.launchInChinese()
+        app.openLibrary()
         try tapMini(in: app)
         let player = app.descendants(matching: .any)["now-playing"]
         XCTAssertTrue(player.waitForExistence(timeout: 8))
@@ -943,12 +955,18 @@ final class GlassScreenshots: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode"]
         app.launchInChinese()
-        _ = try readyMini(in: app)
+        XCTAssertTrue(app.buttons["home.current"].waitForExistence(timeout: 8))
         for (tab, name) in [("资料库", "library-glass"), ("置顶", "favorites-glass"),
                             ("搜索", "search-glass"), ("主页", "home-glass")] {
             let button = tab == "搜索" ? app.librarySearchTab : app.tabBars.buttons[tab]
             app.tapTab(button)
-            let mini = try readyMini(in: app)
+            if tab == "主页" {
+                XCTAssertTrue(app.buttons["home.current"].isHittable)
+                XCTAssertFalse(app.descendants(matching: .any)["mini-player"].exists)
+                save(name)
+                continue
+            }
+            _ = try readyMini(in: app)
             let freshMini = try readySettledMini(in: app)
             assertMiniIsHittable(freshMini)
             save(name)

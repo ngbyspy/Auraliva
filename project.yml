@@ -68,3 +68,25 @@ schemes:
       targets:
         - AuralivaTests
         - AuralivaUITests
+  # -only-testing filters execution, but Xcode builds every target in the
+  # scheme's build action. Keep the opposite test bundle out of both actions.
+  Auraliva-Unit:
+    build:
+      targets:
+        Auraliva: all
+        AuralivaTests: [test]
+    test:
+      commandLineArguments:
+        "-auralivaLanguage zh-Hans": true
+      targets:
+        - AuralivaTests
+  Auraliva-UI:
+    build:
+      targets:
+        Auraliva: all
+        AuralivaUITests: [test]
+    test:
+      commandLineArguments:
+        "-auralivaLanguage zh-Hans": true
+      targets:
+        - AuralivaUITests

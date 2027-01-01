@@ -37,6 +37,21 @@ Auraliva 使用项目仓库 [ngbyspy/Auraliva](https://github.com/ngbyspy/Aurali
 
 [Auraliva CI](https://github.com/ngbyspy/Auraliva/actions/workflows/ci.yml) 单独手动运行 iOS 27 iPhone 模拟器测试。全量测试默认不执行，只有明确勾选 `full` 才会运行全部单元和界面测试。只跑指定测试时保持 `full` 关闭，将 `Target/Class[/method]` 填到 `only`，多个选择器用空格分隔。`full` 未勾选且 `only` 为空时，只执行静态检查和 Python 工具测试，并在任务摘要中明确提示，不运行模拟器测试。测试结果、日志及截图作为测试任务的产物保存。可用 [select_tests.py](../tools/select_tests.py) 根据变更路径获取选测建议；选测结果中的 `recommend_full` 只是建议，工具不会自动提交全量 CI。
 
+定向验证每次只提交一个小批次。单元测试按相关类或方法分组，界面测试按类或少量方法分组。`ship.py` 和云端测试计划都会拒绝同一批混合两个目标。先看当前作业和 `Run selected tests (verify only)` 步骤的结果，通过后再发下一批。步骤失败立即查日志，卡住时及时取消。
+
+XcodeGen 使用 [project.frontam.yml](../project.frontam.yml) 生成工程。该文件通过 `include` 继承 [project.yml](../project.yml) 的 Scheme。定向单元测试用 `Auraliva-Unit`，定向界面测试用 `Auraliva-UI`，两者都构建应用和各自的测试包。`-only-testing` 再限定用例。明确授权的全量测试与独立 IPA 构建仍使用 `Auraliva`。
+
+每批从准备开始计时，按 28 分钟计算剩余预算。模拟器启动和就绪检查共用 8 分钟上限，`xcodebuild test` 使用剩余预算且最多 24 分钟。若超时，先请求 Xcode 中断，最多留 15 秒写出结果，再强制清理。测试步骤上限 29 分钟。超时、零项通过或有失败都不能作为通过凭据。
+
+测试失败后，工作流也会按顺序尝试两次独立上传。整个作业上限 38 分钟，除测试和两次上传外，为启动和收尾合计预留 3 分钟。
+
+| 产物 | 上限 | 排查内容 |
+| --- | --- | --- |
+| `auraliva-test-<run_id>` | 2 分钟 | 先看 `Verification.log` 的准备、运行命令、时限及错误，再查 `.ship/plan.json` 和 `TestResults.log` 或 `UIResults.log`。成功时有 `.ship/proof.json`。 |
+| `auraliva-xcresult-<run_id>` | 4 分钟 | 已生成的 `TestResults.xcresult`、`build/UIResults.xcresult`、界面截图和 `AppLog.log`。提前中断时结果包可能缺失或不完整。 |
+
+两个产物独立保存。执行机失联或作业被强制终止仍可能导致上传失败，不能据此推定用例结果。
+
 Auraliva 从 0.5.0 开始要求 iOS / iPadOS 27.0，保留 iPhone、iPad 两种设备族。打包任务不运行 XCTest，IPA 工作流与模拟器 CI 相互独立，提交 IPA 不会触发全量测试。iPadOS 27 真机布局、图标裁切和实际播放需要独立验收，见[真机检查](device-verification.md)和[适配计划](auraliva-phase-one.md)。
 
 ## 测试范围

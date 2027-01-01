@@ -4,12 +4,13 @@ import UniformTypeIdentifiers
 struct LibraryView: View {
     @ObservedObject var library: LibraryStore
     @ObservedObject var player: PlayerStore
-    var usesFrontPlayer = false
-    @State private var nav = LibraryNavigation()
+    let usesFrontPlayer: Bool
+    @State private var nav: LibraryNavigation
     @State private var commands = LibraryCommands()
     /// UIKit owns the player presentation (full screen, zooming from the
     /// mini). `playerSettled` tells accessibility the zoom has finished.
     @State private var showPlayer = false
+    @State private var playerDestination: LibraryRoute?
     @State private var playerSettled = false
     @State private var playerZoom = PlayerZoomAnchor()
     @State private var showSources = false
@@ -26,11 +27,21 @@ struct LibraryView: View {
     @State private var matchingTrack: Track?
     @State private var batchFill = false
     @State private var renamingPlaylist: Playlist?
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var exportPresented = false
     @State private var exportText = ""
     @State private var exportName = "playlist"
     enum ImportKind { case files, folders, folderPlaylists, playlist }
+
+    init(library: LibraryStore, player: PlayerStore, usesFrontPlayer: Bool = false, initialTab: AppTab = .home) {
+        self.library = library
+        self.player = player
+        self.usesFrontPlayer = usesFrontPlayer
+        let navigation = LibraryNavigation()
+        if initialTab != .home { navigation.tab = initialTab }
+        _nav = State(initialValue: navigation)
+    }
 
     var body: some View {
         let _ = commands.update(actions: actions, openPlayer: { showPlayer = true })
@@ -39,11 +50,16 @@ struct LibraryView: View {
             // Rebuild UIKit-backed menus and the popup on an explicit language change.
             // Library, navigation paths, player and playback queue live above this boundary.
             .id(language)
+            .environment(\.presentHomePlayer, { showPlayer = $0 })
+            .onChange(of: usesFrontPlayer, initial: true) { _, enabled in
+                nav.home.useFrontPlayer(enabled)
+                playerZoom.home = nav.home
+            }
             .background {
                 if !usesFrontPlayer {
                     PlayerPresentation(isPresented: $showPlayer, anchor: playerZoom,
-                                       onSettled: { playerSettled = true }) {
-                        NowPlayingView(library: library, player: player, onOpen: open, onDelete: { track in
+                                       onSettled: { playerSettled = true }, onClosed: playerClosed) {
+                        NowPlayingView(library: library, player: player, onOpen: openFromPlayer, onDelete: { track in
                             showPlayer = false
                             pendingDelete = [track]
                         }, onClose: { showPlayer = false }, presentationSettled: playerSettled)
@@ -53,7 +69,14 @@ struct LibraryView: View {
                     }
                 }
             }
-            .onChange(of: showPlayer) { _, shown in if !shown { playerSettled = false } }
+            .onChange(of: showPlayer) { _, shown in
+                if !shown { playerSettled = false }
+                if !usesFrontPlayer && shown { nav.home.expanded = true }
+            }
+            .onChange(of: player.presentedSong?.id) { _, _ in
+                if nav.home.isTravelling { nav.home.finish() }
+            }
+            .onChange(of: scenePhase) { _, phase in if phase != .active { nav.home.finish() } }
             .onChange(of: player.current?.id) { _, currentID in
                 if currentID == nil { showPlayer = false }
             }
@@ -196,6 +219,21 @@ struct LibraryView: View {
         }
     }
 
+    private func openFromPlayer(_ route: LibraryRoute) {
+        guard nav.home.atHome else { open(route); return }
+        // Keep the circle attached and stationary until the card has landed.
+        playerDestination = route
+        showPlayer = false
+    }
+
+    private func playerClosed() {
+        nav.home.expanded = false
+        if let route = playerDestination {
+            playerDestination = nil
+            open(route)
+        }
+    }
+
     private func open(_ route: LibraryRoute) {
         showPlayer = false
         lyricsTrack = nil
@@ -224,9 +262,14 @@ struct LibraryView: View {
 
 /// Tab selection, navigation paths and browse queries. Observable, so each
 /// tab reads only its own path and query.
-@Observable final class LibraryNavigation {
-    var tab = AppTab.home
-    var homePath = NavigationPath()
+@MainActor @Observable final class LibraryNavigation {
+    let home = HomeDock()
+    var tab = AppTab.home {
+        didSet { home.move(toHome: tab == .home && homePath.isEmpty) }
+    }
+    var homePath = NavigationPath() {
+        didSet { home.move(toHome: tab == .home && homePath.isEmpty) }
+    }
     var libraryPath = NavigationPath()
     var favoritesPath = NavigationPath()
     var searchPath = NavigationPath()
@@ -318,7 +361,7 @@ private struct LibraryTabs: View {
             // FrontAM owns the only mini, including its docking to our native tab bar.
             glassTabs
                 .tabBarMinimizeBehavior(.onScrollDown)
-                .modifier(FrontPlayerHost(library: library, store: player, open: nav.open))
+                .modifier(FrontPlayerHost(library: library, store: player, home: nav.home, open: nav.open))
         } else {
             originalTabs
         }
@@ -329,16 +372,16 @@ private struct LibraryTabs: View {
 
     @ViewBuilder private var originalTabs: some View {
         if #available(iOS 26.1, *) {
-            glassTabs.tabBarMinimizeBehavior(.onScrollDown).tabViewBottomAccessory(isEnabled: hasCurrent) {
+            glassTabs.tabBarMinimizeBehavior(.onScrollDown).tabViewBottomAccessory(isEnabled: hasCurrent && !nav.home.atHome) {
                 miniPlayer
             }
         } else if #available(iOS 26.0, *) {
             glassTabs.tabBarMinimizeBehavior(.onScrollDown).tabViewBottomAccessory {
-                if hasCurrent { miniPlayer }
+                if hasCurrent && !nav.home.atHome { miniPlayer }
             }
         } else {
             legacyTabs.safeAreaInset(edge: .bottom, spacing: 0) {
-                if hasCurrent {
+                if hasCurrent && !nav.home.atHome {
                     miniPlayer.background(PlayerZoomSource(anchor: zoom))
                 }
             }
@@ -350,6 +393,8 @@ private struct LibraryTabs: View {
     /// `PlayerZoomAnchor`).
     private var miniPlayer: some View {
         AccessoryMini(library: library, player: player, open: { [commands] in commands.openPlayer() })
+            .coordinateSpace(name: "AuralivaMini")
+            .environment(\.legacyHomeDock, nav.home)
     }
 
     @available(iOS 26, *)
@@ -423,9 +468,8 @@ private struct LibraryBrowser: View {
     @ViewBuilder var body: some View {
         switch root {
         case .home:
-            // The player can still open an artist or album from the empty Home tab.
             NavigationStack(path: $nav.homePath) {
-                Color(uiColor: .systemBackground)
+                HomeView(library: library, player: player, dock: nav.home, imports: actions.imports)
                     .navigationDestination(for: LibraryRoute.self) { route in destination(route) }
             }
         case .library: libraryStack
@@ -963,12 +1007,19 @@ private struct AccessoryMiniPlayer: View {
     var skip: () -> Void
     var open: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.legacyHomeDock) private var dock
 
     var body: some View {
         HStack(spacing: 12) {
             Button(action: open) {
                 HStack(spacing: 12) {
                     ArtworkView(track: track, root: root, size: compact ? 24 : 32)
+                        .opacity(dock?.legacyCoverInFlight == true ? 0 : 1)
+                        .onGeometryChange(for: CGRect.self) { proxy in
+                            proxy.frame(in: .named("AuralivaMini"))
+                        } action: { frame in
+                            dock?.legacyBarAppeared(artwork: frame)
+                        }
                     VStack(alignment: .leading, spacing: 1) {
                         Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
                         .contentTransition(.opacity)

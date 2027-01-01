@@ -40,8 +40,9 @@ class DispatchTests(unittest.TestCase):
             (['--full'], 'full=true', 'only='),
             (['--only', 'AuralivaTests/PlaybackQueueTests'],
              'full=false', 'only=AuralivaTests/PlaybackQueueTests'),
-            (['--only', 'AuralivaUITests/GlassScreenshots', 'AuralivaTests/PlaybackQueueTests'],
-             'full=false', 'only=AuralivaUITests/GlassScreenshots AuralivaTests/PlaybackQueueTests'),
+            (['--only', 'AuralivaTests/PlaybackQueueTests', 'AuralivaTests/TrackVersionTests'],
+             'full=false', 'only=AuralivaTests/PlaybackQueueTests AuralivaTests/TrackVersionTests'),
+            (['--only', 'AuralivaUITests/GlassScreenshots'], 'full=false', 'only=AuralivaUITests/GlassScreenshots'),
         ]
         for extra, full, only in cases:
             with self.subTest(extra=extra), \
@@ -53,6 +54,15 @@ class DispatchTests(unittest.TestCase):
                     ['gh', 'workflow', 'run', 'ci.yml', '-R', 'ngbyspy/Auraliva',
                      '--ref', 'develop', '-f', full, '-f', only],
                     cwd=ship.ROOT, check=True)
+
+    def test_mixed_batch_is_rejected_before_contacting_github(self):
+        with (patch.object(ship, 'require_pushed') as remote, patch.object(ship, 'dispatch') as dispatch,
+              redirect_stderr(io.StringIO()) as error):
+            self.assertEqual(ship.main(['test', '--only', 'AuralivaUITests/GlassScreenshots',
+                                        'AuralivaTests/PlaybackQueueTests']), 1)
+            self.assertIn('分批', error.getvalue())
+            remote.assert_not_called()
+            dispatch.assert_not_called()
 
 
 class VersionTests(unittest.TestCase):

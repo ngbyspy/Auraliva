@@ -49,12 +49,18 @@ final class AnimationDiagnosticsTests: XCTestCase {
         monitor.evaluatedPlayerBody()
         monitor.frontPresentationChanged(isPresented: true)
         monitor.frontPresentationChanged(isPresented: false)
+        monitor.frontHomeEvent(.started)
+        monitor.frontHomeEvent(.handoff(hit: false))
+        monitor.frontHomeEvent(.earlyFinish)
+        monitor.frontHomeEvent(.started)
+        monitor.frontHomeEvent(.handoff(hit: true))
         monitor.completedTransition(opening: true, started: CACurrentMediaTime())
         monitor.stop()
         let report = monitor.report
         XCTAssertFalse(monitor.recording)
         XCTAssertTrue(report.contains("旧版展开  1 ×"))
         XCTAssertTrue(report.contains("FrontAM 状态切换  展开 1 次 · 收起 1 次"))
+        XCTAssertTrue(report.contains("FrontAM 回主页 2 次 · 提前交接 2 次 · 中心命中 1 次 · 提前收尾 1 次"))
         XCTAssertTrue(report.contains("body 求值  1 次"))
         monitor.stop()
         XCTAssertEqual(monitor.report, report)
@@ -63,6 +69,7 @@ final class AnimationDiagnosticsTests: XCTestCase {
         monitor.stop()
         XCTAssertTrue(monitor.report.contains("body 求值  0 次"))
         XCTAssertTrue(monitor.report.contains("FrontAM 状态切换  展开 0 次 · 收起 0 次"))
+        XCTAssertTrue(monitor.report.contains("FrontAM 回主页 0 次 · 提前交接 0 次 · 中心命中 0 次 · 提前收尾 0 次"))
     }
 }
 #endif

@@ -276,10 +276,10 @@ struct NowPlayingView: View {
     /// the lyrics list so a position update does not rebuild the player.
     @State private var parsedLyrics = ParsedLyrics(source: nil, lines: [])
     private var lyricLines: [LyricsLine] { parsedLyrics.lines(matching: current?.lyrics) }
-    private var current: Track? { library.track(player.current?.id) }
+    private var current: Track? { library.track(player.presentedSong?.id) }
     /// The selected quality version may be a different file from the visible
     /// library song; its codec and duration drive the badge, timer and info sheet.
-    private var active: Track? { player.currentAudio ?? current }
+    private var active: Track? { player.pendingQueueSelection == nil ? (player.currentAudio ?? current) : current }
     private var duration: Double {
         let duration = active?.duration ?? 0
         return duration.isFinite && duration > 0 ? duration : 0
@@ -849,7 +849,7 @@ struct NowPlayingBackground: View {
     @ObservedObject var player: PlayerStore
 
     var body: some View {
-        ArtworkBackground(url: library.track(player.current?.id)?.artworkFilename.map {
+        ArtworkBackground(url: library.track(player.presentedSong?.id)?.artworkFilename.map {
             library.root.appendingPathComponent($0)
         })
     }

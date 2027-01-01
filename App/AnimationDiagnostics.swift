@@ -91,6 +91,10 @@ final class AnimationDiagnostics: NSObject, ObservableObject {
     private var bodyUpdates = 0
     private var frontOpens = 0
     private var frontCloses = 0
+    private var homeReturns = 0
+    private var homeHandoffs = 0
+    private var homeHits = 0
+    private var homeEarlyFinishes = 0
 
     func start() {
         guard !recording else { return }
@@ -101,6 +105,10 @@ final class AnimationDiagnostics: NSObject, ObservableObject {
         bodyUpdates = 0
         frontOpens = 0
         frontCloses = 0
+        homeReturns = 0
+        homeHandoffs = 0
+        homeHits = 0
+        homeEarlyFinishes = 0
         memoryAtStart = Self.footprint()
         began = CACurrentMediaTime()
         DecodeTimings.begin(at: began)
@@ -126,6 +134,19 @@ final class AnimationDiagnostics: NSObject, ObservableObject {
         if isPresented { frontOpens += 1 } else { frontCloses += 1 }
     }
 
+    enum FrontHomeEvent { case started, handoff(hit: Bool), earlyFinish }
+
+    func frontHomeEvent(_ event: FrontHomeEvent) {
+        guard recording else { return }
+        switch event {
+        case .started: homeReturns += 1
+        case .handoff(let hit):
+            homeHandoffs += 1
+            if hit { homeHits += 1 }
+        case .earlyFinish: homeEarlyFinishes += 1
+        }
+    }
+
     func completedTransition(opening: Bool, started: CFTimeInterval) {
         guard recording, started >= began else { return }
         let duration = CACurrentMediaTime() - started
@@ -147,6 +168,8 @@ final class AnimationDiagnostics: NSObject, ObservableObject {
             lines.append(appText("显示回调样本不足"))
         }
         lines.append(appText("FrontAM 状态切换  展开 %@ 次 · 收起 %@ 次", "\(frontOpens)", "\(frontCloses)"))
+        lines.append(appText("FrontAM 回主页 %@ 次 · 提前交接 %@ 次 · 中心命中 %@ 次 · 提前收尾 %@ 次",
+                             "\(homeReturns)", "\(homeHandoffs)", "\(homeHits)", "\(homeEarlyFinishes)"))
         lines.append(appText("旧版展开  %@", "\(opens.summary)"))
         lines.append(appText("旧版收起  %@", "\(closes.summary)"))
         lines.append(appText("封面解码  %@", "\(decodes.summary)"))

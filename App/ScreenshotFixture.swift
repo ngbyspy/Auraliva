@@ -4,6 +4,9 @@ enum ScreenshotFixture {
     static var enabled: Bool { ProcessInfo.processInfo.arguments.contains("-screenshotMode") }
 
     static func install() {
+        if enabled, ProcessInfo.processInfo.arguments.contains("-resetHomeFixture") {
+            try? FileManager.default.removeItem(at: HomeProfile.file)
+        }
         let root = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Music", isDirectory: true)
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -50,6 +53,9 @@ enum ScreenshotFixture {
         var snapshot = LibrarySnapshot()
         snapshot.tracks = tracks
         snapshot.playlists = [playlist]
+        if ProcessInfo.processInfo.arguments.contains("-emptyHomeFixture") {
+            snapshot = LibrarySnapshot()
+        }
         if ProcessInfo.processInfo.arguments.contains("-qualityVersionFixture"),
            let bookmark = try? root.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil) {
             // The catalog supplies the two codec labels. The simulator opens
@@ -75,7 +81,9 @@ enum ScreenshotFixture {
         if let data = try? encoder.encode(snapshot) {
             try? data.write(to: root.appendingPathComponent("library.json"), options: .atomic)
         }
-        var playback = PlaybackState(currentID: tracks.first?.id, position: 4, queueIDs: tracks.map(\.id), contextOrder: tracks.map(\.id))
+        let unselected = snapshot.tracks.isEmpty || ProcessInfo.processInfo.arguments.contains("-unselectedHomeFixture")
+        let playback = unselected ? PlaybackState() : PlaybackState(
+            currentID: tracks.first?.id, position: 4, queueIDs: tracks.map(\.id), contextOrder: tracks.map(\.id))
         if let data = try? encoder.encode(playback) {
             try? data.write(to: root.appendingPathComponent("playback.json"), options: .atomic)
         }

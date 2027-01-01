@@ -10,6 +10,120 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class FrontMotionTests(unittest.TestCase):
+    def test_home_endpoint_changes_both_frames_only_in_its_own_window(self):
+        name = 'home-anchor.patch'
+        patch = (frontam.CONFIG / name).read_text(encoding='utf8')
+        self.assertGreater(list(frontam.PATCHES).index(name), list(frontam.PATCHES).index('artwork-close.patch'))
+        files = {section.splitlines()[0] for section in patch.split('+++ b/')[1:]}
+        self.assertEqual(files, frontam.PATCHES[name])
+        self.assertIn('home.window == popupContentView.window', patch)
+        # The native dismiss pan requests an animated close even if SwiftUI
+        # disabled its transitions. Its endpoint must still be the Home disc.
+        self.assertIn('if(CGRectIntersectsRect(frame, home.window.bounds))', patch)
+        self.assertNotIn('UIAccessibilityIsReduceMotionEnabled()', patch)
+        dock = (ROOT / 'App/HomeDock.swift').read_text(encoding='utf8')
+        self.assertIn('guard !UIAccessibility.isReduceMotionEnabled', dock)
+        self.assertIn('image = self.homeSource.image;', patch)
+        self.assertIn('self.homeSource.alpha = 1;', patch)
+        self.assertNotIn('setTargetFrameUpdatingTransform:', patch)
+        self.assertNotIn('LNPopupController.mm', patch)
+        self.assertNotIn('UISpringTimingParameters', patch)
+        for direction in ('Open', 'Close'):
+            path = frontam.ANIMATORS + f'_LNPopupTransition{direction}Animator.m'
+            section = patch.split('+++ b/' + path + '\n')[1].split('--- a/')[0]
+            self.assertIn('if(self.homeSource) { return self.homeFrame; }', section)
+            self.assertIn('convertRect:self.homeFrame fromView:self.popupContentView.window', section)
+            self.assertIn('if(self.homeSource) { return self.homeCorners; }', section)
+            if direction == 'Close':
+                self.assertIn('if(self.homeSource) { return; }', section)
+
+    def test_home_close_masks_the_whole_portal_outside_the_paused_scale(self):
+        patch = (frontam.CONFIG / 'home-anchor.patch').read_text(encoding='utf8')
+        close = patch.split('+++ b/' + frontam.ANIMATORS + '_LNPopupTransitionCloseAnimator.m\n')[1].split('--- a/')[0]
+        # An inner image radius is scaled with the paused artwork. The portal
+        # contains both that artwork and LNPopupImageView's continuous corners.
+        self.assertIn('self.transitionView.layer.cornerCurve = kCACornerCurveCircular;', close)
+        self.assertIn('self.transitionView.clipsToBounds = YES;', close)
+        self.assertIn('CGFloat radius = CGRectGetWidth(self.homeFrame) * 0.5;', close)
+        self.assertIn('self.transitionView.layer.cornerRadius = radius;', close)
+        generic = patch.split('+++ b/' + frontam.ANIMATORS + '_LNPopupTransitionGenericCloseAnimator.m\n')[1]
+        self.assertIn('if(self.homeSource) { return; }', generic)
+        self.assertNotIn('dispatch_after', close)
+
+    def test_both_front_home_arrivals_finish_through_the_native_completion(self):
+        patch = (frontam.CONFIG / 'home-anchor.patch').read_text(encoding='utf8')
+        self.assertIn('if(self.homeSource && self.transitionView && self.popupBar.auralivaHomeClose)', patch)
+        self.assertIn('auralivaHomeClose(animator, self.transitionView, self.contentTransitionWrapperView)', patch)
+        self.assertIn('observeHomeClose?(animator, artwork, panel)', patch)
+        host = (ROOT / 'App/FrontPlayback.swift').read_text(encoding='utf8')
+        self.assertIn('observeHomeClose: HomeLanding.observe', host)
+        dock = (ROOT / 'App/HomeDock.swift').read_text(encoding='utf8')
+        incoming = dock.split('if front && entering {')[1].split('motion.startAnimation()')[0]
+        self.assertIn('HomeLanding.track(motion, artwork: image, panel: nil, returningTo: self)', incoming)
+        self.assertIn('track(animator, artwork: artwork, panel: panel, returningTo: nil)', dock)
+        landing = dock.split('class HomeLanding: NSObject {')[1].split('class HomeDock')[0]
+        for view in ('artwork', 'panel'):
+            self.assertIn(f'{view}.layer.presentation()?.frame', landing)
+        self.assertIn('!animator.isReversed', landing)
+        self.assertRegex(landing, r'animator.stopAnimation\(false\)\s+animator.finishAnimation\(at: \.end\)')
+        self.assertNotRegex(landing, r'asyncAfter|sleep|expanded\s*=|isUserInteractionEnabled\s*=')
+
+    def test_front_tab_return_exposes_the_actual_control_during_the_spring(self):
+        dock = (ROOT / 'App/HomeDock.swift').read_text(encoding='utf8')
+        songs = (ROOT / 'App/HomeSongs.swift').read_text(encoding='utf8')
+        self.assertIn('if sawTravel, !landed, let frame {', dock)
+        self.assertIn('returningTo?.followIncomingCover(artwork, frame: frame)', dock)
+        handoff = dock.partition('func followIncomingCover(')[2].partition('private func startIfReady')[0]
+        self.assertIn('guard front, atHome, !expanded, flight === image', handoff)
+        self.assertIn('artwork === circle, artwork.window === host', handoff)
+        self.assertIn('UIView.performWithoutAnimation', handoff)
+        self.assertLess(handoff.index('image.alpha = 0'), handoff.index('setInFlight(artwork, false)'))
+        self.assertIn('disc.followCover(in: rect)', handoff)
+        self.assertIn('host.hitTest(', handoff)
+        self.assertNotRegex(handoff, r'finish\(\)|asyncAfter|addSubview|addGestureRecognizer')
+        self.assertIn('image.isUserInteractionEnabled = false', dock)
+        self.assertRegex(dock, r'if front \{\s+disc\.transform = \.identity\s+'
+                               r'disc\.isUserInteractionEnabled = !flying\s+disc\.isAccessibilityElement = !flying')
+        self.assertIn('transform = CGAffineTransform(translationX: rect.midX - center.x', songs)
+        self.assertIn('caption.center = selected.convert(point, to: self)', songs)
+
+    def test_front_return_before_the_ring_settles_the_interrupted_glass(self):
+        dock = (ROOT / 'App/HomeDock.swift').read_text(encoding='utf8')
+        move = dock.split('func move(toHome next:')[1].split('private func showBar')[0]
+        # The visible artwork can be sampled. The bar's layer opacity cannot
+        # describe both the glass and the controls inside its effect view.
+        self.assertNotIn('bar?.layer.presentation()?.opacity', move)
+        self.assertIn('image.layer.presentation()', move)
+        self.assertIn('settleMotion()', move)
+        self.assertIn('else if front && isTravelling', move)
+        settle = dock.split('private func settleMotion()')[1].split('func finish()')[0]
+        self.assertLess(settle.index('animator = nil'), settle.index('motion.stopAnimation(false)'))
+        self.assertLess(settle.index('motion.stopAnimation(false)'), settle.index('motion.finishAnimation(at: .end)'))
+        self.assertIn('self.animator === motion', dock)
+        self.assertIn('settleMotion()', dock.split('func finish()')[1])
+
+    def test_front_reentry_does_not_replay_the_delayed_bar_reveal(self):
+        dock = (ROOT / 'App/HomeDock.swift').read_text(encoding='utf8')
+        start = dock.split('private func startIfReady()')[1].split('motion.addCompletion')[0]
+        # When the reveal is cancelled before its delay expires, only the
+        # image should move back. The next departure starts from hidden.
+        self.assertNotRegex(start, r'if !reversing \{\s+bar\.transform')
+        self.assertIn('showBar(false)', dock.split('func move(toHome next:')[1].split('private func showBar')[0])
+        self.assertIn('if front, let bar, !entering || !reversing', start)
+        self.assertIn('bar.alpha = entering ? 1 : 0', start)
+        self.assertIn('bar.alpha = entering ? 0 : 1', start)
+        self.assertIn('delayFactor: entering || reversing ? 0 : 0.35', start)
+        self.assertNotRegex(start, r'asyncAfter|removeAllAnimations|sleep')
+
+    def test_home_does_not_expose_the_hidden_empty_popup_to_voiceover(self):
+        patch = (frontam.CONFIG / 'home-anchor.patch').read_text(encoding='utf8')
+        added = '\n'.join(line[1:].strip() for line in patch.splitlines() if line.startswith('+'))
+        self.assertIn('let announceEmpty = empty && !homeVisible', added)
+        self.assertIn('bar.isAccessibilityElement = announceEmpty', added)
+        self.assertIn('bar.accessibilityIdentifier = announceEmpty ? "mini.empty" : nil', added)
+        self.assertIn('bar.accessibilityLabel = announceEmpty ?', added)
+        self.assertIn('bar.accessibilityTraits = announceEmpty ?', added)
+
     def test_samples_for_core_animation(self):
         samples = frontam.close_samples()
         self.assertEqual(len(samples), 61)
@@ -116,6 +230,21 @@ class FrontMotionTests(unittest.TestCase):
         self.assertEqual(geometry.count('lyricsArtworkFrame:'), 4)
         self.assertIn('width: NowPlayingSongHeader.referenceHeight', geometry)
         self.assertIn('splitTitleFrame: trackSwipeController.splitTitleFrame', geometry)
+
+    def test_queue_header_prioritizes_dismissal_only_inside_visible_song_row(self):
+        patch = (frontam.CONFIG / 'lyrics-header.patch').read_text(encoding='utf8')
+        added = '\n'.join(line[1:] for line in patch.splitlines() if line.startswith('+'))
+        self.assertIn('page == .lyrics || (page == .queue && !queueHeaderOffset.isReordering', added)
+        self.assertIn('!queueHeaderOffset.hasLiftedRow', added)
+        for visible in ('showsSharedSongHeader', 'isPortraitSubpage', 'header.opacity > 0'):
+            self.assertIn(f'prioritizesHeaderDismissal && {visible}, isQueue: page == .queue', added)
+        self.assertIn('region?.top = frame.minY', added)
+        self.assertIn('region?.bottom = frame.maxY', added)
+        self.assertIn('!lyricsHeader.isQueue || y >= lyricsHeader.top', added)
+        self.assertIn('if beganInLyricsHeader && lyricsHeader.isQueue', added)
+        self.assertRegex(added, r'queuePanAllowedToDismiss = nil\s+return true\s+\}\s+return shouldReceiveTouch')
+        self.assertIn('otherGestureRecognizer.name isEqualToString:@"FullScreenPlayer.QueueScroll"', added)
+        self.assertNotIn('isScrollEnabled = false', added)
 
     def test_motion_stays_on_original_portal_and_pan(self):
         for name in ('lyrics-header.patch', 'artwork-close.patch'):

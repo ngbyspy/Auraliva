@@ -16,6 +16,15 @@ FULL = ["-only-testing:AuralivaTests"]
 
 
 class SelectionTests(unittest.TestCase):
+    def test_home_files_are_mapped_without_forcing_the_full_suite(self):
+        for component in ("HomeLayout", "HomeView", "HomeDock", "HomeSongs", "HomeProfile",
+                          "SettingsView", "FrontPlayback"):
+            with self.subTest(component=component):
+                result = select_tests([f"App/{component}.swift"])
+                self.assertFalse(result["full"])
+                self.assertIn("-only-testing:AuralivaTests/HomeTests", result["only_testing"])
+                self.assertEqual(result["ui_testing"], ["-only-testing:AuralivaUITests"])
+
     def test_app_volume_selects_mixer_and_settings_coverage(self):
         for path in ("App/AppVolume.swift", "App/SettingsView.swift", "App/LibraryView.swift",
                      "App/PlayerStore.swift", "App/EnginePlayer.swift", "App/AudioPath.swift"):
@@ -109,7 +118,7 @@ class SelectionTests(unittest.TestCase):
             self.assertFalse(result["screenshots"])
 
     def test_diagnostic_changes_include_measurements_and_ui(self):
-        for file in ('App/AnimationDiagnostics.swift', 'App/PlayerCardTransition.swift'):
+        for file in ('App/AnimationDiagnostics.swift', 'App/PlayerCardTransition.swift', 'App/HomeDock.swift'):
             result = select_tests([file])
             self.assertIn('-only-testing:AuralivaTests/AnimationDiagnosticsTests', result['only_testing'])
             self.assertTrue(result['screenshots'])

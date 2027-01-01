@@ -68,6 +68,16 @@ PATCHES = {
         ANIMATORS + '_LNPopupTransitionCloseAnimator.h',
         ANIMATORS + '_LNPopupTransitionCloseAnimator.m',
     },
+    'home-anchor.patch': {
+        'Sources/FrontAMPopup/FrontAMPlayerPopup.swift',
+        'Vendor/LNPopupController/LNPopupController/include/LNPopupController/LNPopupBar.h',
+        ANIMATORS + '_LNPopupTransitionAnimator.h',
+        ANIMATORS + '_LNPopupTransitionAnimator.mm',
+        ANIMATORS + '_LNPopupTransitionOpenAnimator.m',
+        ANIMATORS + '_LNPopupTransitionCloseAnimator.m',
+        ANIMATORS + '_LNPopupTransitionPreferredCloseAnimator.mm',
+        ANIMATORS + '_LNPopupTransitionGenericCloseAnimator.m',
+    },
 }
 
 # Vertical residual after subtracting the straight path at each measured size.

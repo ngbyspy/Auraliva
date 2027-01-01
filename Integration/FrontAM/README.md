@@ -8,7 +8,7 @@
 - tools/frontam.py 从同版 FrontAMPages 的 LibraryComponents.swift 和 CollectionMenu.swift 提取原版 FavoriteMark、LibraryMenuItem、LibraryMenuSections 和 LibraryMenuContents 到生成包的 FrontAMCore。歌曲菜单沿用首组 ControlGroup，将快捷操作设为收藏和置顶。系统歌单封面使用 FrontAMCore 的 ArtworkView 和 .favorites。
 - [NeoMusic v0.3.4 的 SongLibrary.orderedFavorites](https://github.com/Fab1e2000/NeoMusic/blob/de40176c2b53466acec3772e63466e21ce662c11/NeoMusic/Core/Library/LocalLibrary.swift#L477-L487) 由 NeoMusic 贡献者按 GPL-3.0 提供。2026-12-30，Auraliva 将该方法适配为 App/LibraryStore.swift 中的 Track 排序，使用本地 favoriteAddedAt。系统歌单用保留 ID 区分普通歌单，仅在首次升级时复制同名歌单的曲目。GPL-3.0 原文随应用提供。
 - player.patch 只调整三种行为，涉及四个源文件。独立的点词回调保留暂停时点歌词续播，进度条跳转仍保留暂停。停用 CoreBluetooth 耳机型号查询，保留系统路由显示。隐藏两套队列布局里不支持的 AutoMix 和心动模式。
-- lyrics-header.patch 在歌词顶栏按实际布局测量触摸区域，让既有下拉手势在该区域优先于普通控件手势。向切歌手势提供单栏及分栏下的封面、标题位置，保留原有点按动作。
+- lyrics-header.patch 在歌词和「继续播放」队列顶栏按实际布局测量触摸区域，让既有下拉手势优先于普通控件手势。队列只在可见歌曲信息行内优先，排除历史记录、列表正文与拖动排序。向切歌手势提供单栏及分栏下的封面、标题位置，保留原有点按动作。
 - Dev 9.2 沿用 NeoMusic 的选曲顺序和按索引取曲方式，在 Auraliva 的 FrontPlayback 和 PlayerStore 中适配本地引擎。FrontAM 确认横滑后，先更新当前索引，再处理音频加载。待播列表按需读取，淡出期间沿用目标曲，加载失败或取消时恢复已加载的曲目。
 - track-swipe.patch 只调整展开页的切歌判定。参考 Minidisc 的 TrackSkipSwipeModifier，以 FrontAM 当前页宽计算距离，慢划取 20 点加页宽的 30%，最多 110 点且不提高原阈值。同向快划超过 20 点后，按 0.2 秒预测能否超过 20 点加半页。歌词页只接收从封面或标题区域起手的横滑。保留原有跟手距离、回弹、拖动方向判定和迷你栏手势。
 - lossless-icon.patch 将 `PlayerQualityIcon` 的 `.lossless` 分支接到包内 `FrontAMMedia.xcassets` 的 `LosslessMark` 模板图片；图片使用 Apple Music 的官方 Lossless 图形（与 Apple 支持页一致）。其他音质和本地文件仍使用声柱。
@@ -19,6 +19,14 @@
 - Package.swift 声明两个播放器产品、FrontAMNavigation 和必要依赖。包内沿用 FrontAM 的 LNPopup 目标。MelismaKit 1.3.0 固定到提交 a8313e3；LNSwiftUIUtils 1.1.5、LNSystemMarqueeLabel 0.1.2 与 NeoMusic v0.3.4 的锁文件一致。
 - tools/frontam.py 在云端准备固定版本，核对补丁文件范围，复制原版资源与许可。0.5.1 起正式版和 Dev 都使用包含 FrontAM 的工程；Dev 额外开启 AURALIVA_DIAGNOSTICS。
 - Auraliva 直接链接同一 MelismaKit 的 MelismaFormats 和 MelismaModel，用 LyricsParser 解析 Enhanced LRC（A2）等逐字歌词，把词时间映射给 FrontAM 已支持的 PlayerLyricWord；FrontAM 的歌词页、手势和滚动不变。普通行级 LRC 和纯文本仍走原有的行级解析。
+
+## 主页的播放器入口
+
+主页的圆形落点由窗口和可见区域决定。开启「减弱动态效果」时，FrontAM 沿用原有的动画设置，原生下拉收起也保留该落点。空栏的读屏提示仅在主页根页以外启用。
+
+2026-12-30，Auraliva 在固定的 FrontAM 0.4.10 和随包 LNPopupController 上增加 `home-anchor.patch`，最后应用。FrontAMPlayerPopup 仍持有唯一的底栏与展开状态。主页根页让宿主关联本窗口的圆形封面，停用原栏的显示、命中与辅助功能。LNPopup 的打开和关闭动画分别把封面和内容外框换算到同一个圆，过渡图像来自所选歌曲。圆形落点不叠加只为底栏测得的纵向补偿。其他页继续使用原来的普通与贴底落点，原生封面内外层缩放、手势识别与弹簧参数保持原样。跨标签的封面移动、离线选歌、头像与颜色网格由 Auraliva 宿主提供。未引入其他第三方依赖或歌曲素材。
+
+2026-12-31，`home-anchor.patch` 在收回主页时对封面过渡视图的最外层做圆形裁切，让暂停缩放的图层和淡入的图像共享相同边界。仅在有主页落点和封面过渡视图时，宿主才观察这次收起。封面和可选的内容面板实际到位后，宿主通过原动画的完成回调恢复交互。普通迷你栏、贴底栏、下拉手势与队列顶栏的处理不变。
 
 ## Build 10 起搜索栏
 

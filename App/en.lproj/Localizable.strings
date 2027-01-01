@@ -15,6 +15,7 @@
 "1 首歌曲" = "1 song";
 "Bit-Perfect（条件成立）" = "Bit-Perfect Playback Possible";
 "FrontAM 状态切换  展开 %@ 次 · 收起 %@ 次" = "FrontAM  Opened %@ times · Closed %@ times";
+"FrontAM 回主页 %@ 次 · 提前交接 %@ 次 · 中心命中 %@ 次 · 提前收尾 %@ 次" = "FrontAM returns to Home %@ · Early handoffs %@ · Center hits %@ · Early finishes %@";
 "上一首" = "Previous Track";
 "上次扫描 %@" = "Last scanned %@";
 "下一首" = "Next Track";
@@ -132,6 +133,8 @@
 "已展开" = "Expanded";
 "已开启" = "On";
 "应用内音量" = "App Volume";
+"气泡运动幅度" = "Bubble Movement";
+"设为 0% 可让歌曲气泡静止。空间不足时，气泡会自动缩小移动范围。" = "Set to 0% to keep song bubbles still. Bubbles move less when space is limited.";
 "已按文件夹整理 %@ 个歌单，共 %@ 首歌曲" = "Created %@ playlists from folders with %@ songs in total.";
 "已收藏" = "Favorited";
 "已更新" = "Updated";
@@ -370,3 +373,14 @@
 "风格：取数中…" = "Looking Up Genre…";
 "高音质本地播放，声音经过 iOS 系统混音。文件格式和输出采样率都不表示逐位还原。" = "iOS mixes local audio. The file format and output sample rate alone don’t guarantee bit-perfect playback.";
 "，失效 %@ 首" = ", missing %@";
+"听友" = "Music Lover";
+"名字" = "Name";
+"编辑主页" = "Edit Home";
+"恢复默认头像" = "Reset Photo";
+"头像和名字仅保存在此设备上。" = "Your photo and name are stored only on this device.";
+"无法读取这张图片，请重新选择。" = "Unable to read this image. Choose another one.";
+"未能保存主页，原来的头像和名字已保留。" = "Couldn’t save Home. Your previous photo and name are unchanged.";
+"添加音乐" = "Add Music";
+"播放并展开播放器" = "Play and Open Now Playing";
+"正在播放" = "Playing";
+"已暂停" = "Paused";

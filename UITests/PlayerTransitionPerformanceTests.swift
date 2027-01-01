@@ -108,6 +108,7 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
             app.launchArguments = ["-screenshotMode", "-searchScreenshotLibrary"]
             if front { app.launchArguments.append("-frontPlayer") }
             app.launchInChinese()
+            app.openLibrary()
             let star: XCUIElement
             let close: XCUIElement
             if front {
@@ -148,6 +149,7 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode", "-qualityVersionFixture", "-frontPlayer"]
         app.launchInChinese()
+        app.openLibrary()
         let mini = miniTitle(in: app)
         XCTAssertTrue(mini.waitForExistence(timeout: 5))
         mini.tap()
@@ -207,14 +209,38 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
     }
 
     func testFrontLyricsHeaderDismissesFromCoverTitleAndActions() {
+        assertFrontHeaderDismissal { self.openFrontLyrics(in: $0) }
+    }
+
+    func testFrontQueueHeaderDismissesFromCoverTitleAndActions() {
+        assertFrontHeaderDismissal { app in
+            let title = self.miniTitle(in: app)
+            XCTAssertTrue(title.waitForExistence(timeout: 5))
+            title.tap()
+            XCTAssertTrue(app.buttons["player.dismiss"].firstMatch.waitForExistence(timeout: 5))
+            let queue = app.buttons.matching(NSPredicate(
+                format: "(label == %@ OR label == %@) AND identifier != %@", "继续播放", "Up Next", "mini.queue"
+            )).firstMatch
+            XCTAssertTrue(queue.waitForExistence(timeout: 5))
+            if !queue.isSelected { queue.tap() }
+            XCTAssertTrue(queue.isSelected, queue.debugDescription)
+            let cover = app.buttons["player.header.artwork"].firstMatch
+            XCTAssertTrue(cover.wait(for: \.isHittable, toEqual: true, timeout: 5), cover.debugDescription)
+            XCTAssertLessThan(cover.frame.midY, app.frame.midY)
+            return cover
+        }
+    }
+
+    private func assertFrontHeaderDismissal(openHeader: (XCUIApplication) -> XCUIElement) {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode", "-lyricsScreenshotLibrary", "-frontPlayer"]
         app.launchInChinese()
+        app.openLibrary()
         let close = app.buttons["player.dismiss"].firstMatch
         var prior: CGRect?
         for column in 0..<3 {
-            let header = openFrontLyrics(in: app).frame
+            let header = openHeader(app).frame
             XCTAssertTrue(isValidMiniFrame(header))
             if let prior {
                 XCTAssertEqual(header.height, prior.height, accuracy: 1)
@@ -236,6 +262,7 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode", "-lyricsScreenshotLibrary", "-frontPlayer"]
         app.launchInChinese()
+        app.openLibrary()
         let mini = miniTitle(in: app)
         XCTAssertTrue(mini.waitForExistence(timeout: 5))
         mini.tap()
@@ -281,6 +308,7 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode", "-lyricsScreenshotLibrary", "-frontPlayer"]
         app.launchInChinese()
+        app.openLibrary()
         let cover = openFrontLyrics(in: app)
         let before = cover.frame
         cover.tap()
@@ -305,6 +333,7 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-screenshotMode"]
         app.launchInChinese()
+        app.openLibrary()
         for _ in 0..<2 {
             let player = presentSettledPlayer(in: app)
             XCTAssertTrue(player.descendants(matching: .any)["player-route-picker"].waitForExistence(timeout: 5))
@@ -325,6 +354,7 @@ final class PlayerTransitionPerformanceTests: XCTestCase {
         // finishes (runs 43255604064 and 43270141912) and harvest asserts
         // `_data`. The cold open still runs there. Hitches are recorded on device.
         app.launchInChinese()
+        app.openLibrary()
         #if targetEnvironment(simulator)
         for _ in 0..<3 {
             let player = presentSettledPlayer(in: app)

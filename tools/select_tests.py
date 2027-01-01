@@ -50,7 +50,7 @@ CATALOG = LIBRARY | {
 MAPPING = {
     "App/FrontPlayback.swift": ({"MiniAccessoryStabilityTests", "PlayerCardDragTests",
                                  "LyricPlaybackTests", "PlaybackQueueTests",
-                                 "FrontLyricsTests", "TrackVersionTests"}, True),
+                                 "FrontLyricsTests", "TrackVersionTests", "HomeTests"}, True),
     "App/FrontLyrics.swift": ({"FrontLyricsTests"}, False),
     "App/AnimationDiagnostics.swift": ({"AnimationDiagnosticsTests", "PlayerCardRenderingTests"}, True),
     "App/AppVolume.swift": ({"AppVolumeTests", "AudioPathTests"}, True),
@@ -76,6 +76,12 @@ MAPPING = {
     # AlbumGroup and SearchResults live in LibraryView, used by LibraryStore.
     # The shell also hosts the native accessory mini (MiniAccessoryStabilityTests).
     "App/LibraryView.swift": (CATALOG | {"MiniAccessoryStabilityTests", "TrackVersionTests", "AppVolumeTests"}, True),
+    "App/HomeLayout.swift": ({"HomeTests", "TrackVersionTests"}, True),
+    "App/HomeView.swift": ({"HomeTests", "MiniAccessoryStabilityTests", "PlaybackQueueTests"}, True),
+    "App/HomeDock.swift": ({"HomeTests", "MiniAccessoryStabilityTests", "PlayerCardDragTests",
+                            "AnimationDiagnosticsTests"}, True),
+    "App/HomeSongs.swift": ({"HomeTests", "BrowseAndArtworkPerformanceTests"}, True),
+    "App/HomeProfile.swift": ({"HomeTests"}, True),
     # Player spring, accessory mini slot and native detail navigation wiring.
     "App/PlayerCard.swift": ({"BrowseAndArtworkPerformanceTests", "PlayerCardRenderingTests",
                               "MiniAccessoryStabilityTests"}, True),
@@ -102,7 +108,7 @@ MAPPING = {
     "App/AppLanguage.swift": (LIBRARY | PLAYBACK | {"AppLanguageTests", "MusicBrainzTests", "SearchResultsTests"}, True),
     "App/LibrarySearchBar.swift": ({"LibrarySearchBarTests", "SearchResultsTests", "PlaylistSearchCacheTests"}, True),
     "App/SettingsView.swift": ({"AppLanguageTests", "AnimationDiagnosticsTests", "MusicBrainzTests",
-                                "LibrarySearchBarTests", "AppVolumeTests"}, True),
+                                "LibrarySearchBarTests", "AppVolumeTests", "HomeTests"}, True),
     "App/SourcesView.swift": ({"FolderScanTests", "FolderPlaylistTests", "MusicBrainzTests"}, True),
     "App/SearchTabReselect.swift": ({"SearchResultsTests"}, True),
     "App/ScreenshotFixture.swift": (LIBRARY | PLAYBACK, True),
