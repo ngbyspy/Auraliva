@@ -112,38 +112,8 @@ class FrontMotionTests(unittest.TestCase):
         self.assertIn('if front, let bar, !entering || !reversing', start)
         self.assertIn('bar.alpha = entering ? 1 : 0', start)
         self.assertIn('bar.alpha = entering ? 0 : 1', start)
-        self.assertIn('let revealDelay: CGFloat = 0.35', start)
-        self.assertIn('delayFactor: entering || reversing ? 0 : revealDelay', start)
+        self.assertIn('delayFactor: entering || reversing ? 0 : 0.35', start)
         self.assertNotRegex(start, r'asyncAfter|removeAllAnimations|sleep')
-
-    def test_dev_home_isolation_keeps_native_bar_and_artwork_out_of_the_spring(self):
-        dock = (ROOT / 'App/HomeDock.swift').read_text(encoding='utf8')
-        self.assertIn('isolatedRoundTrip = AnimationDiagnostics.shared.isolateHomeBar', dock)
-        show = dock.split('private func showBar(')[1].split('private func miniFrame')[0]
-        self.assertRegex(show, r'if isolatesBar \{\s+UIView.performWithoutAnimation \{ bar.isHidden = !visible \}'
-                               r'\s+\} else \{\s+bar.alpha = visible \? 1 : 0')
-        self.assertIn('bar.isUserInteractionEnabled = visible', show)
-        self.assertIn('bar.accessibilityElementsHidden = !visible', show)
-        start = dock.split('private func startIfReady()')[1].split('motion.addCompletion')[0]
-        self.assertIn('if !isolatesBar { barImage?.alpha = 0 }', start)
-        self.assertLess(start.index('image.frame = target'), start.index('if isolatesBar {'))
-        self.assertRegex(start, r'if isolatesBar \{(?:\s+//[^\n]*)*\s+showBar\(false\)\s+\} else if front, let bar,')
-        self.assertIn('if !isolatesBar { bar?.transform = .identity }', dock)
-        self.assertIn('guard !isolatesBar else { return }', dock.split('private func restoreArtwork')[1])
-
-    def test_dev_home_comparison_is_opt_in_and_counts_both_reversal_windows(self):
-        diagnostics = (ROOT / 'App/AnimationDiagnostics.swift').read_text(encoding='utf8')
-        self.assertTrue(diagnostics.startswith('#if AURALIVA_DIAGNOSTICS'))
-        self.assertIn('@Published var isolateHomeBar = false', diagnostics)
-        self.assertIn('isOn: $monitor.isolateHomeBar', diagnostics)
-        self.assertNotRegex(diagnostics, r'UserDefaults|@AppStorage')
-        dock = (ROOT / 'App/HomeDock.swift').read_text(encoding='utf8')
-        self.assertIn('if front, next, !isTravelling', dock)
-        self.assertIn('frontTabEvent(.beforeRing', dock)
-        self.assertIn('frontTabEvent(.beforeReveal', dock)
-        self.assertIn('CACurrentMediaTime() < revealDeadline', dock)
-        self.assertIn('UIViewPropertyAnimator(duration: 0.5, dampingRatio: 1)', dock)
-        self.assertIn('!entering && !reversing ? CACurrentMediaTime() + motion.duration * Double(revealDelay) : nil', dock)
 
     def test_home_does_not_expose_the_hidden_empty_popup_to_voiceover(self):
         patch = (frontam.CONFIG / 'home-anchor.patch').read_text(encoding='utf8')

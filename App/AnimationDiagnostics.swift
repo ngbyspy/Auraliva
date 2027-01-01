@@ -82,7 +82,6 @@ final class AnimationDiagnostics: NSObject, ObservableObject {
     static let shared = AnimationDiagnostics()
     @Published private(set) var recording = false
     @Published private(set) var report = ""
-    @Published var isolateHomeBar = false
     private var link: CADisplayLink?
     private var began = 0.0
     private var memoryAtStart: Double?
@@ -96,12 +95,6 @@ final class AnimationDiagnostics: NSObject, ObservableObject {
     private var homeHandoffs = 0
     private var homeHits = 0
     private var homeEarlyFinishes = 0
-    private struct TabCounts {
-        var starts = 0
-        var beforeRing = 0
-        var beforeReveal = 0
-    }
-    private var tabCounts: [Bool: TabCounts] = [:]
 
     func start() {
         guard !recording else { return }
@@ -116,7 +109,6 @@ final class AnimationDiagnostics: NSObject, ObservableObject {
         homeHandoffs = 0
         homeHits = 0
         homeEarlyFinishes = 0
-        tabCounts.removeAll()
         memoryAtStart = Self.footprint()
         began = CACurrentMediaTime()
         DecodeTimings.begin(at: began)
@@ -143,17 +135,6 @@ final class AnimationDiagnostics: NSObject, ObservableObject {
     }
 
     enum FrontHomeEvent { case started, handoff(hit: Bool), earlyFinish }
-
-    enum FrontTabEvent { case started, beforeRing, beforeReveal }
-
-    func frontTabEvent(_ event: FrontTabEvent, isolated: Bool) {
-        guard recording else { return }
-        switch event {
-        case .started: tabCounts[isolated, default: TabCounts()].starts += 1
-        case .beforeRing: tabCounts[isolated, default: TabCounts()].beforeRing += 1
-        case .beforeReveal: tabCounts[isolated, default: TabCounts()].beforeReveal += 1
-        }
-    }
 
     func frontHomeEvent(_ event: FrontHomeEvent) {
         guard recording else { return }
@@ -189,11 +170,6 @@ final class AnimationDiagnostics: NSObject, ObservableObject {
         lines.append(appText("FrontAM 状态切换  展开 %@ 次 · 收起 %@ 次", "\(frontOpens)", "\(frontCloses)"))
         lines.append(appText("FrontAM 回主页 %@ 次 · 提前交接 %@ 次 · 中心命中 %@ 次 · 提前收尾 %@ 次",
                              "\(homeReturns)", "\(homeHandoffs)", "\(homeHits)", "\(homeEarlyFinishes)"))
-        for isolated in [false, true] {
-            guard let counts = tabCounts[isolated] else { continue }
-            lines.append(appText("切页 %@ · 封面飞行 %@ 次 · 外圈前折返 %@ 次 · 175 ms 内折返主页 %@ 次",
-                                 isolated ? "B" : "A", "\(counts.starts)", "\(counts.beforeRing)", "\(counts.beforeReveal)"))
-        }
         lines.append(appText("旧版展开  %@", "\(opens.summary)"))
         lines.append(appText("旧版收起  %@", "\(closes.summary)"))
         lines.append(appText("封面解码  %@", "\(decodes.summary)"))
@@ -223,12 +199,6 @@ struct AnimationDiagnosticsSection: View {
 
     var body: some View {
         Section {
-            Toggle(isOn: $monitor.isolateHomeBar) {
-                Text("仅移动封面（B 组）")
-                Text("关闭时沿用 A 组的迷你栏动画。下次进入主页生效，重启后恢复 A 组。")
-            }
-            .disabled(monitor.recording)
-            .accessibilityIdentifier("animation-isolate-home-bar")
             Button(monitor.recording ? appText("停止采样") : appText("开始 30 秒采样")) {
                 if monitor.recording { monitor.stop() } else { monitor.start() }
             }
@@ -242,7 +212,7 @@ struct AnimationDiagnosticsSection: View {
         } header: {
             Text("动画诊断 · Dev")
         } footer: {
-            Text("开始后关闭此页，切换主页和资料库，或重复展开和收起播放器，再回这里查看结果。长间隔按显示回调估算。结果仅保留在内存中。")
+            Text("开始后关闭此页，重复展开和收起播放器，再回这里查看结果。长间隔按显示回调估算。结果仅保留在内存中。")
         }
     }
 }
